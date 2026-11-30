@@ -48,9 +48,6 @@ npm install                 # installs backend, crm and student together
 
 ### 2. Configure environment
 
-```bash
-```
-
 Create `backend/.env`, `crm/.env` and `portal/.env` by hand — none are committed.
 The tables under **Environment Variables** list what each one needs. Flip
 `NEXT_PUBLIC_MODE` in either frontend `.env` to switch between `local` and `live`.
