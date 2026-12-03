@@ -27,29 +27,6 @@ async function ask(question: string): Promise<string> {
   try { return (await rl.question(question)).trim(); } finally { rl.close(); }
 }
 
-/** Typed characters are not shown. Falls back to a normal prompt when input is not a terminal. */
-function askHidden(question: string): Promise<string> {
-  const stdin = process.stdin;
-  if (!stdin.isTTY) return ask(question);
-  return new Promise((resolve) => {
-    process.stdout.write(question);
-    stdin.setRawMode(true); stdin.resume(); stdin.setEncoding('utf8');
-    let value = '';
-    const onData = (ch: string) => {
-      for (const c of ch) {
-        if (c === '\r' || c === '\n' || c === '\u0004') {
-          stdin.setRawMode(false); stdin.pause(); stdin.off('data', onData);
-          process.stdout.write('\n'); resolve(value); return;
-        }
-        if (c === '\u0003') { process.stdout.write('\n'); process.exit(130); }
-        if (c === '\u007f' || c === '\b') { if (value) { value = value.slice(0, -1); process.stdout.write('\b \b'); } continue; }
-        value += c; process.stdout.write('*');
-      }
-    };
-    stdin.on('data', onData);
-  });
-}
-
 async function main() {
   if (process.argv.includes('--live')) process.env.MODE = 'live';
   // loaded after MODE is set: env.ts picks LOCAL_ or LIVE_ values when it is first imported
@@ -65,8 +42,8 @@ async function main() {
     console.log(`Connected (database: ${mongoose.connection.db?.databaseName})`);
     const user = await User.findOne({ username }).select('+password');
     if (!user) throw new Error(`No staff user "${username}" in this database.`);
-    const pw = arg('password') || await askHidden('New password (min 12, a letter and a number): ');
-    if (!arg('password') && (await askHidden('Type it again: ')) !== pw) throw new Error('The two passwords do not match.');
+    const pw = arg('password') || await ask('New password (min 12, a letter and a number): ');
+    if (!arg('password') && (await ask('Type it again: ')) !== pw) throw new Error('The two passwords do not match.');
     const problem = passwordProblem(pw, 'staff', [username, user.name, user.email]);
     if (problem) throw new Error(problem);
     if (!user.email) {
@@ -91,9 +68,9 @@ async function main() {
   let password = arg('password');
   let generated = false;
   if (!password) {
-    password = await askHidden('Password (min 12, a letter and a number; empty = generate): ');
+    password = await ask('Password (min 12, a letter and a number; empty = generate): ');
     if (password) {
-      if ((await askHidden('Type it again: ')) !== password) throw new Error('The two passwords do not match.');
+      if ((await ask('Type it again: ')) !== password) throw new Error('The two passwords do not match.');
     } else {
       password = crypto.randomBytes(9).toString('base64url') + 'A1';
       generated = true;
