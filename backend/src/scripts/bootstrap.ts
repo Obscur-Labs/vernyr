@@ -6,6 +6,8 @@
  *   npm run bootstrap -- --live --username yaksh --name "Yaksh" --password "..."
  *
  * Leave the password empty to get a generated one, printed once.
+ *
+ *   npm run bootstrap -- --live --reset    sets a new password on an existing staff username, unlocks it, signs out every session
  */
 import crypto from 'crypto';
 import readline from 'readline/promises';
@@ -53,8 +55,23 @@ async function main() {
   const { default: User } = await import('../models/User');
   const { credentialConflict } = await import('../services/accounts');
 
-  console.log(`Create a CRM Admin (${env.mode} database)`);
+  const reset = process.argv.includes('--reset');
+  console.log(`${reset ? 'Reset a staff password' : 'Create a CRM Admin'} (${env.mode} database)`);
   const username = (arg('username') || await ask('Username: ')).toLowerCase();
+  if (reset) {
+    await mongoose.connect(env.mongoUri);
+    console.log(`Connected (database: ${mongoose.connection.db?.databaseName})`);
+    const user = await User.findOne({ username }).select('+password');
+    if (!user) throw new Error(`No staff user "${username}" in this database.`);
+    const pw = arg('password') || await askHidden('New password (min 12, a letter and a number): ');
+    if (!arg('password') && (await askHidden('Type it again: ')) !== pw) throw new Error('The two passwords do not match.');
+    const problem = passwordProblem(pw, 'staff', [username, user.name, user.email]);
+    if (problem) throw new Error(problem);
+    user.password = pw; user.failedLogins = 0; user.lockedUntil = undefined; user.sessionsEndedAt = new Date(); user.isActive = true;
+    await user.save();
+    console.log(`Password reset for "${username}". It is unlocked and every old session is signed out.`);
+    return;
+  }
   if (!USERNAME_RE.test(username)) throw new Error('Username must be 3 to 32 characters: letters, numbers, dot, underscore or hyphen, starting with a letter or number.');
   const name = arg('name') || await ask('Full name: ') || username;
   const email = (arg('email') || '').toLowerCase() || undefined;
