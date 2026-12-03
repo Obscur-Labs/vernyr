@@ -49,10 +49,10 @@ async function main() {
     if (!user.email) {
       const email = (arg('email') || await ask('Email for forgot password (empty = skip): ')).toLowerCase();
       if (email) {
-        if (!isEmail(email)) throw new Error('That email does not look right.');
-        const conflict = await credentialConflict({ email }, String(user._id));
-        if (conflict) throw new Error(conflict);
-        user.email = email; user.emailVerifiedAt = new Date();
+        const conflict = !isEmail(email) ? 'That email does not look right' : await credentialConflict({ email }, String(user._id));
+        // a bad or taken email never blocks the password reset
+        if (conflict) console.log(`Email not added: ${conflict}. The password is still reset; run --reset again to add another email.`);
+        else { user.email = email; user.emailVerifiedAt = new Date(); }
       }
     }
     user.password = pw; user.failedLogins = 0; user.lockedUntil = undefined; user.sessionsEndedAt = new Date(); user.isActive = true;
