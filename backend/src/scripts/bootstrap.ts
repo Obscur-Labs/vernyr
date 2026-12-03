@@ -3,7 +3,7 @@
  *
  *   npm run bootstrap                     asks for username, name and password (local database)
  *   npm run bootstrap -- --live           the live database
- *   npm run bootstrap -- --live --username yaksh --name "Yaksh" --password "..."
+ *   npm run bootstrap -- --live --username yaksh --name "Yaksh" --email you@example.com --password "..."
  *
  * Leave the password empty to get a generated one, printed once.
  *
@@ -14,6 +14,8 @@ import readline from 'readline/promises';
 import mongoose from 'mongoose';
 import { USERNAME_RE } from '../models/accountFields';
 import { passwordProblem } from '../services/passwords';
+
+const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -67,14 +69,24 @@ async function main() {
     if (!arg('password') && (await askHidden('Type it again: ')) !== pw) throw new Error('The two passwords do not match.');
     const problem = passwordProblem(pw, 'staff', [username, user.name, user.email]);
     if (problem) throw new Error(problem);
+    if (!user.email) {
+      const email = (arg('email') || await ask('Email for forgot password (empty = skip): ')).toLowerCase();
+      if (email) {
+        if (!isEmail(email)) throw new Error('That email does not look right.');
+        const conflict = await credentialConflict({ email }, String(user._id));
+        if (conflict) throw new Error(conflict);
+        user.email = email; user.emailVerifiedAt = new Date();
+      }
+    }
     user.password = pw; user.failedLogins = 0; user.lockedUntil = undefined; user.sessionsEndedAt = new Date(); user.isActive = true;
     await user.save();
-    console.log(`Password reset for "${username}". It is unlocked and every old session is signed out.`);
+    console.log(`Password reset for "${username}"${user.email ? ` (email ${user.email})` : ''}. It is unlocked and every old session is signed out.`);
     return;
   }
   if (!USERNAME_RE.test(username)) throw new Error('Username must be 3 to 32 characters: letters, numbers, dot, underscore or hyphen, starting with a letter or number.');
   const name = arg('name') || await ask('Full name: ') || username;
-  const email = (arg('email') || '').toLowerCase() || undefined;
+  const email = (arg('email') || await ask('Email (for forgot password and login codes): ')).toLowerCase();
+  if (!isEmail(email)) throw new Error('An Admin needs a valid email, or they cannot reset a forgotten password.');
 
   let password = arg('password');
   let generated = false;
@@ -95,7 +107,7 @@ async function main() {
   const conflict = await credentialConflict({ username, email });
   if (conflict) throw new Error(conflict);
 
-  await User.create({ name, username, email, password, role: 'admin', emailVerifiedAt: email ? new Date() : undefined });
+  await User.create({ name, username, email, password, role: 'admin', emailVerifiedAt: new Date() });
   console.log(`Created CRM Admin "${username}". Sign in on the CRM with this username.`);
   if (generated) console.log(`Password (shown once, change it after signing in): ${password}`);
 }
