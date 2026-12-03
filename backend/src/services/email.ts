@@ -343,10 +343,11 @@ async function sendPrebuilt(log: IEmailLog) {
     const U = log.thread_kind ? await import('./uemail') : null;
     const th = U ? await U.threadInfo(log) : null;
     const from = U ? await U.fromAddr(log) : undefined;
-    const r = await send({ from, to: String(log.to_addr), cc: [HARD_CC], subject: String(log.subject), html: log.body_html, text: log.body_text || htmlToText(log.body_html ?? ''),
+    const cc = log.cc_addr === '' ? '' : HARD_CC;
+    const r = await send({ from, to: String(log.to_addr), cc: cc ? [cc] : undefined, subject: String(log.subject), html: log.body_html, text: log.body_text || htmlToText(log.body_html ?? ''),
       messageId: th?.messageId, inReplyTo: th?.inReplyTo, references: th?.references });
     await th?.done();
-    await EmailLog.updateOne({ _id: log._id }, { status: r.status, attempts, sent_at: new Date(), cc_addr: HARD_CC, ...(th ? { message_id: th.messageId, in_reply_to: th.inReplyTo, references_hdr: th.references, from_addr: from } : {}), $unset: { error: 1 } });
+    await EmailLog.updateOne({ _id: log._id }, { status: r.status, attempts, sent_at: new Date(), cc_addr: cc, ...(th ? { message_id: th.messageId, in_reply_to: th.inReplyTo, references_hdr: th.references, from_addr: from } : {}), $unset: { error: 1 } });
   } catch (e) {
     const done = e instanceof HardBounce || attempts >= 4;
     await EmailLog.updateOne({ _id: log._id }, done ? { status: e instanceof HardBounce ? 'Bounced' : 'Failed', attempts, error: String((e as Error).message).slice(0, 500) }
@@ -354,11 +355,13 @@ async function sendPrebuilt(log: IEmailLog) {
   }
 }
 /** A branded email through the normal queue (announcements): always with the hard CC. */
-export async function quickEmail(o: { to: (string | undefined | null)[]; subject: string; title: string; html: string; kind?: string; by?: string }) {
+export const quickPage = (title: string, html: string) => page({ title, preheader: title, body: html, signature: '<p style="margin:0">Kind regards,<br><b>La Europa Education</b><br><span style="color:#5B6478">Euroverse Service LLP, trading as La Europa Education</span></p>' });
+/** cc: false sends without the hard CC (admin emails send the CC inbox one copy instead). */
+export async function quickEmail(o: { to: (string | undefined | null)[]; subject: string; title: string; html: string; kind?: string; by?: string; cc?: boolean; code?: string }) {
   const list = [...new Set(o.to.filter(Boolean).map((x) => String(x).toLowerCase()))];
   if (!list.length) return null;
-  const body = page({ title: o.title, preheader: o.title, body: o.html, signature: '<p style="margin:0">Kind regards,<br><b>La Europa Education</b><br><span style="color:#5B6478">Euroverse Service LLP, trading as La Europa Education</span></p>' });
-  const log = await EmailLog.create({ trigger_code: 'ANN', channel: 'email', recipient_type: o.kind ?? 'staff', parts: [], to_addr: list.join(', '), cc_addr: HARD_CC, triggered_by: o.by, status: 'Queued', attempts: 0,
+  const body = quickPage(o.title, o.html);
+  const log = await EmailLog.create({ trigger_code: o.code ?? 'ANN', channel: 'email', recipient_type: o.kind ?? 'staff', parts: [], to_addr: list.join(', '), cc_addr: o.cc === false ? '' : HARD_CC, triggered_by: o.by, status: 'Queued', attempts: 0,
     subject: o.subject, body_html: body, body_text: htmlToText(body), update_title: o.title, queued_at: new Date(), scheduled_at: new Date(), next_attempt_at: new Date() });
   return String(log._id);
 }

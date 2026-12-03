@@ -249,6 +249,76 @@ function NewAnnouncement({ d, close, done }: { d: Any; close: () => void; done: 
     </Modal>
   );
 }
+// ---------- admin email: anyone on any platform; the server refuses everyone but an Admin ----------
+export function SendEmail() {
+  const [d, load, err] = useLoad('/console/mail');
+  const blank = { subject: '', message: '', a_staff: false, staff_branch: '', staff_team: '', a_students: false, st_country: '', st_intake: '', a_unis: false, uni_ids: [] as string[] };
+  const [v, setV] = useState<Any>(blank);
+  const [people, setPeople] = useState<Any[]>([]);
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState<Any[]>([]);
+  const [count, setCount] = useState<number | null>(null);
+  const [fe, setErr] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value });
+  const body = useCallback(() => ({ subject: v.subject, message: v.message, people: people.map((p) => p.id),
+    audience: { staff: { on: v.a_staff, branch: v.staff_branch, team: v.staff_team }, students: { on: v.a_students, country: v.st_country, intake: v.st_intake }, universities: { on: v.a_unis, ids: v.uni_ids } } }), [v, people]);
+  const aud = JSON.stringify([body().audience, body().people]);
+  useEffect(() => {
+    const t = setTimeout(() => { POST('/console/mail/count', { audience: body().audience, people: body().people }).then((r) => setCount(r.count)).catch(() => setCount(null)); }, 300);
+    return () => clearTimeout(t);
+  }, [aud]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (q.trim().length < 2) { setFound([]); return; }
+    const t = setTimeout(() => { GET('/console/mail/people' + qs({ q })).then((r) => setFound(r.rows)).catch(() => setFound([])); }, 250);
+    return () => clearTimeout(t);
+  }, [q]);
+  if (!d) return <Loading err={err} />;
+  const preview = act(async () => {
+    setErr({});
+    try { const r = await POST('/console/mail/preview', body()); openOverlay((close) => <Modal title="Preview" size="lg" close={close}><div className="email-preview"><iframe sandbox="" srcDoc={r.html} style={{ width: '100%', height: 480, border: 0 }} title="Preview" /></div></Modal>); }
+    catch (e) { formErrs(setErr)(e); }
+  });
+  const send = async () => {
+    setErr({});
+    if (!count) { setErr({ audience: 'Choose who receives this email' }); return; }
+    if (!(await confirmBox(<>Send <b>{v.subject || 'this email'}</b> to {count} {count === 1 ? 'person' : 'people'}? Each one gets their own copy.</>, { title: 'Send email', ok: 'Send' }))) return;
+    setBusy(true);
+    try { const r = await POST('/console/mail/send', body()); toast(`Queued for ${r.count} ${r.count === 1 ? 'person' : 'people'}`, 'ok'); setV(blank); setPeople([]); load(); }
+    catch (e) { formErrs(setErr)(e); } finally { setBusy(false); }
+  };
+  const F = (k: string, label: string, child: React.ReactNode, c = 6) => <div className={`f c${c}${fe[k] ? ' err' : ''}`}><label>{label}</label>{child}<div className="msg">{fe[k] ?? ''}</div></div>;
+  return (
+    <>
+      <div className="card"><div className="hd"><h2>Send email</h2><span className="grow" /><span className="small muted">Admins only · from {d.from || 'the service address'}</span></div>
+        <form noValidate onSubmit={(e) => e.preventDefault()} style={{ padding: 16 }}><div className="form-grid">
+          {F('audience', 'To', <>
+            <div className="ms"><label><input type="checkbox" checked={v.a_staff} onChange={set('a_staff')} /> Staff</label><select value={v.staff_branch} onChange={set('staff_branch')}><option value="">all branches</option><Options list={d.branches} /></select><select value={v.staff_team} onChange={set('staff_team')}><option value="">all teams</option><Options list={d.teams} /></select></div>
+            <div className="ms"><label><input type="checkbox" checked={v.a_students} onChange={set('a_students')} /> Students</label><select value={v.st_country} onChange={set('st_country')}><option value="">all countries</option><Options list={d.countries} /></select><select value={v.st_intake} onChange={set('st_intake')}><option value="">all intakes</option><Options list={d.intakes} /></select></div>
+            <div className="ms"><label><input type="checkbox" checked={v.a_unis} onChange={set('a_unis')} /> Universities</label>
+              <select multiple size={3} value={v.uni_ids} onChange={(e) => setV({ ...v, uni_ids: [...e.target.selectedOptions].map((o) => o.value) })}><Options list={d.universities} /></select><span className="small muted">none selected = all</span></div>
+            <div className="ms">{people.map((p) => <label key={p.id}>{p.name} <span className="muted">{p.kind}</span> <button type="button" className="btn xs" aria-label={`Remove ${p.name}`} onClick={() => setPeople(people.filter((x) => x.id !== p.id))}>×</button></label>)}
+              <input placeholder="Add people: search name or email" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 220, border: 0 }} /></div>
+            {found.length ? <div className="table-wrap"><table className="tbl"><tbody>{found.filter((r) => !people.some((p) => p.id === r.id)).map((r) => (
+              <tr key={r.id}><td><b>{r.name}</b><div className="small muted">{r.email}</div></td><td><span className="badge">{r.kind}</span></td><td><button type="button" className="btn xs" onClick={() => { setPeople([...people, r]); setQ(''); setFound([]); }}>Add</button></td></tr>
+            ))}</tbody></table></div> : null}
+          </>, 12)}
+          {F('subject', 'Subject', <input maxLength={200} value={v.subject} onChange={set('subject')} />, 12)}
+          {F('message', 'Message', <textarea rows={10} value={v.message} onChange={set('message')} />, 12)}
+        </div>
+          <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+            <span className="small">{count === null ? '' : <><b>{count}</b> {count === 1 ? 'person' : 'people'} will receive this</>}</span><span className="grow" />
+            <button type="button" className="btn" onClick={preview}>Preview</button>
+            <button type="button" className="btn primary" disabled={busy} onClick={send}>{busy ? 'Sending…' : 'Send email'}</button>
+          </div>
+        </form>
+      </div>
+      <div className="card" style={{ marginTop: 14 }}><div className="hd"><h2>Recently sent</h2><span className="grow" /><Link className="btn sm" href="/console/email-log">Email log</Link></div><div className="table-wrap"><table className="tbl"><tbody>
+        {d.sent.length ? d.sent.map((a: Any, i: number) => <tr key={i}><td><b>{a.subject}</b><div className="small muted">by {a.by || ''}</div></td><td className="small">{a.count ?? ''} people</td><td className="small">{fmtDT(a.at)}</td></tr>)
+          : <tr><td className="empty">Nothing sent yet</td></tr>}</tbody></table></div></div>
+    </>
+  );
+}
 export function Announcements() {
   const [d, load, err] = useLoad('/console/announcements');
   if (!d) return <Loading err={err} />;

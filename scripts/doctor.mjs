@@ -56,7 +56,11 @@ if (be) {
   if (be.ENABLE_DEV_ROUTES === 'true') warn('ENABLE_DEV_ROUTES=true in backend/.env: fine locally, it is never copied to Render by deploy:env.');
 
   // ---- Email: login codes, password resets and student sign-up need real sending on live
-  if (be.MAIL_PROVIDER !== 'smtp') warn('MAIL_PROVIDER is not smtp: no email leaves the server (codes only appear in the logs). Students cannot verify a sign-up on live until SMTP_* is set.');
+  if (be.MAIL_PROVIDER === 'resend') {
+    if (!be.RESEND_API_KEY || !be.MAIL_FROM) bad('MAIL_PROVIDER=resend but RESEND_API_KEY or MAIL_FROM is empty.');
+    else good('Email: Resend API');
+  }
+  else if (be.MAIL_PROVIDER !== 'smtp') warn('MAIL_PROVIDER is not resend or smtp: no email leaves the server (codes only appear in the logs). Students cannot verify a sign-up on live until it is set.');
   else if (!be.SMTP_HOST || !be.SMTP_USER || !be.SMTP_PASS || !be.MAIL_FROM) bad('MAIL_PROVIDER=smtp but SMTP_HOST, SMTP_USER, SMTP_PASS or MAIL_FROM is empty.');
   else good(`Email: SMTP via ${be.SMTP_HOST}`);
 

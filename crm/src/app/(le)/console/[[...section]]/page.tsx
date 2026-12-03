@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { GET } from '@/le/api';
 import { qs } from '@/le/format';
 import { Approvals, Assignment, Branches, CatalogueQuality, Ctx, Duplicates, Home, LinkCard, Loading, Roles, Staff, Transfer, Universities, canFor, type Any, type Q } from '@/le/console';
-import { Announcements, Channels, Checklists, Company, ConsoleAudit, ConsoleReports, ConsoleSettings, ConsoleTemplates, EmailLog, Fees, Health, Reconciliation, Storage } from '@/le/console2';
+import { Announcements, Channels, SendEmail, Checklists, Company, ConsoleAudit, ConsoleReports, ConsoleSettings, ConsoleTemplates, EmailLog, Fees, Health, Reconciliation, Storage } from '@/le/console2';
 
 type Can = (m: string, a?: string) => boolean;
 const MENU: [string, [string, string, (c: Can, me: Any) => boolean][]][] = [
@@ -16,7 +16,7 @@ const MENU: [string, [string, string, (c: Can, me: Any) => boolean][]][] = [
   ['Partners', [['universities', 'Universities', (c) => c('universities')]]],
   ['Courses', [['catalogue', 'Course catalogue', (c) => c('catalogue')], ['approvals', 'Approvals centre', () => true]]],
   ['Money', [['reconciliation', 'Reconciliation', (c) => c('reconciliation')], ['fees', 'Service fees and payments', (c) => c('fees')]]],
-  ['Communication', [['templates', 'Email templates', (c) => c('templates')], ['email-log', 'Email log and delivery', (c) => c('templates')], ['channels', 'SMS and WhatsApp', (c) => c('channels')], ['announcements', 'Announcements', (c) => c('announcements')]]],
+  ['Communication', [['templates', 'Email templates', (c) => c('templates')], ['email-log', 'Email log and delivery', (c) => c('templates')], ['channels', 'SMS and WhatsApp', (c) => c('channels')], ['announcements', 'Announcements', (c) => c('announcements')], ['send-email', 'Send email', (_c, me) => me.role === 'admin']]],
   ['Documents and data', [['checklists', 'Checklist templates', (c) => c('checklists')], ['storage', 'Storage', (c) => c('checklists')], ['masters', 'Masters', (c) => c('checklists')]]],
   ['Insights', [['reports', 'Reports', (c) => c('reports') || c('reconciliation')], ['audit', 'Audit log', (c) => c('audit')]]],
   ['Privacy and security', [['privacy', 'Privacy centre', (c) => c('privacy')], ['health', 'Backups and system health', (c) => c('security') || c('settings')]]],
@@ -25,7 +25,7 @@ const MENU: [string, [string, string, (c: Can, me: Any) => boolean][]][] = [
 const SECTIONS: Record<string, () => React.ReactNode> = {
   home: () => <Home />, roles: () => <Roles />, staff: () => <Staff />, branches: () => <Branches />, assignment: () => <Assignment />, transfer: () => <Transfer />, duplicates: () => <Duplicates />,
   universities: () => <Universities />, catalogue: () => <CatalogueQuality />, approvals: () => <Approvals />, reconciliation: () => <Reconciliation />, fees: () => <Fees />,
-  templates: () => <ConsoleTemplates />, 'email-log': () => <EmailLog />, channels: () => <Channels />, announcements: () => <Announcements />, checklists: () => <Checklists />, storage: () => <Storage />,
+  templates: () => <ConsoleTemplates />, 'email-log': () => <EmailLog />, channels: () => <Channels />, announcements: () => <Announcements />, 'send-email': () => <SendEmail />, checklists: () => <Checklists />, storage: () => <Storage />,
   masters: () => <LinkCard title="Masters" text="Countries, intakes, stages, document types, lead sources and other masters. Values are never hard-deleted." href="/admin/masters" />,
   reports: () => <ConsoleReports />, audit: () => <ConsoleAudit />,
   privacy: () => <LinkCard title="Privacy centre" text="Deletion and data export requests, consent register, breach register and legal texts (versions)." href="/admin/privacy" />,

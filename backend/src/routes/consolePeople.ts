@@ -30,7 +30,7 @@ router.get('/console/me', handle(async (req, res) => {
   const me = await User.findById(req.user!.id).select('is_super_admin finance signing_authority discount_approver').lean();
   const modules: Record<string, string[]> = {};
   for (const [m] of AD_MODULES) { const acts = []; for (const a of ACTIONS) if (await can(req, m, a)) acts.push(a); modules[m] = acts; }
-  res.json({ super_admin: await isSuper(req), modules, flags: { is_super_admin: !!me?.is_super_admin, finance: !!me?.finance, signing_authority: !!me?.signing_authority, discount_approver: !!me?.discount_approver }, stepup_until: null });
+  res.json({ role: req.user!.role, super_admin: await isSuper(req), modules, flags: { is_super_admin: !!me?.is_super_admin, finance: !!me?.finance, signing_authority: !!me?.signing_authority, discount_approver: !!me?.discount_approver }, stepup_until: null });
 }));
 
 // ---------- roles: the three fixed roles; the console grid of each is editable by a Super Admin ----------

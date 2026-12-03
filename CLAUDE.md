@@ -52,7 +52,14 @@ CLOUDINARY_CLOUD_NAME=...
 CLOUDINARY_API_KEY=...
 CLOUDINARY_API_SECRET=...
 CLOUDINARY_FOLDER=vernyr-docs
+
+MAIL_PROVIDER=resend            # sandbox (default: .eml in backend/outbox) | resend | smtp
+RESEND_API_KEY=...
+MAIL_FROM=La Europa <service@vernyr.com>
+MAIL_REDIRECT_TO=...            # local/staging only: every email goes to this one inbox
 ```
+
+Email goes out through Resend's HTTP API (`services/mailer.ts`); vernyr.com is the verified domain. Admins send to anyone on any platform from Admin console > Send email (`/api/console/mail/*`, Admin role only, one copy per person, one copy to the hard CC inbox).
 
 `backend/src/config/env.ts` is the only place env is read. It throws at boot when
 `MODE=live` (or `NODE_ENV=production`) and a required value is missing.
@@ -126,7 +133,7 @@ Paths the API serves itself (`/api/logos/:id`, PDFs, `.ics`) need care: the apps
 - `scalar(req.query.x)` (`utils/query.ts`) and `oid()` before any query value lands in a filter.
 
 ```bash
-npm run test:security      # 42 checks; needs a local mongod, uses its own scratch db
+npm run test:security      # 44 checks; needs a local mongod, uses its own scratch db
 ```
 
 `backend/scripts/security-smoke.js` is the regression suite. Every check in it stands for a hole that was open in this codebase, so a failure is a return of one, not a style disagreement. Re-run it after any auth, permission or scoping change.

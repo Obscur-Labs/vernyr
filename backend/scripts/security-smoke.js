@@ -198,6 +198,12 @@ async function main() {
   check('a student token cannot read the university updates queue', refused(uQueue.status), 'status ' + uQueue.status);
   const uAcc = await api('/api/admin/uni-accounts', {}, c.token);
   check('a counsellor cannot open university accounts', uAcc.status === 403, 'status ' + uAcc.status);
+  // ── Admin email: Admin role only ───────────────────────────────────────────
+  const mailBody = JSON.stringify({ subject: 'x', message: 'x', audience: { students: { on: true } } });
+  const cMail = await api('/api/console/mail/send', { method: 'POST', body: mailBody }, c.token);
+  check('a counsellor cannot send an admin email', cMail.status === 403, 'status ' + cMail.status);
+  const sMail = await api('/api/console/mail/send', { method: 'POST', body: mailBody }, a.token);
+  check('a student token cannot send an admin email', refused(sMail.status), 'status ' + sMail.status);
   const dev = await api('/api/dev/users', {}, a.token);
   check('dev console is not mounted without ENABLE_DEV_ROUTES', dev.status === 404, 'status ' + dev.status);
 

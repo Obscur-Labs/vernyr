@@ -2,16 +2,18 @@ import { Router } from 'express';
 import { authenticate } from '../middleware/auth';
 import User from '../models/User';
 import PortalAccount from '../models/PortalAccount';
+import University from '../models/University';
 import Notification from '../models/Notification';
 import { Application } from '../models/Work';
 import { Country, Intake } from '../models/Master';
 import { EmailTemplate, EmailLog } from '../models/Email';
 import { AuditLog, audit, getSetting, setSetting } from '../models/Audit';
 import { Announcement, AnnouncementRead, Branch, Team, type IAnnouncement } from '../models/Console';
-import { bad, fieldErr, notFound, handle, oid, clean, isEmail, encrypt, escRx, userNames, nameIn } from '../services/crm';
+import { HttpError, bad, fieldErr, notFound, handle, oid, clean, isEmail, encrypt, escRx, userNames, nameIn } from '../services/crm';
 import { notifyAdmins } from '../services/tasks';
-import { HARD_CC, getTemplate, seedTemplates, resend, quickEmail, studentNotify, esc } from '../services/email';
+import { HARD_CC, getTemplate, seedTemplates, resend, quickEmail, quickPage, studentNotify, esc } from '../services/email';
 import { isSuper, can, need, needSuper, regVal } from '../services/console';
+import { env } from '../config/env';
 
 /** Admin console communication (legacy/server/admin5/comms.js): template catalogue, senders, email monitor, SMS / WhatsApp, staff notification types, announcements. */
 const router = Router();
@@ -33,7 +35,7 @@ router.get('/console/templates', handle(async (req, res) => {
     always_to_student: !!t.always_to_student, version: t.version, edited_by: nameIn(names, t.updated_by), edited_at: t.updatedAt, title: t.update_title, language: t.language || 'en' }));
   const sending = String((await getSetting('sending_address')) ?? '');
   res.json({ rows, security: SECURITY.map(([code, name]) => ({ code, name, group: 'Security', on: true, locked: true, note: 'Sent only to the user, never with CC (decision AD-D1)' })), cc: HARD_CC,
-    senders: { student: sending, university: (await getSetting('uni_sending_address')) || sending, staff: sending, security: (await getSetting('uni_noreply_address')) || 'no-reply@vernyr.com' },
+    senders: { student: sending, university: (await getSetting('uni_sending_address')) || sending, staff: sending, security: (await getSetting('uni_noreply_address')) || env.mail.from.match(/<([^>]+)>/)?.[1] || env.mail.from },
     can_edit: await can(req, 'templates', 'edit') });
 }));
 router.put('/console/templates/:code', handle(async (req, res) => {
@@ -250,6 +252,85 @@ router.get('/announcements/active', handle(async (req, res) => {
 router.post('/announcements/:id/read', handle(async (req, res) => {
   await AnnouncementRead.updateOne({ announcement_id: oid(req.params.id), reader_type: 'staff', reader_id: req.user!.id }, { $setOnInsert: { at: new Date() } }, { upsert: true });
   res.json({ ok: true });
+}));
+
+// ---------- admin email: anyone on any platform (staff, students, university partners); Admin role only ----------
+const adminOnly = (role?: string) => { if (role !== 'admin') throw new HttpError(403, 'Only an Admin can send emails'); };
+type Rcpt = { email: string; kind: 'staff' | 'external' };
+async function mailRecipients(b: Any) {
+  const aud = (b.audience ?? {}) as Any;
+  const rc = await recipients({ staff: aud.staff, students: aud.students });
+  const out: Rcpt[] = [...rc.staff.map((u) => ({ email: u.email!, kind: 'staff' as const })), ...rc.students.map((u) => ({ email: u.email!, kind: 'external' as const }))];
+  if (aud.universities?.on) {
+    const ids = ((aud.universities.ids ?? []) as string[]).map(oid).filter(Boolean);
+    const f: Any = { role: 'university', status: 'Active', isActive: true };
+    if (ids.length) f.universityId = { $in: ids };
+    for (const u of await PortalAccount.find(f).select('email').lean()) out.push({ email: u.email!, kind: 'external' });
+  }
+  const people = ((b.people ?? []) as string[]).slice(0, 500).map((x) => String(x).split(':'));
+  const staffIds = people.filter(([k]) => k === 'staff').map(([, id]) => oid(id)).filter(Boolean);
+  const accIds = people.filter(([k]) => k !== 'staff').map(([, id]) => oid(id)).filter(Boolean);
+  if (staffIds.length) for (const u of await User.find({ _id: { $in: staffIds }, isActive: true }).select('email').lean()) out.push({ email: u.email!, kind: 'staff' });
+  if (accIds.length) for (const u of await PortalAccount.find({ _id: { $in: accIds } }).select('email').lean()) out.push({ email: u.email!, kind: 'external' });
+  const seen = new Set<string>();
+  return out.filter((r) => { const e = String(r.email ?? '').toLowerCase(); if (!isEmail(e) || seen.has(e)) return false; seen.add(e); r.email = e; return true; });
+}
+const mailHtml = (message: string) => `<p>${esc(message).replace(/\n/g, '<br>')}</p>`;
+function readMail(b: Any) {
+  const errors: Record<string, string> = {};
+  if (!clean(b.subject)) errors.subject = 'Subject is required';
+  if (!clean(b.message)) errors.message = 'Message is required';
+  if (Object.keys(errors).length) throw bad('Please fix the highlighted fields', { errors });
+  return { subject: clean(b.subject, 200)!, message: String(b.message).trim().slice(0, 20000) };
+}
+router.get('/console/mail', handle(async (req, res) => {
+  adminOnly(req.user?.role);
+  const names = await userNames();
+  const uniIds = await PortalAccount.distinct('universityId', { role: 'university', status: 'Active', isActive: true });
+  res.json({
+    from: env.mail.from,
+    branches: (await Branch.find({ is_deleted: false }).select('name').lean()).map((x) => ({ id: String(x._id), name: x.name })),
+    teams: (await Team.find({ is_deleted: false }).select('name').lean()).map((x) => ({ id: String(x._id), name: x.name })),
+    countries: (await Country.find().sort({ sort: 1, name: 1 }).select('name').lean()).map((x) => ({ id: String(x._id), name: x.name })),
+    intakes: (await Intake.find({ active: true }).sort({ year: 1, month: 1 }).select('name').lean()).map((x) => ({ id: String(x._id), name: x.name })),
+    universities: (await University.find({ _id: { $in: uniIds } }).sort({ name: 1 }).select('name').lean()).map((x) => ({ id: String(x._id), name: x.name })),
+    sent: (await AuditLog.find({ entity_type: 'AdminEmail' }).sort({ createdAt: -1 }).limit(20).lean()).map((a: Any) => ({ subject: a.entity_label, at: a.createdAt, count: a.new_value?.count, by: nameIn(names, a.user_id) })),
+  });
+}));
+router.get('/console/mail/people', handle(async (req, res) => {
+  adminOnly(req.user?.role);
+  const q = clean(req.query.q as string, 80);
+  if (!q || q.length < 2) { res.json({ rows: [] }); return; }
+  const rx = new RegExp(escRx(q), 'i');
+  const or = [{ name: rx }, { email: rx }, { username: rx }];
+  const staff = await User.find({ isActive: true, $or: or }).select('name email role').limit(10).lean();
+  const acc = await PortalAccount.find({ role: { $in: ['student', 'university'] }, $or: or }).select('name email role').limit(15).lean();
+  res.json({ rows: [
+    ...staff.map((u) => ({ id: `staff:${u._id}`, name: u.name, email: u.email, kind: 'Staff' })),
+    ...acc.map((u) => ({ id: `${u.role}:${u._id}`, name: u.name, email: u.email, kind: u.role === 'university' ? 'University' : 'Student' })),
+  ].filter((r) => r.email) });
+}));
+router.post('/console/mail/count', handle(async (req, res) => {
+  adminOnly(req.user?.role);
+  res.json({ count: (await mailRecipients(req.body ?? {})).length });
+}));
+router.post('/console/mail/preview', handle(async (req, res) => {
+  adminOnly(req.user?.role);
+  const v = readMail(req.body ?? {});
+  res.json({ html: quickPage(v.subject, mailHtml(v.message)) });
+}));
+router.post('/console/mail/send', handle(async (req, res) => {
+  adminOnly(req.user?.role);
+  const v = readMail(req.body ?? {});
+  const list = await mailRecipients(req.body ?? {});
+  if (!list.length) throw bad('Nobody matches these recipients', { errors: { audience: 'Choose who receives this email' } });
+  const html = mailHtml(v.message);
+  const by = req.user!.id;
+  // one email per person so nobody sees the other addresses; the CC inbox gets a single copy
+  for (const r of list) await quickEmail({ to: [r.email], subject: v.subject, title: v.subject, html, kind: r.kind, by, cc: false, code: 'ADM' });
+  await quickEmail({ to: [HARD_CC], subject: `[Copy] ${v.subject}`, title: v.subject, html: `<p style="color:#5B6478">Sent by an Admin to ${list.length} ${list.length === 1 ? 'person' : 'people'}.</p>${html}`, by, cc: false, code: 'ADM' });
+  await audit(req, 'Create', 'AdminEmail', null, v.subject, null, { count: list.length, audience: req.body?.audience, people: (req.body?.people ?? []).length });
+  res.json({ count: list.length });
 }));
 
 export default router;
