@@ -41,3 +41,13 @@ Rules the screens keep:
 - **The accent is two tokens.** `--color-accent` is the fill (white text on top), `--color-accent-ink` is the accent used as ink. On the dark ground no single value can do both. **Never `text-accent`**: it does not exist.
 - Tailwind's own type steps are redefined onto the HIG scale in the `@theme` block (`text-sm` is 13, `text-base` 15). Do not correct them back.
 - `Modal` in `components/ui` is the only modal there; it owns the focus trap, scroll lock and exit animation.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
