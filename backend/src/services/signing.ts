@@ -119,7 +119,7 @@ function trail(rec: Rec, pack: Pack, su: IPortalAccount, p: { name: string; code
   const g = rec.guardian;
   const done = new Date(Math.max(+rec.otp_verified_at, +(g?.otp_verified_at ?? 0)));
   const company = { name: 'La Europa Education', contact: ['Vernyr student portal'], role: 'Sender (automatic)' };
-  const student = { name: rec.typed_name, contact: [rec.otp_destination, ...(su.phone ? [`${su.countryCode ?? ''} ${su.phone}`.trim()] : [])], role: 'Signer (student)' };
+  const student = { name: rec.typed_name, contact: [rec.otp_destination, ...(su.phone ? [su.phone.startsWith('+') ? su.phone : `${su.countryCode ?? ''} ${su.phone}`.trim()] : [])], role: 'Signer (student)' };
   const ip = (v?: string | null): [string, string][] => [['IP', v || '-']];
   const codeSent = (name: string, email: string, at: Date, from?: string | null): AuditEvent => ({ ...company, at, details: [[['Activity', 'Signing code (OTP) sent by email']], [['Notification', `${name} (${email})`]], [['Requested from IP', from || '-']]] });
   const signedBy = { details: [ip(rec.ip), [['Activity', 'eSigned with typed full name and email OTP']], [['Authentication type', 'One Time Password (email)']], agent(rec.user_agent)] as [string, string][][] };
