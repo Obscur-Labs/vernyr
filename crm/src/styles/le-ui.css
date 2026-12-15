@@ -783,6 +783,7 @@ html:has(.le-ui .overlay), html:has(.le-ui .gate) { overflow: hidden; }
 .le-ui table.t.cards td:has(> .btn ~ .btn) { flex-wrap: wrap; }
 .le-ui .main img, .le-ui .p-main img, .le-ui .modal img { max-width: 100%; }
 .le-ui pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.le-ui .shell:not(.nav-open) .side { box-shadow: none; }
 .le-ui .side { overscroll-behavior: contain; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 .le-ui .main { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
 .le-ui.portal #toasts { bottom: calc(76px + env(safe-area-inset-bottom)); }
@@ -793,10 +794,19 @@ html:has(.le-ui .overlay), html:has(.le-ui .gate) { overflow: hidden; }
 /* the panels open from the bar itself, not from their button, so they stay inside the screen */
 .le-ui .p-top .usermenu, .le-ui .topbar .usermenu { position: static; }
 .le-ui .notif-panel { left: 12px; right: 12px; top: calc(100% + 8px); width: auto; max-width: none; }
+.le-ui .notif-panel .nh { padding: 10px 12px; gap: 6px; }
 .le-ui .notif-panel .nh .btn { padding-inline: 10px; white-space: nowrap; }
 .le-ui .notif-panel .list { max-height: 60dvh; overscroll-behavior: contain; }
 .le-ui .p-top .menu, .le-ui .topbar .menu { right: 12px; top: calc(100% + 4px); max-width: calc(100vw - 24px); }
+.le-ui .topbar { gap: 4px; }
+.le-ui .topbar .top-actions { gap: 4px; }
+.le-ui .topbar .burger, .le-ui .topbar .logo, .le-ui .topbar .top-actions { flex: none; }
+.le-ui .topbar .logo { padding: 0 8px; }
+.le-ui .topbar .gsearch { min-width: 44px; }
+.le-ui .topbar .usermenu > button:not(.icon-btn) { padding: 4px; }
+.le-ui .top-actions .btn.accent { padding-inline: 13px; }
 /* no room for a search field beside the buttons: it covers the bar while in use */
+.le-ui .topbar:has(.gsearch:focus-within) > :not(.gsearch), .le-ui .topbar:has(.gsearch .results) > :not(.gsearch) { visibility: hidden; }
 .le-ui .topbar .gsearch:focus-within, .le-ui .topbar .gsearch:has(.results) { position: absolute; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 10px); z-index: 2; max-width: none; background: var(--white); border-radius: var(--r-btn); }
 .le-ui .overlay { padding: calc(12px + env(safe-area-inset-top)) 10px calc(12px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
 .le-ui .modal { border-radius: 20px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
