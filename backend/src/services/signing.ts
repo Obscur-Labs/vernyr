@@ -12,6 +12,7 @@ import { HttpError, bad, fieldErr, clean, fmtDateTime, hmac, isEmail } from './c
 import { issueCode, checkCode } from './authCodes';
 import * as CONSENT from './consent';
 import * as PDF from './legalPdf';
+import { agent, drawAuditTrail, type AuditEvent } from './auditTrailPdf';
 
 /** Signing the Student Declaration & Consent under the Student Constitution (legacy/server/legal/sign.js).
  *  Signature = typed full name + a one-time code sent only by email (and to the parent / guardian for a student under 18).
@@ -21,14 +22,19 @@ const sha = (b: Buffer | string) => crypto.createHash('sha256').update(b).digest
 const KEYS = ['D', 'E'] as const;
 const LABEL: Record<string, string> = { D: 'News and offers (optional)', E: 'Success stories / publicity (optional)' };
 const SIGNED_CONSENTS = 'Data processing (11.1), sharing with institutions and for the visa (11.2), transfer outside India (11.3): given by signing';
+// the statements shown above the signature (portal/src/le/Gate.tsx SignStep), quoted in the audit trail: keep both the same
+const STUDENT_STATEMENT = 'By typing my full name below and confirming the one-time password (OTP) sent to my email address, I sign this Student Declaration & Consent electronically.';
+const GUARDIAN_STATEMENT = "I am the parent or lawful guardian of the student. I have read this document with the student and I agree to it on the student's behalf. (Schedule 8) I, the parent or guardian, confirm that I am 18 years of age or older.";
 export const MIN_READ_SEC = 30;
 const verifyUrl = () => `${env.portalUrl}/legal/verify`;
 const ist = (d?: Date | string | null) => (d ? `${fmtDateTime(d)} IST` : '-');
 const maskEmail = (e?: string | null) => { if (!e) return '-'; const [u, d] = e.split('@'); return `${u.slice(0, 2)}${'*'.repeat(Math.max(1, u.length - 2))}@${d}`; };
-type Guardian = { name: string; relation: string; adult_declared: boolean; email?: string; otp_sent_at?: Date; otp_verified_at?: Date };
+/** Where a step was done from. */
+export type Seen = { at: Date; ip: string | null; user_agent: string | null };
+type Guardian = { name: string; relation: string; adult_declared: boolean; email?: string; otp_sent_at?: Date; otp_verified_at?: Date; otp_ip?: string | null };
 type Rec = { doc_code: string; student_user_id: string; consent_version: string; constitution_version: string; content_hash: string; typed_name: string; consents: Record<string, boolean>;
   otp_destination: string; otp_sent_at: Date; otp_verified_at: Date; guardian: Guardian | null; ip: string | null; user_agent: string | null; timezone: string | null; locale: string | null;
-  reading_sec_client: number; reading_sec_server: number; constitution_opened: boolean; signed_at: Date };
+  reading_sec_client: number; reading_sec_server: number; constitution_opened: boolean; signed_at: Date; opened?: Seen; otp_ip?: string | null };
 const sealOf = (r: Rec & { pdf_sha256: string }) => hmac(['v1', r.doc_code, r.student_user_id, r.content_hash, r.typed_name, JSON.stringify(r.consents), r.otp_destination, new Date(r.otp_verified_at).toISOString(),
   r.guardian ? JSON.stringify(r.guardian) : '', r.ip ?? '', r.pdf_sha256, new Date(r.signed_at).toISOString()].join('|'));
 function device(ua?: string | null) {
@@ -46,7 +52,7 @@ const mailFor = (title: string, version: string, forGuardian: boolean) => ({
 });
 
 /** Step 1: the code, by email only. */
-export async function sendCode(su: IPortalAccount, whoFor: 'student' | 'guardian', guardian: { email?: string } | null, guardianEmail?: string) {
+export async function sendCode(su: IPortalAccount, whoFor: 'student' | 'guardian', guardian: { email?: string } | null, guardianEmail?: string, ip?: string) {
   const pack = await CONSENT.signPack();
   if (!pack) throw bad('The document is not available. Please try again later.');
   if (whoFor === 'guardian') {
@@ -54,14 +60,14 @@ export async function sendCode(su: IPortalAccount, whoFor: 'student' | 'guardian
     const em = String(guardianEmail || guardian.email || '').trim().toLowerCase();
     if (!isEmail(em)) throw fieldErr('guardian_email', "Please enter the parent / guardian's email address.");
     if (su.email && em === su.email.toLowerCase()) throw fieldErr('guardian_email', "The parent / guardian must use their own email address, not the student's.");
-    return { otp_id: await issueCode({ accountId: su._id as Types.ObjectId, email: em, purpose: 'consent_sign_guardian', app: 'portal', payload: { hash: pack.hash }, mail: mailFor(pack.consent.title, pack.consent.version, true) }), masked: maskEmail(em) };
+    return { otp_id: await issueCode({ accountId: su._id as Types.ObjectId, email: em, purpose: 'consent_sign_guardian', app: 'portal', payload: { hash: pack.hash, ip }, mail: mailFor(pack.consent.title, pack.consent.version, true) }), masked: maskEmail(em) };
   }
   if (!su.email) throw bad('Please add your email address in Account first: the signing code is sent by email.');
-  return { otp_id: await issueCode({ accountId: su._id as Types.ObjectId, email: su.email, purpose: 'consent_sign', app: 'portal', payload: { hash: pack.hash }, mail: mailFor(pack.consent.title, pack.consent.version, false) }), masked: maskEmail(su.email) };
+  return { otp_id: await issueCode({ accountId: su._id as Types.ObjectId, email: su.email, purpose: 'consent_sign', app: 'portal', payload: { hash: pack.hash, ip }, mail: mailFor(pack.consent.title, pack.consent.version, false) }), masked: maskEmail(su.email) };
 }
 
 /** Step 2: check everything, verify the code(s) last, make and lock the PDF, keep the record. */
-export async function sign(req: { ip?: string; headers: Record<string, unknown> }, su: IPortalAccount, isMinor: boolean, b: Record<string, any>, serverReadSec: number) { // eslint-disable-line @typescript-eslint/no-explicit-any
+export async function sign(req: { ip?: string; headers: Record<string, unknown> }, su: IPortalAccount, isMinor: boolean, b: Record<string, any>, serverReadSec: number, opened?: Seen) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const pack = await CONSENT.signPack();
   if (!pack || b.document_hash !== pack.hash) throw bad('A newer version of the document was published. Please read it again.', { code: 'stale' });
   if (await SignedDocument.exists({ student_user_id: su._id, content_hash: pack.hash })) throw bad('You have already signed this version.', { code: 'stale' });
@@ -87,13 +93,14 @@ export async function sign(req: { ip?: string; headers: Record<string, unknown> 
   if (guardian) {
     const og = await checkCode(b.guardian?.otp_id, b.guardian?.code, 'consent_sign_guardian');
     if (String(og.accountId) !== String(su._id) || (og.payload as { hash?: string } | undefined)?.hash !== pack.hash) throw bad("The guardian's code is not valid for this document. Please ask for a new code.");
-    Object.assign(guardian, { email: og.destination, otp_sent_at: og.lastSentAt ?? og.createdAt, otp_verified_at: new Date() });
+    Object.assign(guardian, { email: og.destination, otp_sent_at: og.lastSentAt ?? og.createdAt, otp_verified_at: new Date(), otp_ip: (og.payload as { ip?: string } | undefined)?.ip ?? null });
   }
   const ctx = (b.client ?? {}) as Record<string, unknown>;
   const rec: Rec = { doc_code: await nextCode('SD'), student_user_id: String(su._id), consent_version: pack.consent.version, constitution_version: pack.constitution.version, content_hash: pack.hash,
     typed_name: typed, consents, otp_destination: o.destination!, otp_sent_at: o.lastSentAt ?? o.createdAt, otp_verified_at: verifiedAt, guardian, ip: req.ip ?? null,
     user_agent: String(req.headers['user-agent'] ?? '').slice(0, 300) || null, timezone: String(ctx.timezone ?? '').slice(0, 60) || null, locale: String(ctx.locale ?? '').slice(0, 20) || null,
-    reading_sec_client: Math.max(0, Math.round(Number(b.time_spent_sec) || 0)), reading_sec_server: serverReadSec, constitution_opened: !!b.constitution_opened, signed_at: verifiedAt };
+    reading_sec_client: Math.max(0, Math.round(Number(b.time_spent_sec) || 0)), reading_sec_server: serverReadSec, constitution_opened: !!b.constitution_opened, signed_at: verifiedAt,
+    opened, otp_ip: (o.payload as { ip?: string } | undefined)?.ip ?? null };
   const pdf = await buildPdf(rec, pack, su);
   const up = await uploadBuffer({ buffer: pdf.bytes, originalname: `${rec.doc_code}.pdf`, mimetype: 'application/pdf', size: pdf.bytes.length } as Express.Multer.File, `signed/${su._id}`);
   const pdf_sha256 = sha(pdf.bytes);
@@ -108,6 +115,33 @@ export async function sign(req: { ip?: string; headers: Record<string, unknown> 
 }
 
 type Pack = NonNullable<Awaited<ReturnType<typeof CONSENT.signPack>>>;
+function trail(rec: Rec, pack: Pack, su: IPortalAccount, p: { name: string; code: string }, tcName: string) {
+  const g = rec.guardian;
+  const done = new Date(Math.max(+rec.otp_verified_at, +(g?.otp_verified_at ?? 0)));
+  const company = { name: 'La Europa Education', contact: ['Vernyr student portal'], role: 'Sender (automatic)' };
+  const student = { name: rec.typed_name, contact: [rec.otp_destination, ...(su.phone ? [`${su.countryCode ?? ''} ${su.phone}`.trim()] : [])], role: 'Signer (student)' };
+  const ip = (v?: string | null): [string, string][] => [['IP', v || '-']];
+  const codeSent = (name: string, email: string, at: Date, from?: string | null): AuditEvent => ({ ...company, at, details: [[['Activity', 'Signing code (OTP) sent by email']], [['Notification', `${name} (${email})`]], [['Requested from IP', from || '-']]] });
+  const signedBy = { details: [ip(rec.ip), [['Activity', 'eSigned with typed full name and email OTP']], [['Authentication type', 'One Time Password (email)']], agent(rec.user_agent)] as [string, string][][] };
+  const utc = (d?: Date) => (d ? d.toISOString() : '-');
+  const events: AuditEvent[] = [
+    ...(rec.opened ? [{ ...student, at: rec.opened.at, details: [ip(rec.opened.ip), [['Activity', 'Opened the document']], agent(rec.opened.user_agent)] as [string, string][][] }] : []),
+    codeSent(rec.typed_name, rec.otp_destination, rec.otp_sent_at, rec.otp_ip),
+    { ...student, at: rec.otp_verified_at, ...signedBy, consent: STUDENT_STATEMENT,
+      box: { title: 'Signature details', rows: [['Typed name', rec.typed_name], ['OTP sent to', rec.otp_destination], ['OTP verified at (UTC)', utc(rec.otp_verified_at)],
+        ['Reading time', `${rec.reading_sec_server} s (server), ${rec.reading_sec_client} s (device)`], ['Terms & Conditions opened', rec.constitution_opened ? 'Yes' : 'No'],
+        ['Time zone / language', `${rec.timezone ?? '-'} / ${rec.locale ?? '-'}`]] } },
+    ...(g ? [codeSent(g.name, g.email ?? '-', g.otp_sent_at!, g.otp_ip),
+      { name: g.name, contact: [g.email ?? '-'], role: `Signer (${g.relation}, for the student under 18)`, at: g.otp_verified_at!, ...signedBy, consent: GUARDIAN_STATEMENT,
+        box: { title: 'Signature details', rows: [['Typed name', g.name], ['OTP sent to', g.email ?? '-'], ['OTP verified at (UTC)', utc(g.otp_verified_at)]] as [string, string][] } }] : []),
+  ];
+  events.sort((a, b) => +a.at - +b.at);
+  events.push({ ...company, at: done, details: [[['Activity', 'Completed: signed PDF made and locked']], ...[[rec.typed_name, rec.otp_destination], ...(g?.email ? [[g.name, g.email]] : [])].map(([n, e]): [string, string][] => [['Copy addressed to', `${n} (${e})`]])] });
+  return { events, verifyUrl: `${verifyUrl()}?id=${rec.doc_code}`,
+    documents: [{ name: `${pack.consent.title} v${rec.consent_version}`, id: rec.doc_code, hash: pack.consent.body_hash, completed: done }, { name: `${tcName} v${rec.constitution_version}`, id: rec.doc_code, hash: pack.constitution.body_hash, completed: done }],
+    facts: [['Student', `${p.name} (Student ID ${p.code})`], ['Fingerprint of both texts together (SHA-256)', rec.content_hash], ['Consents (sections 11.1 to 11.3)', SIGNED_CONSENTS],
+      ['Separate optional choices', KEYS.map((k) => `${LABEL[k]}: ${rec.consents[k] ? 'Yes' : 'No'}`).join('; ')]] as [string, string][] };
+}
 export async function buildPdf(rec: Rec, pack: Pack, su: IPortalAccount) {
   const p = await who(su);
   const g = rec.guardian;
@@ -130,16 +164,8 @@ export async function buildPdf(rec: Rec, pack: Pack, su: IPortalAccount) {
       lines: [ist(g.otp_verified_at), `${g.relation}  ·  typed name + email OTP (${maskEmail(g.email)})`, `IP ${rec.ip ?? '-'}  ·  own email, separate code`] });
     w.y = y - 14;
   }
-  PDF.box(w, [['Document ID', rec.doc_code], ['Student ID', p.code], ['Versions accepted', `Student Declaration & Consent v${rec.consent_version}; ${tcName} v${rec.constitution_version}`],
-    ['Document fingerprint (SHA-256)', rec.content_hash], ['Declaration text SHA-256', pack.consent.body_hash], ['Terms text SHA-256', pack.constitution.body_hash],
-    ['Typed name', rec.typed_name], ['Consents (sections 11.1 to 11.3)', SIGNED_CONSENTS], ['Separate optional choices', KEYS.map((k) => `${LABEL[k]}: ${rec.consents[k] ? 'Yes' : 'No'}`).join(' · ')],
-    ['OTP sent to', `${maskEmail(rec.otp_destination)} at ${ist(rec.otp_sent_at)}`], ['OTP verified at', `${ist(rec.otp_verified_at)} / ${rec.otp_verified_at.toISOString()} (UTC)`],
-    ['IP address', rec.ip ?? '-'], ['Device and browser', `${device(rec.user_agent)}. ${String(rec.user_agent ?? '').slice(0, 140)}`], ['Time zone / language', `${rec.timezone ?? '-'} / ${rec.locale ?? '-'}`],
-    ['Reading time', `${rec.reading_sec_server} s measured by the server (${rec.reading_sec_client} s on the device); Terms & Conditions opened: ${rec.constitution_opened ? 'yes' : 'no'}`],
-    ['Parent / guardian OTP (if under 18)', g ? `sent to ${maskEmail(g.email)} at ${ist(g.otp_sent_at)}, verified at ${ist(g.otp_verified_at)}` : 'Not applicable (student is 18 or over)'],
-    ['Document integrity (SHA-256)', `When this PDF was made, its SHA-256 fingerprint was saved in La Europa's sealed record, which cannot be changed. Anyone can check a copy at ${verifyUrl()}: a file changed even by one character gives a different fingerprint.`]],
-  { kw: 170, title: 'Audit Trail (completed automatically by the Portal)' });
   PDF.rich(w, 'This record is created electronically and is valid without a physical signature (Information Technology Act 2000, section 10A). A copy is emailed to the student and can be downloaded at any time by the student and La Europa Education from the Portal.', { size: 8.4, color: rgb(0.35, 0.39, 0.47) });
+  drawAuditTrail(w, trail(rec, pack, su, p, tcName));
   w.newPage();
   PDF.box(w, [['Annex', `The full ${tcName}, version ${rec.constitution_version}, exactly as shown to the student and signed with document ${rec.doc_code}.`], ['Terms text SHA-256', pack.constitution.body_hash]], { kw: 150 });
   PDF.markdown(w, await CONSENT.fill(pack.constitution.body));

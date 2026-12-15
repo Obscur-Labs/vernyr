@@ -12,7 +12,7 @@ export const PW = 595.28, PH = 841.89, M = 50;
 const BOTTOM = 60;
 
 export interface Writer { doc: PDFDocument; font: PDFFont; bold: PDFFont; sig?: PDFFont; page: PDFPage; y: number; newPage: () => void; need: (h: number) => void }
-type Run = { t: string; b: boolean };
+export type Run = { t: string; b: boolean };
 type Word = { t?: string; b?: boolean; gap?: boolean; sp?: boolean; br?: boolean };
 
 export async function create(meta: { title: string; subject?: string; keywords?: string[]; date?: Date; band?: string; watermark?: string; bottom?: number }) {
@@ -42,7 +42,7 @@ export async function create(meta: { title: string; subject?: string; keywords?:
   return w;
 }
 
-function layout(w: Writer, runs: Run[], size: number, maxW: number) {
+export function layout(w: Writer, runs: Run[], size: number, maxW: number) {
   const words: Word[] = [];
   for (const r of runs) for (const part of W(r.t).split(/(\n)/)) {
     if (part === '\n') { words.push({ br: true }); continue; }

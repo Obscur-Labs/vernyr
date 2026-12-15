@@ -79,8 +79,8 @@ router.get('/me', h(async (req, res) => {
 router.post('/ping', h(async (_req, res) => { res.json({ ok: true, idle_min: Number(await getSetting('portal_idle_min')) || 60 }); }));
 
 // ---------- consent gate (the signed Student Declaration & Consent comes with the signing module) ----------
-const views = new Map<string, number>(); // `${suId}:${docId}` -> when the document was first sent (server-side reading time)
-setInterval(() => { const t = Date.now(); for (const [k, v] of views) if (t - v > 6 * 3600e3) views.delete(k); }, 3600e3).unref();
+const views = new Map<string, SIGN.Seen>(); // `${suId}:${docId}` -> when and from where the document was first opened (server-side reading time)
+setInterval(() => { const t = Date.now(); for (const [k, v] of views) if (t - +v.at > 6 * 3600e3) views.delete(k); }, 3600e3).unref();
 export const readingViews = views;
 const MIN_READ_SEC: Record<string, number> = { master: 20, advisory: 15, terms: 5, privacy: 5, student_consent: 30 };
 router.get('/consent/status', h(async (req, res) => {
@@ -91,7 +91,7 @@ router.get('/consent/status', h(async (req, res) => {
     if (!d) continue;
     docs[t] = d;
     const k = `${req.su._id}:${d.id}`;
-    if (!views.has(k) && !req.preview) views.set(k, Date.now());
+    if (!views.has(k) && !req.preview) views.set(k, { at: new Date(), ip: req.ip ?? null, user_agent: String(req.headers['user-agent'] ?? '').slice(0, 300) || null });
   }
   const g = guardianOf(req.c);
   res.json({ missing: miss, docs, first_time: !(await CONSENT.hasSigned(req.su._id)), is_minor: !!g, guardian: g?.name ?? null,
@@ -108,7 +108,7 @@ router.post('/consent/accept', h(async (req, res) => {
   if (!b.scrolled_to_end) throw bad('Please scroll to the end of the document before accepting.');
   if (!b.confirm) throw bad('Please tick that you have read and understood the document.');
   const started = views.get(`${req.su._id}:${d._id}`);
-  const serverSec = started ? Math.round((Date.now() - started) / 1000) : 0;
+  const serverSec = started ? Math.round((Date.now() - +started.at) / 1000) : 0;
   if (serverSec < (MIN_READ_SEC[type] || 5)) throw bad('Please take a moment to read the document before accepting.');
   await CONSENT.record(req, { suId: req.su._id, leadId: req.su.leadId, type, value: true, method: 'document_screen', scrolled: true, timeSpent: b.time_spent_sec,
     extra: { server_reading_sec: serverSec, scroll_percent: Math.min(100, Math.max(0, Number(b.scroll_percent) || 100)) } });
@@ -130,7 +130,7 @@ router.post('/consent/sign/code', h(async (req, res) => {
   if (req.preview) throw bad('Staff preview cannot sign for the student.');
   hit('otp-ip:' + req.ip, 20, 864e5);
   const whoFor = req.body?.who === 'guardian' ? 'guardian' : 'student';
-  const o = await SIGN.sendCode(req.su, whoFor, guardianOf(req.c), req.body?.guardian_email);
+  const o = await SIGN.sendCode(req.su, whoFor, guardianOf(req.c), req.body?.guardian_email, req.ip);
   await portalAudit(req, 'Create', 'SigningCode', req.su._id, `Signing code sent by email to the ${whoFor}`);
   res.json(o);
 }));
@@ -139,8 +139,8 @@ router.post('/consent/sign', h(async (req, res) => {
   hit('sign:' + req.su._id, 10, 3600e3);
   const pack = await CONSENT.signPack();
   const started = pack ? views.get(`${req.su._id}:${pack.consent._id}`) : undefined;
-  const serverSec = started ? Math.round((Date.now() - started) / 1000) : 0;
-  const out = await SIGN.sign(req, req.su, !!guardianOf(req.c), req.body ?? {}, serverSec);
+  const serverSec = started ? Math.round((Date.now() - +started.at) / 1000) : 0;
+  const out = await SIGN.sign(req, req.su, !!guardianOf(req.c), req.body ?? {}, serverSec, started);
   const rec = out.record;
   const ver = (out.record.data as Any) ?? {};
   const extra = { signed_document: rec.doc_code, signature_name: rec.typed_name, content_hash: rec.content_hash, server_reading_sec: serverSec };
