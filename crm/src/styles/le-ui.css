@@ -783,6 +783,8 @@ html:has(.le-ui .overlay), html:has(.le-ui .gate) { overflow: hidden; }
 .le-ui table.t.cards td:has(> .btn ~ .btn) { flex-wrap: wrap; }
 .le-ui .main img, .le-ui .p-main img, .le-ui .modal img { max-width: 100%; }
 .le-ui pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* no dark sidebar on phones, so no dark tile behind the logo */
+.le-ui .topbar .logo, .le-ui .p-top .logo { background: none; }
 .le-ui .shell:not(.nav-open) .side { box-shadow: none; }
 .le-ui .side { overscroll-behavior: contain; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 .le-ui .main { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
