@@ -310,9 +310,9 @@ export function CataloguePage() {
             {rows.map((c) => (
               <tr key={c.id} className="click" onClick={() => openCourse(c.id)}>
                 <td data-label="Select" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${c.name}`} checked={sel.has(c.id)} onChange={(e) => tog(c.id, e.target.checked)} /></td>
-                <td className="mono">{c.code || ''}</td><td><b>{c.name}</b>{c.not_in_last_import ? <> <span className="badge orange">not in last import</span></> : null}</td><td>{c.university}</td><td>{c.country}</td><td>{c.level || ''}</td>
-                <td>{money(c.tuition_fee, c.currency)}</td><td>{c.intakes}</td><td><span className={`badge ${c.status === 'Published' ? 'green' : c.status === 'Draft' ? 'orange' : 'grey'}`}>{c.status}</span></td>
-                <td className={c.stale ? 'days-red' : ''}>{fmtDate(c.last_verified_on) || 'never'}</td>
+                <td data-label="Course ID" className="mono">{c.code || ''}</td><td data-label="Course"><b>{c.name}</b>{c.not_in_last_import ? <> <span className="badge orange">not in last import</span></> : null}</td><td data-label="University">{c.university}</td><td data-label="Country">{c.country}</td><td data-label="Level">{c.level || ''}</td>
+                <td data-label="Tuition">{money(c.tuition_fee, c.currency)}</td><td data-label="Intakes">{c.intakes}</td><td data-label="Status"><span className={`badge ${c.status === 'Published' ? 'green' : c.status === 'Draft' ? 'orange' : 'grey'}`}>{c.status}</span></td>
+                <td data-label="Last checked" className={c.stale ? 'days-red' : ''}>{fmtDate(c.last_verified_on) || 'never'}</td>
               </tr>
             ))}</tbody></table>
         ) : <div className="empty">No courses</div>}</div>
@@ -374,8 +374,8 @@ export function PortalAdmin({ portalUrl }: { portalUrl: string }) {
         ))}</tbody></table>) : <div className="empty">No requests</div>}</div></div>
       <div className="card"><div className="hd"><h2>Student portal accounts</h2></div><div className="bd flush"><table className="t cards"><thead><tr><th>Student</th><th>Email</th><th>Status</th><th>Completion</th><th>Last login</th><th>Consents</th><th /></tr></thead><tbody>
         {d.acc.map((a) => (
-          <tr key={a.id}><td><b>{a.name}</b><div className="small mono">{a.code}</div></td><td>{a.email || '-'}</td><td>{a.status}</td><td>{a.completion ?? 0}%</td><td>{a.last_login_at ? ago(a.last_login_at) : 'never'}</td>
-            <td><details><summary className="small">{a.consents.length}</summary><div className="small">{a.consents.map((c: Any, i: number) => <div key={i}>{c.consent_type} {c.document_version || ''}: {String(c.value)} ({fmtDT(c.created_at)})</div>)}</div></details></td>
+          <tr key={a.id}><td data-label="Student"><div><b>{a.name}</b><div className="small mono">{a.code}</div></div></td><td data-label="Email">{a.email || '-'}</td><td data-label="Status">{a.status}</td><td data-label="Completion">{a.completion ?? 0}%</td><td data-label="Last login">{a.last_login_at ? ago(a.last_login_at) : 'never'}</td>
+            <td data-label="Consents"><details><summary className="small">{a.consents.length}</summary><div className="small">{a.consents.map((c: Any, i: number) => <div key={i}>{c.consent_type} {c.document_version || ''}: {String(c.value)} ({fmtDT(c.created_at)})</div>)}</div></details></td>
             <td className="nowrap">{a.status === 'Locked' ? <button className="btn xs" onClick={() => act(a.id, 'unlock')}>Unlock</button> : a.status !== 'Deactivated' ? <button className="btn xs" onClick={() => act(a.id, 'lock')}>Lock</button> : null} <button className="btn xs" onClick={() => act(a.id, 'force-logout')}>Force logout</button></td></tr>
         ))}</tbody></table></div></div>
     </>
