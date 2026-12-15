@@ -1,12 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import api from '@/lib/api';
 import '@/styles/le-fonts.css';
 import '@/styles/le-ui.css';
 
 /** The client's (La Europa) student sign-in layout: ink brand panel, white form, legal links. */
 export function AuthShell({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  // wake a sleeping API and fetch Home's code while the student is still typing
+  useEffect(() => { api.get('/health').catch(() => {}); router.prefetch('/dashboard'); }, [router]);
   return (
     <div className="le-ui portal">
       <div className="auth">
