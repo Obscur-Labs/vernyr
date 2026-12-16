@@ -5,13 +5,13 @@ import type { Run, Writer } from './legalPdf';
 /** The "Audit Trail" page of a signed document: document details, then every signing event with its time, IP and device. */
 
 export interface AuditEvent { name: string; contact: string[]; role: string; at: Date; details: [string, string][][]; box?: { title: string; rows: [string, string][] }; consent?: string }
-export interface AuditTrail { documents: { name: string; id: string; hash: string; completed: Date }[]; facts: [string, string][]; events: AuditEvent[]; verifyUrl: string }
+export interface AuditTrail { document: { name: string; id: string; hash: string; completed: Date }; facts: [string, string][]; events: AuditEvent[]; verifyUrl: string }
 
 const BAND = rgb(0.953, 0.949, 0.996), SKY = rgb(0.937, 0.969, 1), RULE = rgb(0.86, 0.87, 0.91), INK = rgb(0.043, 0.063, 0.125), VIOLET = rgb(0.357, 0.337, 0.914);
 const SIZE = 8, LH = 10.4, PAD = 5.5;
 const FULL = PDF.PW - 2 * PDF.M;
 // x offset and width of the columns
-const DOC_COLS = [[6, 24], [32, 118], [156, 76], [238, 168], [412, 82]] as const;
+const DOC_COLS = [[6, 144], [156, 76], [238, 168], [412, 82]] as const;
 const EVENT_COLS = [[6, 22], [30, 122], [158, 98], [262, 232]] as const;
 
 export const stamp = (d: Date | string) => {
@@ -83,11 +83,10 @@ export function drawAuditTrail(w: Writer, a: AuditTrail) {
   w.y -= about.length * LH + 2 * PAD + 4;
 
   band(w, 'Document Details', 60);
-  head(w, DOC_COLS, ['No.', 'Document name', 'Document ID', 'Document hash (SHA-256)', 'Completion time']);
-  a.documents.forEach((d, i) => {
-    row(w, DOC_COLS, [text(`${i + 1}.`), text(d.name), text(d.id), text(d.hash.replace(/(.{32})(?=.)/g, '$1 ')), text(stamp(d.completed))].map((r, j) => wrap(w, r, DOC_COLS[j][1])));
-    rule(w, w.y);
-  });
+  head(w, DOC_COLS, ['Document name', 'Document ID', 'Document hash (SHA-256)', 'Completion time']);
+  const d = a.document;
+  row(w, DOC_COLS, [text(d.name), text(d.id), text(d.hash.replace(/(.{32})(?=.)/g, '$1 ')), text(stamp(d.completed))].map((r, j) => wrap(w, r, DOC_COLS[j][1])));
+  rule(w, w.y);
   const facts = a.facts.map((f) => wrap(w, pairs([f]), FULL - 12));
   w.need(facts.reduce((n, f) => n + f.length * LH, 0) + 2 * PAD);
   w.y -= PAD;

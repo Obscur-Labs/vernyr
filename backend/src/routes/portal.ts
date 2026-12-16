@@ -143,20 +143,19 @@ router.post('/consent/sign', h(async (req, res) => {
   const out = await SIGN.sign(req, req.su, !!guardianOf(req.c), req.body ?? {}, serverSec, started);
   const rec = out.record;
   const ver = (out.record.data as Any) ?? {};
-  const extra = { signed_document: rec.doc_code, signature_name: rec.typed_name, content_hash: rec.content_hash, server_reading_sec: serverSec };
+  const extra = { signed_document: rec.doc_code, signature_name: rec.typed_name, content_hash: rec.content_hash, server_reading_sec: serverSec, terms_version: ver.constitution_version };
   const base = { suId: req.su._id, leadId: req.su.leadId };
   await CONSENT.record(req, { ...base, type: 'student_consent', value: true, method: 'signed_email_otp', scrolled: true, timeSpent: req.body?.time_spent_sec, extra });
-  await CONSENT.record(req, { ...base, type: 'constitution', value: true, method: 'signed_with_student_consent', scrolled: !!req.body?.constitution_opened, extra });
   // signing gives the Declaration's own consents (11.1 to 11.3); news (D) and publicity (E) are separate optional choices
   for (const [t, sec] of [['data_processing', '11.1'], ['share_data', '11.2'], ['transfer_abroad', '11.3']]) await CONSENT.record(req, { ...base, type: t, value: true, method: 'signed_email_otp', extra: { section: sec, signed_document: rec.doc_code } });
   for (const [k, t] of [['D', 'marketing'], ['E', 'success_stories']]) await CONSENT.record(req, { ...base, type: t, value: !!out.consents[k], method: 'portal_optional_choice', extra: { choice: k, signed_document: rec.doc_code } });
   if (pack) views.delete(`${req.su._id}:${pack.consent._id}`);
-  await portalAudit(req, 'Create', 'SignedDocument', rec._id, `Signed ${CONSENT.TYPES.student_consent} v${ver.consent_version} + Constitution v${ver.constitution_version} (${rec.doc_code})`);
-  const line = `Student signed the Student Declaration & Consent v${ver.consent_version} (Constitution v${ver.constitution_version}) with email OTP: ${rec.doc_code}, signed PDF locked`;
+  await portalAudit(req, 'Create', 'SignedDocument', rec._id, `Signed ${CONSENT.SIGNED_NAME}, ${CONSENT.signedVersion(ver)} (${rec.doc_code})`);
+  const line = `Student signed the ${CONSENT.SIGNED_NAME}, ${CONSENT.signedVersion(ver)}, with email OTP: ${rec.doc_code}, signed PDF locked`;
   if (req.c.student) await studentTimeline(req.c.student._id, null, 'profile', line); else if (req.c.lead) await studentTimeline(null, req.c.lead._id, 'lead', line);
   // a copy by email to the student, and to the guardian for a student under 18
   const att = [{ filename: `La-Europa-Signed-Consent-${rec.doc_code}.pdf`, content: out.pdf, contentType: 'application/pdf' }];
-  const body = `Thank you. You signed the La Europa Student Declaration & Consent (version ${ver.consent_version}) under the Student Constitution (version ${ver.constitution_version}) on ${fmtDateTime(rec.signed_at)} IST.\n\nDocument ID: ${rec.doc_code}\nThe signed and locked PDF is attached. You can download it again at any time in the student portal (Account).`;
+  const body = `Thank you. You signed the La Europa ${CONSENT.SIGNED_NAME}, ${CONSENT.signedVersion(ver)}, on ${fmtDateTime(rec.signed_at)} IST.\n\nDocument ID: ${rec.doc_code}\nThe signed and locked PDF is attached. You can download it again at any time in the student portal (Account).`;
   if (req.su.email) await sendSecurity({ to: req.su.email, subject: `Your signed La Europa Student Declaration & Consent (${rec.doc_code})`, text: body, student_id: req.su.studentId, lead_id: req.su.leadId, attachments: att }).catch(() => {});
   const g = ver.guardian as { email?: string; name?: string } | null;
   if (g?.email) await sendSecurity({ to: g.email, subject: `Signed La Europa Student Declaration & Consent (${rec.doc_code})`, text: body.replace('Thank you. You signed', `Thank you. You and ${rec.typed_name} signed`), student_id: req.su.studentId, lead_id: req.su.leadId, attachments: att }).catch(() => {});

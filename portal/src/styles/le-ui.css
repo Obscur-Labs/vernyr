@@ -1029,11 +1029,8 @@
 .le-ui .otp-in { width: 160px; letter-spacing: .3em; font-weight: 700; text-align: center; }
 .le-ui .otp-in::placeholder { letter-spacing: normal; font-weight: 400; }
 .le-ui .sign-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 12px; }
-.le-ui .gate-con { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.le-ui .gate-con[hidden], .le-ui .gate-doc[hidden] { display: none; }
 .le-ui .con-bar { display: flex; gap: 8px; padding: 10px 22px; border-bottom: 1px solid var(--line); align-items: center; }
 .le-ui .con-bar select { flex: 1; min-width: 0; }
-.le-ui .gate-con .gate-doc { position: relative; }
 .le-ui .sign-done { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; gap: 6px; }
 .le-ui .sign-done .tick { width: 72px; height: 72px; border-radius: 50%; background: var(--grad); color: var(--white); font-size: 36px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; box-shadow: 0 20px 40px -18px rgba(91, 86, 233, .9); }
 .le-ui .sign-done h2 { margin: 0; font-size: 24px; }
