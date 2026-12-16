@@ -852,9 +852,9 @@ html:has(.le-ui .overlay), html:has(.le-ui .gate) { overflow: hidden; }
 .le-ui table.t.cards td:empty, .le-ui table.t.cards td:not([data-label])::before { display: none; }
 .le-ui table.t.cards td:has(> .btn ~ .btn) { display: flex; flex-wrap: wrap; }
 /* one line that swipes sideways */
-.le-ui .seg-tabs { flex-wrap: nowrap !important; scrollbar-width: none; overscroll-behavior-x: contain; }
+.le-ui .seg-tabs { gap: 2px; flex-wrap: nowrap !important; scrollbar-width: none; overscroll-behavior-x: contain; }
 .le-ui .seg-tabs::-webkit-scrollbar { display: none; }
-.le-ui .seg-tabs a { flex: none; display: inline-flex; align-items: center; min-height: 40px; white-space: nowrap; }
+.le-ui .seg-tabs a { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 6px 10px; white-space: nowrap; }
 .le-ui .main img, .le-ui .p-main img, .le-ui .modal img { max-width: 100%; }
 .le-ui pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* no dark sidebar on phones, so no dark tile behind the logo */
