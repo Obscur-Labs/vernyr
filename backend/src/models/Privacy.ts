@@ -29,7 +29,7 @@ export interface ISignedDocument extends Document {
 }
 const SignedSchema = new Schema<ISignedDocument>({
   doc_code: { type: String, required: true, unique: true }, doc_type: { type: String, required: true }, student_user_id: { ...ref('PortalAccount'), required: true, index: true },
-  student_id: ref('Student'), lead_id: ref('Lead'), content_hash: { type: String, required: true }, typed_name: { type: String, required: true }, file_key: String, pdf_sha256: String,
+  student_id: ref('Student'), lead_id: ref('Lead'), content_hash: { type: String, required: true }, typed_name: { type: String, required: true }, file_key: String, pdf_sha256: { type: String, index: true },
   signed_at: { type: Date, default: Date.now }, data: Schema.Types.Mixed,
 });
 for (const op of ['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'findOneAndDelete', 'replaceOne'] as const) SignedSchema.pre(op, locked('signed documents'));

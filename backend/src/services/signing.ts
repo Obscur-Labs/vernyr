@@ -189,15 +189,17 @@ export async function readLocked(row: ISignedDocument) {
   return bytes;
 }
 
-/** Public check of a Document ID: no personal data beyond initials. */
+/** Public check by Document ID, by the SHA-256 of a PDF, or both: no personal data beyond initials. */
 export async function verify(code: unknown, fileHash?: unknown) {
-  const r = await SignedDocument.findOne({ doc_code: String(code ?? '').trim().toUpperCase().slice(0, 40) }).lean();
+  const id = String(code ?? '').trim().toUpperCase().slice(0, 40), fh = String(fileHash ?? '').trim().toLowerCase();
+  const r = id ? await SignedDocument.findOne({ doc_code: id }).lean() : /^[0-9a-f]{64}$/.test(fh) ? await SignedDocument.findOne({ pdf_sha256: fh }).lean() : null;
   if (!r) return { valid: false };
   const d = (r.data ?? {}) as Rec & { seal?: string };
   let intact: boolean | null = null;
-  try { await readLocked(r as unknown as ISignedDocument); intact = true; } catch { intact = false; }
+  // 409 = changed; anything else (storage down, file missing) means it could not be checked now
+  try { await readLocked(r as unknown as ISignedDocument); intact = true; } catch (e) { intact = e instanceof HttpError && e.status === 409 ? false : null; }
   return { valid: true, doc_code: r.doc_code, signed_at: r.signed_at, signed_ist: ist(r.signed_at), initials: r.typed_name.split(/\s+/).filter(Boolean).map((x) => x[0].toUpperCase() + '.').join(' '),
     versions: `${CONSENT.SIGNED_NAME}, ${CONSENT.signedVersion(d)}`, content_hash: r.content_hash, pdf_sha256: r.pdf_sha256,
-    stored_file_intact: intact, guardian: !!d.guardian, record_sealed: d.seal ? sealOf({ ...d, pdf_sha256: r.pdf_sha256! }) === d.seal : null,
-    file_matches: fileHash ? String(fileHash).trim().toLowerCase() === r.pdf_sha256 : undefined };
+    stored_file_intact: intact, record_sealed: d.seal ? sealOf({ ...d, pdf_sha256: r.pdf_sha256! }) === d.seal : null,
+    file_matches: fh ? fh === r.pdf_sha256 : undefined };
 }
