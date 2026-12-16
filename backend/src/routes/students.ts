@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { authenticate, type AuthRequest } from '../middleware/auth';
 import Student, { Comment, STUDENT_STATUSES, type IStudent } from '../models/Student';
 import Lead from '../models/Lead';
+import Agent from '../models/Agent';
 import User from '../models/User';
 import { Country, Intake, MasterItem } from '../models/Master';
 import { Timeline } from '../models/Timeline';
@@ -86,15 +87,17 @@ router.get('/:id', handle(async (req, res) => {
   const s = await loadStudent(req, req.params.id);
   const pp = passportOf(s);
   const o = lean(s.toObject());
-  const [lead, source, subAgent, names] = await Promise.all([
+  const [lead, source, subAgent, names, agent] = await Promise.all([
     s.lead_id ? Lead.findById(s.lead_id).select('lead_code').lean() : null,
     s.source_id ? MasterItem.findById(s.source_id).select('name').lean() : null,
     s.sub_agent_id ? MasterItem.findById(s.sub_agent_id).select('name').lean() : null,
     userNames(),
+    s.agent_id ? Agent.findById(s.agent_id).select('company_name agent_code').lean() : null,
   ]);
   const student = { ...withId(o), academics: undefined, work: undefined, tests: undefined, prefs: undefined, family: undefined, assignment_history: undefined,
     passport_enc: undefined, passport_hash: undefined, passport_masked: maskPassport(pp), has_passport: !!pp, lead_code: lead?.lead_code ?? null,
-    source: source?.name ?? '', sub_agent: subAgent && (seesAll(req) || String(s.primary_counsellor_id) === req.user!.id) ? subAgent.name : '' };
+    source: source?.name ?? '', sub_agent: subAgent && (seesAll(req) || String(s.primary_counsellor_id) === req.user!.id) ? subAgent.name : '',
+    agent: agent ? { id: String(agent._id), name: agent.company_name, code: agent.agent_code } : null };
   const sorted = [...s.academics].sort((a, b) => a.sort - b.sort || (a.pass_year ?? 0) - (b.pass_year ?? 0));
   const count = (c: string, f: Record<string, unknown>) => col(c).countDocuments({ student_id: s._id, is_deleted: { $ne: true }, ...f });
   const [shortlist, applications, documents, tasks, emailsFailed, comments] = await Promise.all([

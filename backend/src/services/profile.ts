@@ -290,7 +290,7 @@ export async function saveSection(req: Request, c: Ctx, section: string, data: A
 }
 
 /** Write one section into the student file. by = a staff name when the CRM or an agent writes (direct, same validation). */
-export async function writeStudent(req: Request, c: Ctx, section: Section, d: Any, cur: Any, opts: { by?: string; userId?: string } = {}) {
+export async function writeStudent(req: Request, c: Ctx, section: Section, d: Any, cur: Any, opts: { by?: string; userId?: string; outsider?: boolean } = {}) {
   const st = c.student!;
   const su = c.su;
   const byType = opts.by ? 'staff' : 'student';
@@ -314,7 +314,7 @@ export async function writeStudent(req: Request, c: Ctx, section: Section, d: An
       const ex = await Student.findOne({ passport_hash: hmac(pp), _id: { $ne: st._id }, is_deleted: false }).select('student_code').lean();
       if (ex) {
         await notifyAdmins('duplicate', `Passport number entered for ${fullName(st)} (${st.student_code}) is already registered on ${ex.student_code}`, `/students/${st._id}`);
-        throw bad(byType === 'student' ? 'This passport number is already registered. Please contact your counsellor.' : `This passport number is already registered on ${ex.student_code}.`, { errors: { passport: 'Already registered' } });
+        throw bad(byType === 'student' || opts.outsider ? 'This passport number is already registered. Please contact your counsellor.' : `This passport number is already registered on ${ex.student_code}.`, { errors: { passport: 'Already registered' } });
       }
     }
     st.set({ passport_enc: pp ? encrypt(pp) : undefined, passport_hash: pp ? hmac(pp) : undefined, passport_last4: pp ? pp.slice(-4) : undefined,

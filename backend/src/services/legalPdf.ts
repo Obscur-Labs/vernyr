@@ -15,9 +15,9 @@ export interface Writer { doc: PDFDocument; font: PDFFont; bold: PDFFont; sig?: 
 export type Run = { t: string; b: boolean };
 type Word = { t?: string; b?: boolean; gap?: boolean; sp?: boolean; br?: boolean };
 
-export async function create(meta: { title: string; subject?: string; keywords?: string[]; date?: Date; band?: string; watermark?: string; bottom?: number }) {
+export async function create(meta: { title: string; subject?: string; keywords?: string[]; date?: Date; band?: string; watermark?: string; bottom?: number; brand?: string }) {
   const doc = await PDFDocument.create();
-  doc.setTitle(W(meta.title)); doc.setAuthor('Euroverse Service LLP (La Europa Education)'); doc.setProducer('La Europa CRM'); doc.setCreator('La Europa CRM');
+  doc.setTitle(W(meta.title)); doc.setAuthor(meta.brand ?? 'Euroverse Service LLP (La Europa Education)'); doc.setProducer(meta.brand ?? 'La Europa CRM'); doc.setCreator(meta.brand ?? 'La Europa CRM');
   if (meta.subject) doc.setSubject(W(meta.subject));
   if (meta.keywords) doc.setKeywords(meta.keywords.map(W));
   if (meta.date) { doc.setCreationDate(meta.date); doc.setModificationDate(meta.date); }
@@ -30,7 +30,7 @@ export async function create(meta: { title: string; subject?: string; keywords?:
     let x = M;
     if (logo) { const h = 34, lw = logo.width * h / logo.height; w.page.drawImage(logo, { x, y: top - h, width: lw, height: h }); x += lw + 10; }
     w.page.drawLine({ start: { x, y: top - 4 }, end: { x, y: top - 30 }, thickness: 0.8, color: LINE }); x += 10;
-    w.page.drawText('La Europa Education', { x, y: top - 22, size: 12.5, font: bold, color: INK });
+    w.page.drawText(meta.brand ?? 'La Europa Education', { x, y: top - 22, size: 12.5, font: bold, color: INK });
     if (meta.band) { const s = W(meta.band); w.page.drawText(s, { x: PW - M - font.widthOfTextAtSize(s, 8.5), y: top - 15, size: 8.5, font, color: GREY }); }
     if (meta.watermark) { const s = W(meta.watermark); w.page.drawText(s, { x: PW - M - bold.widthOfTextAtSize(s, 8), y: top - 28, size: 8, font: bold, color: rgb(0.06, 0.46, 0.43) }); }
     w.page.drawLine({ start: { x: M, y: top - 42 }, end: { x: PW - M, y: top - 42 }, thickness: 0.6, color: LINE });

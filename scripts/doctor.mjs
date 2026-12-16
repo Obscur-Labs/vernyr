@@ -23,7 +23,8 @@ const be = readEnv('backend/.env');
 const crm = readEnv('crm/.env');
 const st = readEnv('portal/.env');
 const pt = readEnv('partner/.env');
-for (const [file, env] of [['backend/.env', be], ['crm/.env', crm], ['portal/.env', st], ['partner/.env', pt]]) {
+const ag = readEnv('agent/.env');
+for (const [file, env] of [['backend/.env', be], ['crm/.env', crm], ['portal/.env', st], ['partner/.env', pt], ['agent/.env', ag]]) {
   if (!env) bad(`${file} is missing. Copy ${file}.example and fill it in.`);
 }
 for (const svc of Object.values(SERVICES)) {
@@ -34,7 +35,7 @@ for (const svc of Object.values(SERVICES)) {
   if (missing.length) bad(`${svc.file}: empty ${missing.join(', ')} (needed by ${svc.title}).`);
 }
 if (be) {
-  for (const k of ['LOCAL_MONGODB_URI', 'LOCAL_CLIENT_CRM_URL', 'LOCAL_CLIENT_STUDENT_URL', 'LOCAL_CLIENT_PARTNER_URL']) if (!be[k]) bad(`backend/.env: ${k} is empty (local development).`);
+  for (const k of ['LOCAL_MONGODB_URI', 'LOCAL_CLIENT_CRM_URL', 'LOCAL_CLIENT_STUDENT_URL', 'LOCAL_CLIENT_PARTNER_URL', 'LOCAL_CLIENT_AGENT_URL']) if (!be[k]) bad(`backend/.env: ${k} is empty (local development).`);
 
   // ---- Databases: local and live must never be the same one
   const ldb = dbName(be.LOCAL_MONGODB_URI), vdb = dbName(be.LIVE_MONGODB_URI);
@@ -65,7 +66,7 @@ if (be) {
   else good(`Email: SMTP via ${be.SMTP_HOST}`);
 
   // ---- URLs
-  for (const k of ['LIVE_CLIENT_CRM_URL', 'LIVE_CLIENT_STUDENT_URL', 'LIVE_CLIENT_PARTNER_URL']) if (be[k] && !/^https:\/\//.test(be[k])) bad(`${k} must start with https://`);
+  for (const k of ['LIVE_CLIENT_CRM_URL', 'LIVE_CLIENT_STUDENT_URL', 'LIVE_CLIENT_PARTNER_URL', 'LIVE_CLIENT_AGENT_URL']) if (be[k] && !/^https:\/\//.test(be[k])) bad(`${k} must start with https://`);
 }
 // ---- The frontends and the backend must agree on the live addresses
 const strip = (u) => (u || '').replace(/\/+$/, '');
@@ -73,7 +74,7 @@ if (crm && st && crm.NEXT_PUBLIC_LIVE_API_ORIGIN && st.NEXT_PUBLIC_LIVE_API_ORIG
   bad('crm/.env and portal/.env have different NEXT_PUBLIC_LIVE_API_ORIGIN.');
 if (crm && be && crm.NEXT_PUBLIC_LIVE_STUDENT_URL && be.LIVE_CLIENT_STUDENT_URL && strip(crm.NEXT_PUBLIC_LIVE_STUDENT_URL) !== strip(be.LIVE_CLIENT_STUDENT_URL))
   bad('crm NEXT_PUBLIC_LIVE_STUDENT_URL differs from backend LIVE_CLIENT_STUDENT_URL (CORS would block the portal).');
-for (const [f, e] of [['crm/.env', crm], ['portal/.env', st], ['partner/.env', pt]]) {
+for (const [f, e] of [['crm/.env', crm], ['portal/.env', st], ['partner/.env', pt], ['agent/.env', ag]]) {
   if (e && e.NEXT_PUBLIC_LIVE_API_ORIGIN && !/^https:\/\//.test(e.NEXT_PUBLIC_LIVE_API_ORIGIN)) bad(`${f}: NEXT_PUBLIC_LIVE_API_ORIGIN must start with https://`);
   if (e && e.NEXT_PUBLIC_MODE === 'live') warn(`${f}: NEXT_PUBLIC_MODE=live locally, so local dev talks to the LIVE API.`);
 }

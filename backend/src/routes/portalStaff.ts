@@ -6,6 +6,7 @@ import { upload } from '../middleware/upload';
 import Student, { type IStudent } from '../models/Student';
 import Lead, { type ILead } from '../models/Lead';
 import PortalAccount from '../models/PortalAccount';
+import Agent, { AgentConsent } from '../models/Agent';
 import Task from '../models/Task';
 import Course from '../models/Course';
 import University from '../models/University';
@@ -24,6 +25,8 @@ import { docFor, saveAs, fileUrl } from '../services/files';
 import { fire, trigger, studentNotify, ul } from '../services/email';
 import { suOfStudent, suOfLead, portalInfo, issueInvite, notifyStudent } from '../services/portal';
 import * as CHAT from '../services/portalChat';
+import { chatSend } from '../services/agents';
+import { notifyAgent } from '../services/agentNotify';
 import * as VERIFY from '../services/docVerify';
 import { inspect, readLocked } from '../services/signing';
 import { loadLead, leadScope } from './leads';
@@ -91,6 +94,7 @@ type N = Awaited<ReturnType<typeof workNames>>;
 async function reqOut(q: IApplicationRequest, N: N) {
   const s = q.student_id ? await Student.findById(q.student_id).select('first_name middle_name last_name student_code primary_counsellor_id').lean() : null;
   const l = !s && q.lead_id ? await Lead.findById(q.lead_id).select('first_name last_name lead_code assigned_user_id').lean() : null;
+  const ag = q.agent_id ? await Agent.findById(q.agent_id).select('company_name agent_code').lean() : null;
   const days = q.deadline ? Math.round((+new Date(q.deadline) - +new Date(istDate())) / 864e5) : null;
   return {
     id: String(q._id), code: q.request_code, status: q.status, student_id: s ? String(s._id) : null, lead_id: l ? String(l._id) : null,
@@ -100,6 +104,7 @@ async function reqOut(q: IApplicationRequest, N: N) {
     message: q.message_to_counsellor, requested_at: q.createdAt, reviewed_by: N.user(q.reviewed_by), reviewed_at: q.reviewed_at,
     decline_reason: [q.decline_reason_code, q.decline_reason_text].filter(Boolean).join(': '), internal_note: q.internal_note, application_id: q.application_id, source_screen: q.source_screen,
     counsellor: N.user(s ? s.primary_counsellor_id : l?.assigned_user_id), is_lead: !s,
+    agent: ag ? { id: String(ag._id), name: ag.company_name, code: ag.agent_code } : null,
   };
 }
 /** Requests of students and (unconverted) leads this user may see. */
@@ -135,6 +140,10 @@ router.get('/portal-requests/:id', handle(async (req, res) => {
   if (q.status === 'Requested by student') { q.set({ status: 'In review', reviewed_by: req.user!.id, reviewed_at: new Date() }); await q.save(); }
   const N = await workNames();
   const o: Record<string, unknown> = await reqOut(q, N);
+  if (q.agent_consent_id) {
+    const k = await AgentConsent.findById(q.agent_consent_id).lean();
+    o.agent_consent = k && { agent_name: k.agent_name, signatory_name: k.signatory_name, statements: k.statements, documents: k.documents.map((d) => ({ name: d.name, version_no: d.version_no, file_name: d.file_name })), ip: k.ip, at: k.createdAt };
+  }
   if (q.student_id) {
     const s = (await Student.findById(q.student_id))!;
     o.summary = (await academicSummary(s)).line;
@@ -158,7 +167,7 @@ router.post('/portal-requests/:id/accept', handle(async (req, res) => {
   const s = await loadStudent(req, String(q.student_id));
   const c = q.course_id ? await Course.findById(q.course_id).lean() : null;
   const b = { country_id: q.country_id, university_id: q.university_id, course_id: q.course_id, level: q.level, intake_id: q.intake_id, deadline: q.deadline,
-    ...(req.body ?? {}), source_channel: 'student_portal', application_request_id: q._id };
+    ...(req.body ?? {}), source_channel: q.agent_id ? 'agent_portal' : 'student_portal', application_request_id: q._id };
   const sl = await Shortlist.findOne({ student_id: s._id, course_id: q.course_id, intake_id: q.intake_id ?? null, is_deleted: false });
   const appId = await createApplication(req, s, b, sl?._id);
   if (sl) await Shortlist.updateOne({ _id: sl._id }, { status: 'Converted to application', application_id: appId, updated_by: req.user!.id });
@@ -249,6 +258,13 @@ router.post('/portal-requests/:id/ask', handle(async (req, res) => {
   const q = await loadReq(req, req.params.id);
   if (!clean(req.body?.message)) throw fieldErr('message', 'Write your question for the student');
   q.set({ status: 'Info needed', reviewed_by: req.user!.id, reviewed_at: q.reviewed_at ?? new Date() }); await q.save();
+  const agent = q.agent_id ? await Agent.findById(q.agent_id) : null;
+  if (agent) {
+    await chatSend(agent, { sender: 'staff', userId: req.user!.id, name: req.user!.name }, { body: `${q.request_code}: ${req.body.message}`, student_id: String(q.student_id) }, []);
+    await notifyAgent(agent._id, `${q.request_code}: your counsellor needs more information`, '/chat', { agent });
+    res.json({ ok: true });
+    return;
+  }
   await CHAT.send(q.student_id ? { student_id: q.student_id } : { lead_id: q.lead_id! }, { type: 'staff', userId: req.user!.id }, { body: req.body.message, context_type: 'request', context_id: String(q._id) });
   if (q.student_user_id) await studentNotify(q.student_user_id, `${req.user!.name}: ${String(req.body.message).slice(0, 60)}`, '/chat');
   res.json({ ok: true });

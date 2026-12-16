@@ -107,6 +107,7 @@ export function StudentFrame({ id, tab, children }: { id: string; tab: string; c
           <div className="team">
             <span>Counsellor (start to end)</span><b>{h.counsellor || '-'}</b>
             {s.managed_by_agency ? <><span>Managed by</span><b><span className="badge purple">{M.list('sub_agent').find((x) => x.id === s.managed_by_agency)?.name || 'Partner agency'}</span></b></> : null}
+            {s.agent ? <><span>Agent</span><b><Link className="badge purple" href={`/agents/${s.agent.id}`}>{s.agent.name}</Link></b></> : null}
             <span>Consent</span>
             <b><a href="#" onClick={pdf('consent-certificate.pdf', `signed-consent-${s.student_code}.pdf`)} title="Consent the student signed in the portal: IP, device, time and typed signature">⬇ Signed consent PDF</a>
               {M.admin() || M.manager() ? <> <a href="#" onClick={pdf('evidence-certificate.pdf', `court-certificate-${s.student_code}.pdf`)} title="Certificate to produce the signed consent in an Indian court (BSA 2023 s.63)">⚖ Court certificate</a></> : null}</b>

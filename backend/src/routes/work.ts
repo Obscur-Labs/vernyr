@@ -501,11 +501,12 @@ async function ensureChecklist(s: IStudent, userId: string) {
   const N = await names();
   for (const item of await checklistFor(s, N)) if (item.required === 'Yes' && !item.doc) await docFor(s._id as Types.ObjectId, oid(item.document_type_id)!, {}, userId);
 }
+const uploaderName = (v: { uploaded_by_type?: string; uploaded_by?: unknown }, N: Names) => (v.uploaded_by_type === 'student' ? 'Student (portal)' : v.uploaded_by_type === 'agent' ? 'Agent (agent portal)' : N.user(v.uploaded_by));
 function docOut(d: IStudentDocument, N: Names) {
   const v = d.versions.find((x) => String(x._id) === String(d.current_version_id));
   return { ...idOf(json(d.toObject())), versions: d.versions.length, type_name: N.name(d.document_type_id), name: d.title || N.name(d.document_type_id),
     version_no: v?.version_no ?? null, stored_name: v?.stored_name ?? null, original_name: v?.original_name ?? null, mime_type: v?.mime_type ?? null, size_bytes: v?.size_bytes ?? null,
-    uploaded_at: v?.uploaded_at ?? null, uploaded_by_name: v ? (v.uploaded_by_type === 'student' ? 'Student (portal)' : N.user(v.uploaded_by)) : null, by_student: v?.uploaded_by_type === 'student',
+    uploaded_at: v?.uploaded_at ?? null, uploaded_by_name: v ? uploaderName(v, N) : null, by_student: v?.uploaded_by_type === 'student',
     student_note: v?.note_for_counsellor ?? null, verified_by_name: N.user(d.verified_by), view_url: fileUrl(v) };
 }
 const INST_DOCS: [string, string, string | null][] = [
@@ -633,7 +634,7 @@ router.get('/documents/:did/versions', handle(async (req, res) => {
   const { row: d } = await loadChild(req, StudentDocument, req.params.did, 'Document');
   const N = await names();
   res.json([...d.versions].sort((a, b) => b.version_no - a.version_no).map((v) => ({ ...json(v), id: String(v._id), _id: undefined, url: undefined, public_id: undefined,
-    uploaded_by_name: v.uploaded_by_type === 'student' ? 'Student (portal)' : N.user(v.uploaded_by), current: String(v._id) === String(d.current_version_id), view_url: fileUrl(v), download_url: fileUrl(v) })));
+    uploaded_by_name: uploaderName(v, N), current: String(v._id) === String(d.current_version_id), view_url: fileUrl(v), download_url: fileUrl(v) })));
 }));
 router.get('/documents/:did/download', handle(async (req, res) => {
   const { row: d } = await loadChild(req, StudentDocument, req.params.did, 'Document');

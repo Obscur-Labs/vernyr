@@ -5,6 +5,7 @@
 //   vercel-crm.env       paste into Vercel > admin project > Settings > Environment Variables (paste the whole file)
 //   vercel-portal.env    same, portal project
 //   vercel-partner.env   same, partner project
+//   vercel-agent.env     same, agent project
 // The website needs no variables.
 // Only live values are copied. ENABLE_DEV_ROUTES and every LOCAL_ value are left out on purpose.
 import fs from 'node:fs';
@@ -14,7 +15,7 @@ import { readEnv, SERVICES, ROOT } from './envfiles.mjs';
 const OUT = path.join(ROOT, 'deploy', 'out');
 fs.mkdirSync(OUT, { recursive: true });
 
-const names = { render: 'render.env', crm: 'vercel-crm.env', portal: 'vercel-portal.env', partner: 'vercel-partner.env' };
+const names = { render: 'render.env', crm: 'vercel-crm.env', portal: 'vercel-portal.env', partner: 'vercel-partner.env', agent: 'vercel-agent.env' };
 let missing = 0;
 for (const [id, svc] of Object.entries(SERVICES)) {
   if (!svc.file) { console.log(`- ${svc.title}: no variables needed`); continue; }

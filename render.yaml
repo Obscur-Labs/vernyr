@@ -2,7 +2,7 @@
 #
 # The repo is an npm-workspaces monorepo: the service builds from the repo root,
 # `npm ci` resolves the single root lockfile, and only the backend is compiled.
-# The four Next apps (crm, portal, partner, website) deploy on Vercel, see DEPLOY.md.
+# The four Next apps (crm, portal, partner, agent, website) deploy on Vercel, see DEPLOY.md.
 #
 # Secrets are `sync: false`: Render asks for them on the first deploy and never
 # stores them in git. `npm run deploy:env` writes them ready to paste.
@@ -44,6 +44,8 @@ services:
       - key: LIVE_CLIENT_STUDENT_URL
         sync: false
       - key: LIVE_CLIENT_PARTNER_URL
+        sync: false
+      - key: LIVE_CLIENT_AGENT_URL
         sync: false
       - key: CLOUDINARY_CLOUD_NAME
         sync: false

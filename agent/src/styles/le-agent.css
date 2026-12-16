@@ -1,0 +1,29 @@
+/* Agent portal only; everything else is the shared design system. */
+.le-ui .otp-input { font-size: 22px !important; letter-spacing: 6px; text-align: center; height: 52px !important; }
+.le-ui .banner { background: var(--indigo-soft); border: 1px solid var(--indigo-line); color: var(--indigo); border-radius: 14px; padding: 12px 16px; font-size: 13px; margin-bottom: 16px; }
+.le-ui .auth form.wide { max-width: 480px; }
+.le-ui .side a .badge-count { position: static; margin-left: auto; }
+.le-ui .d-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+.le-ui .d-row:last-child { border-bottom: 0; }
+.le-ui .d-row > .grow { min-width: 200px; overflow-wrap: anywhere; }
+.le-ui .a-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 20px; align-items: start; }
+.le-ui .a-stack { display: grid; gap: 20px; }
+.le-ui .a-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 20px; }
+.le-ui .a-stats .lbl { min-height: 0; }
+.le-ui .a-courses { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+.le-ui .a-course { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; }
+.le-ui .a-course .top { display: flex; gap: 12px; align-items: flex-start; }
+.le-ui .a-course img { width: 44px; height: 44px; object-fit: contain; border: 1px solid var(--line); border-radius: 10px; background: var(--white); flex: none; }
+.le-ui .a-course h3 { margin: 0; font-size: 15.5px; overflow-wrap: anywhere; }
+.le-ui .a-course .foot { margin-top: auto; }
+.le-ui .a-tl { list-style: none; margin: 0; padding: 0; }
+.le-ui .a-tl li { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--line); color: var(--muted); }
+.le-ui .a-tl li:last-child { border-bottom: 0; }
+.le-ui .a-tl .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); margin-top: 4px; flex: none; }
+.le-ui .a-tl .done .dot { background: var(--teal); border-color: var(--teal); }
+.le-ui .a-tl .cur .dot { background: var(--indigo); border-color: var(--indigo); }
+.le-ui .a-tl .done, .le-ui .a-tl .cur { color: var(--ink); }
+.le-ui .a-declare { border: 1px solid var(--indigo-line); border-radius: var(--radius); padding: 18px 20px; background: var(--indigo-soft); }
+.le-ui .a-declare .consent { font-size: 14px; }
+@media (max-width: 1000px) { .le-ui .a-two { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 899px) { .le-ui .a-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }

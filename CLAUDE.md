@@ -4,12 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Vernyr is La Europa's study-abroad platform (Vernyr is the product, La Europa the company. Screens, emails, the walk-in poster and the referral card say "Vernyr"; "La Europa" / "Euroverse Service LLP" stay only in legal texts, consent wording, offer terms, signed PDFs, invoices, receipts, vouchers, agreements and the document verify page. Stored values such as `La Europa service fee` keep their name in the database and go through `vn()` in `le/format.ts` on screen, `vernyr()` in `services/emailTheme.ts` for saved email templates). Five sub-projects:
+Vernyr is La Europa's study-abroad platform (Vernyr is the product, La Europa the company. Screens, emails, the walk-in poster and the referral card say "Vernyr"; "La Europa" / "Euroverse Service LLP" stay only in legal texts, consent wording, offer terms, signed PDFs, invoices, receipts, vouchers, agreements and the document verify page. Stored values such as `La Europa service fee` keep their name in the database and go through `vn()` in `le/format.ts` on screen, `vernyr()` in `services/emailTheme.ts` for saved email templates). Six sub-projects:
 
 - **`backend/`**: Express + TypeScript API (port 5000)
 - **`crm/`**: Next.js 16 staff-facing CRM dashboard (port 3000)
 - **`portal/`**: Next.js 16 student self-service portal (port 3001)
 - **`partner/`**: Next.js 16 university partner portal (port 3003): the client's `legacy/public/university/` screens in `src/le/` (same toolkit as the CRM), token in `localStorage` under `partner_token`, API under `/api/university` (`routes/uni*.ts`)
+- **`agent/`**: Next.js 16 agent portal (port 3004), white label (only the Vernyr name): token in `localStorage` under `agent_token`, API under `/api/agent`
 - **`website/`**: Next.js 16 public marketing site (port 3002)
 
 ## Feature reference
@@ -146,6 +147,14 @@ Catalogue model, importer, filter vocabulary and the reports API: see `backend/C
 
 ### File Storage (Cloudinary)
 Every user-uploaded file goes to Cloudinary; nothing is written to the local disk. `middleware/upload.ts` exports a memory-storage `multer` instance plus a `requireCloudinary` guard (503 when credentials are missing); `config/cloudinary.ts` streams the buffer up and owns the folder vocabulary (`<CLOUDINARY_FOLDER>/students/<id>/documents/`, `chat/<id>/files/`). Images upload as `image`, audio and video as `video`, everything else (PDF, DOCX) as `raw` so it is delivered byte for byte. Deleting a document destroys its Cloudinary assets, except any still referenced by a chat message.
+
+### Agents (recruitment partners)
+`models/Agent.ts`: agents are their own collection with their own token (`{aid, typ:'agent'}`, `middleware/agent.ts`), refused on every staff and portal route. Access: public request (`routes/agentAuth.ts`), Admin approves with a counsellor, the emailed 7-day link registers the agent, email + password after that. Until the Agent Constitution (`backend/legal/agent-constitution-v*.md`, `services/agentSign.ts`) is signed once, every route but `/me`, `/details`, `/agreement*`, `/password` answers 428.
+
+- `routes/agent.ts` loads every student by `agent_id` and passes every answer through `neutral()`, which removes the company name, `LE-` codes and storage links. Files are streamed by the API. Keep both for any new route.
+- Every application needs the agent's three declarations; they are kept in `AgentConsent` (append-only, with the document list and a seal).
+- Students of an agent get no emails: `trigger()` tells the agent instead (`services/agentNotify.ts`).
+- Staff side: `routes/agentStaff.ts`, CRM `le/agents.tsx`. A counsellor sees only their own agents. Approval, pause and the commission structure are Admin only; commission entries are Admin and Manager. Changing the counsellor of an agent moves the agent's students too.
 
 ### The older layer (still mounted, not used by the apps)
 From before the port, still mounted and still covered by the security suite: the module / preset / override permission system (`config/modules.ts`, `config/presets.ts`, `services/access.ts`, `/api/access`), row scoping helpers (`services/scope.ts`), `/api/users`, and the staff chat API (`/api/messages`) with its Socket.IO server (`socket/index.ts`: token required to connect, `mayJoin()` on every room). The `/dev` console uses them. Leave them in place until they are removed on purpose; do not build new features on them.

@@ -14,7 +14,7 @@ export interface IApplicationRequest extends Document, Std {
   request_code: string; student_id?: Types.ObjectId; lead_id?: Types.ObjectId; student_user_id?: Types.ObjectId; course_id?: Types.ObjectId; intake_id?: Types.ObjectId;
   university_id?: Types.ObjectId; country_id?: Types.ObjectId; level?: string; course_name?: string; deadline?: string; status: string; source_screen?: string;
   message_to_counsellor?: string; missing_documents?: string[]; eligibility_snapshot?: Record<string, unknown>; decline_reason_code?: string; decline_reason_text?: string;
-  internal_note?: string; application_id?: Types.ObjectId; reviewed_by?: Types.ObjectId; reviewed_at?: Date; cancelled_at?: Date; cancel_reason?: string; idempotency_key?: string; promo_code?: string;
+  internal_note?: string; application_id?: Types.ObjectId; reviewed_by?: Types.ObjectId; reviewed_at?: Date; cancelled_at?: Date; cancel_reason?: string; idempotency_key?: string; promo_code?: string; agent_id?: Types.ObjectId; agent_consent_id?: Types.ObjectId;
 }
 export const REQUEST_OPEN = ['Requested by student', 'In review', 'Info needed'];
 export const ApplicationRequest = model<IApplicationRequest>('ApplicationRequest', {
@@ -22,7 +22,7 @@ export const ApplicationRequest = model<IApplicationRequest>('ApplicationRequest
   course_id: ref('Course'), intake_id: ref('Intake'), university_id: ref('University'), country_id: ref('Country'), level: String, course_name: String, deadline: String,
   status: { type: String, default: 'Requested by student', index: true }, source_screen: String, message_to_counsellor: String, missing_documents: [String],
   eligibility_snapshot: Schema.Types.Mixed, decline_reason_code: String, decline_reason_text: String, internal_note: String, application_id: ref('Application'),
-  reviewed_by: ref('User'), reviewed_at: Date, cancelled_at: Date, cancel_reason: String, idempotency_key: { type: String, unique: true, sparse: true }, promo_code: String,
+  reviewed_by: ref('User'), reviewed_at: Date, cancelled_at: Date, cancel_reason: String, idempotency_key: { type: String, unique: true, sparse: true }, promo_code: String, agent_id: { ...ref('Agent'), index: true }, agent_consent_id: ref('AgentConsent'),
 });
 
 // ---------- profile change requests (verified fields edited by the student) ----------

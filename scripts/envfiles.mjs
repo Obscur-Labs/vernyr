@@ -27,7 +27,7 @@ export const SERVICES = {
     title: 'Render: studycrm-api (backend)',
     file: 'backend/.env',
     fixed: { NODE_ENV: 'production', MODE: 'live' },
-    keys: ['LIVE_MONGODB_URI', 'LIVE_CLIENT_CRM_URL', 'LIVE_CLIENT_STUDENT_URL', 'LIVE_CLIENT_PARTNER_URL', 'JWT_SECRET', 'JWT_EXPIRES_IN',
+    keys: ['LIVE_MONGODB_URI', 'LIVE_CLIENT_CRM_URL', 'LIVE_CLIENT_STUDENT_URL', 'LIVE_CLIENT_PARTNER_URL', 'LIVE_CLIENT_AGENT_URL', 'JWT_SECRET', 'JWT_EXPIRES_IN',
       'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET', 'CLOUDINARY_FOLDER'],
     // copied when set: real email (login codes, password resets, student sign-up)
     optional: ['MAIL_PROVIDER', 'MAIL_FROM', 'RESEND_API_KEY', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'MAIL_REDIRECT_TO'],
@@ -48,6 +48,12 @@ export const SERVICES = {
   partner: {
     title: 'Vercel: university partner portal (root directory partner)',
     file: 'partner/.env',
+    fixed: { NEXT_PUBLIC_MODE: 'live' },
+    keys: ['NEXT_PUBLIC_LIVE_API_ORIGIN'],
+  },
+  agent: {
+    title: 'Vercel: agent portal (root directory agent)',
+    file: 'agent/.env',
     fixed: { NEXT_PUBLIC_MODE: 'live' },
     keys: ['NEXT_PUBLIC_LIVE_API_ORIGIN'],
   },

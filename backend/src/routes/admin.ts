@@ -5,6 +5,7 @@ import { authenticate, type AuthRequest } from '../middleware/auth';
 import User from '../models/User';
 import Student from '../models/Student';
 import Lead from '../models/Lead';
+import Agent from '../models/Agent';
 import Task from '../models/Task';
 import University from '../models/University';
 import Course from '../models/Course';
@@ -114,6 +115,9 @@ router.post('/users/:id/deactivate', handle(async (req, res) => {
     if (need[k] && (!oid(b[`to_${k}`]) || b[`to_${k}`] === String(u._id))) errors[`to_${k}`] = `Select who takes over ${need[k]} ${label}`;
   }
   if (Object.keys(errors).length) throw bad('Transfer all students, leads and open tasks before deactivating', { errors, need });
+  const agents = await Agent.countDocuments({ counsellor_id: u._id, status: { $ne: 'Rejected' } });
+  if (agents && !need.primary) throw bad(`${u.name} is the counsellor of ${agents} agent(s). Give them another counsellor first (Agents).`);
+  if (agents) await Agent.updateMany({ counsellor_id: u._id }, { counsellor_id: oid(b.to_primary) });
   const reason = clean(b.reason, 300) || `User ${u.name} deactivated`;
   const names = await userNames();
   if (need.primary) {
