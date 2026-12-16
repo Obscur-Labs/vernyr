@@ -32,12 +32,15 @@ export const viewport: Viewport = {
   // Matches --color-surface in each theme, so the browser chrome blends into
   // the page instead of framing it in a bright band.
   themeColor: [
+    // phones: the status bar takes the colour of the app's own top bar
+    { media: '(max-width: 899px)', color: '#ffffff' },
     { media: '(prefers-color-scheme: light)', color: '#fbfcfe' },
     { media: '(prefers-color-scheme: dark)', color: '#191d25' },
   ],
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
+  interactiveWidget: 'resizes-content',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

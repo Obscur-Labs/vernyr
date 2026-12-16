@@ -194,6 +194,13 @@ Nothing holds data for long:
   each app's `le/Shell.tsx` loads the live profile on mount (`/meta` in the CRM,
   `/portal/me` in the portal).
 
+**Phone app look (CRM and portal, screens under 900px).** `styles/le-app.css` (one
+media query, the same file in both apps) and `le/phone.tsx` (the same in both):
+back button and page title in the top bar, bottom tabs, dialogs as bottom sheets,
+the phone's back button closing a dialog. `le/Shell.tsx` adds the `app-mode` class
+on phones only. Desktop must not change: put phone styles in `le-app.css`, and
+draw phone markup only when `usePhone()` is true.
+
 The client's own install screens sit beside it: `/install` in both apps,
 `/get-app` (public) and a weekly phone banner in the portal, all reading
 `le/install.ts`, which catches the browser's install event on first load.

@@ -66,8 +66,9 @@ export function InstallPrompt({ appName }: { appName: string }) {
   // outside visitors checking a signed document are not portal users
   if ((!deferred && !iosHint) || path === '/legal/verify') return null;
 
+  // phones have their own invitation: AppNudge and the link on the login page
   return (
-    <div className="animate-slide-in-right fixed bottom-4 left-4 right-4 z-[70] mx-auto max-w-sm rounded-2xl border border-line bg-surface p-4 shadow-2xl sm:left-auto">
+    <div className="max-[899px]:hidden animate-slide-in-right fixed bottom-4 left-4 right-4 z-[70] mx-auto max-w-sm rounded-2xl border border-line bg-surface p-4 shadow-2xl sm:left-auto">
       <div className="flex items-start gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/15 text-accent">
           <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5" aria-hidden>

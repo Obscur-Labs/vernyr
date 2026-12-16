@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import '@/styles/le-fonts.css';
 import '@/styles/le-ui.css';
+import '@/styles/le-app.css';
 
 /** The client's (La Europa) student sign-in layout: ink brand panel, white form, legal links. */
 export function AuthShell({ children }: { children: React.ReactNode }) {
@@ -27,7 +28,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
           <div className="small" style={{ opacity: 0.7 }}>Euroverse Service LLP, trading as La Europa Education</div>
         </div>
         <div className="box">
-          {children}
+          {/* eslint-disable-next-line @next/next/no-img-element */}<img className="phone-only" src="/brand/vernyr-icon.svg" alt="" width={72} height={72} />{children}
           <div className="legal-foot small">
             <Link href="/legal/student-constitution" target="_blank">Student Constitution</Link>
             <Link href="/legal/privacy-policy" target="_blank">Privacy Policy</Link>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import '@/styles/le-fonts.css';
 import '@/styles/le-ui.css';
+import '@/styles/le-app.css';
 import { GET, POST, setConsentHandler } from './api';
 import { Icon } from './Icon';
 import { UiHost, toast } from './ui';
@@ -13,6 +14,7 @@ import { Gate } from './Gate';
 import { local, logout, t, usePMe, type Any } from './p';
 import './install';
 import { AppNudge } from './getapp';
+import { BackButton, BarTitle, isPhone, resetTrail, usePhone, useTrail } from './phone';
 
 /** The client's student portal shell (legacy/public/portal/js/main.js shell, bell, userMenu, timers, consent gate). */
 
@@ -20,6 +22,9 @@ const NAV: [string, string, string, string][] = [['home', '/dashboard', 'Home', 
   ['apps', '/applications', 'Applications', 'apps'], ['uni', '/university', 'From your university', 'docs'], ['docs', '/documents', 'Documents', 'docs'], ['payments', '/payments', 'Payments', 'pay'], ['tasks', '/tasks', 'Tasks', 'tasks'],
   ['meet', '/appointments', 'Meet my counsellor', 'calendar'], ['offers', '/offers', 'Offers', 'gift'], ['wallet', '/wallet', 'My wallet', 'pay'], ['chat', '/chat', 'Chat', 'chat']];
 const BOTTOM: [string, string, string, string][] = [['home', '/dashboard', 'Home', 'home'], ['courses', '/courses', 'Courses', 'courses'], ['apps', '/applications', 'Applications', 'apps'], ['docs', '/documents', 'Documents', 'docs'], ['chat', '/chat', 'Chat', 'chat'], ['more', '/more', 'More', 'more']];
+// on phones Chat stays in the top bar, so five tabs keep a readable label
+const TABS = BOTTOM.filter(([k]) => k !== 'chat');
+const parentOf = (p: string) => { const [a, b] = p.split('/').filter(Boolean); return !b ? '/more' : a === 'apply' ? '/courses' : '/' + a; };
 // which menu entry a page belongs to (the client's third column of ROUTES)
 const SECTION: [RegExp, string][] = [[/^\/(dashboard)?$/, 'home'], [/^\/(wizard|my-information)/, 'info'], [/^\/(courses|compare|apply|shortlist)/, 'courses'], [/^\/applications/, 'apps'], [/^\/documents/, 'docs'],
   [/^\/chat/, 'chat'], [/^\/appointments/, 'meet'], [/^\/offers/, 'offers'], [/^\/wallet/, 'wallet'], [/^\/university/, 'uni']];
@@ -43,6 +48,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const { me, load } = usePMe();
+  const phone = usePhone();
+  useTrail();
   const [gate, setGate] = useState(false);
   const [pop, setPop] = useState<'' | 'bell' | 'user'>('');
   const [badges, setBadges] = useState({ unread: 0, chat: 0 });
@@ -61,6 +68,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!me || me.profile_submitted || me.preview || me.read_only || (path !== '/' && path !== '/dashboard')) return;
     try { if (sessionStorage.getItem('lep:skipwiz')) return; sessionStorage.setItem('lep:skipwiz', '1'); } catch { /* storage blocked */ }
+    resetTrail();
     router.replace('/my-information');
   }, [me, path, router]);
 
@@ -95,7 +103,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     const tm = setTimeout(async () => {
       const { canPrompt } = await import('./install');
       let asked = true; try { asked = !!localStorage.getItem('lep:installAsked'); } catch { /* storage blocked */ }
-      if (!canPrompt() || n < 2 || asked) return;
+      if (!canPrompt() || n < 2 || asked || isPhone()) return; // phones get AppNudge
       try { localStorage.setItem('lep:installAsked', '1'); } catch { /* storage blocked */ }
       setInstallAsk(true);
     }, 4000);
@@ -104,23 +112,25 @@ export function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => { const off = () => setPop(''); document.addEventListener('click', off); return () => document.removeEventListener('click', off); }, []);
   useEffect(() => { setPop(''); window.scrollTo(0, 0); }, [path]);
 
-  if (!me) return <div className="le-ui portal"><div className="boot">{t('Loading...')}</div><UiHost /></div>;
+  if (!me) return <div className="le-ui portal"><div className="boot">{/* eslint-disable-next-line @next/next/no-img-element */}<img className="phone-only" src="/brand/vernyr-icon.svg" alt="" width={84} height={84} />{t('Loading...')}</div><UiHost /></div>;
   const needGate = (gate || me.needs_consent) && !me.preview;
   const sec = SECTION.find(([re]) => re.test(path))?.[1] ?? 'more';
   const on = (k: string, h: string) => (k === sec || path === h ? 'on' : '');
+  const sub = phone && !TABS.some(([, h]) => h === path);
   const stay = async () => { try { const r = await POST('/ping'); idleRef.current = r.idle_min * 60; setIdle(null); } catch { /* handled */ } };
   return (
-    <div className="le-ui portal">
+    <div className={`le-ui portal${phone ? ' app-mode' : ''}`}>
       {me.preview ? <div className="preview-bar">{t('Staff preview: you are viewing the portal as this student (read only). Every preview is logged.')}</div> : null}
       {needGate ? <Gate onDone={() => setGate(false)} /> : (
-        <div className="p-shell">
+        <div className={`p-shell${phone && path === '/chat' ? ' full' : ''}`}>
           <header className="p-top">
+            {sub ? <BackButton parent={parentOf(path)} /> : null}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <Link className="logo" href="/dashboard"><img className="mark" src="/brand/vernyr-icon.svg" alt="" width={34} height={34} /><span className="txt">Vernyr <b>Student</b></span></Link><span className="grow" />
+            {sub ? null : <Link className="logo" href="/dashboard"><img className="mark" src="/brand/vernyr-icon.svg" alt="" width={34} height={34} /><span className="txt">Vernyr <b>Student</b></span></Link>}{phone ? <BarTitle /> : <span className="grow" />}
             <Link className="icon-btn" href="/chat" aria-label={t('Chat')} style={{ position: 'relative' }}><Icon name="chat" /><span className={`badge-count${badges.chat ? '' : ' hide'}`}>{count(badges.chat)}</span></Link>
-            <div className="usermenu"><button className="icon-btn" aria-label={t('Notifications')} onClick={(e) => { e.stopPropagation(); setPop(pop === 'bell' ? '' : 'bell'); }}><Icon name="bell" /><span className={`badge-count${badges.unread ? '' : ' hide'}`}>{count(badges.unread)}</span></button>
+            <div className="usermenu"><button className="icon-btn" aria-label={t('Notifications')} onClick={(e) => { e.stopPropagation(); if (phone) router.push('/notifications'); else setPop(pop === 'bell' ? '' : 'bell'); }}><Icon name="bell" /><span className={`badge-count${badges.unread ? '' : ' hide'}`}>{count(badges.unread)}</span></button>
               {pop === 'bell' ? <Bell close={() => setPop('')} refresh={updateBadges} /> : null}</div>
-            <div className="usermenu"><button aria-label={t('Profile menu')} onClick={(e) => { e.stopPropagation(); setPop(pop === 'user' ? '' : 'user'); }}>
+            <div className="usermenu"><button aria-label={t('Profile menu')} onClick={(e) => { e.stopPropagation(); if (phone) router.push('/profile'); else setPop(pop === 'user' ? '' : 'user'); }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <span className="avatar">{photo ? <img src={photo} alt="" /> : initials(me.name)}</span></button>
               {pop === 'user' ? <div className="menu pop" onClick={(e) => e.stopPropagation()}>
@@ -136,8 +146,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Link href="/privacy" className={path === '/privacy' ? 'on' : ''}><Icon name="user" /><span>{t('Privacy & my data')}</span></Link>
             {me.settings.referral ? <Link href="/referral" className={path === '/referral' ? 'on' : ''}><Icon name="gift" /><span>{t('Refer a friend')}</span></Link> : null}
           </nav>
-          <main className="p-main">{children}</main>
-          <nav className="p-bottom">{BOTTOM.map(([k, h, l, ic]) => <Link key={k} href={h} className={on(k, h)}><Icon name={ic} /><span>{t(l)}</span>{k === 'chat' ? <span className={`dotn${badges.chat ? '' : ' hide'}`} /> : null}</Link>)}</nav>
+          <main className={`p-main${sub ? ' sub-page' : ''}`}>{children}</main>
+          <nav className="p-bottom" onContextMenu={(e) => e.preventDefault()}>{(phone ? TABS : BOTTOM).map(([k, h, l, ic]) => <Link key={k} href={h} className={on(k, h)}><Icon name={ic} /><span>{t(l)}</span>{k === 'chat' ? <span className={`dotn${badges.chat ? '' : ' hide'}`} /> : null}</Link>)}</nav>
         </div>
       )}
       {idle !== null && !needGate ? <div className="idle-banner"><span>{t('You will be logged out soon because of inactivity.')}</span><button className="btn accent sm" onClick={stay}>{t('Stay logged in')}</button></div> : null}

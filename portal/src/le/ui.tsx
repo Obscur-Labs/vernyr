@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
+import { isPhone, useBackClose } from './phone';
 
 /** The client's toast, modal and confirm box (legacy/public/js/core.js), as React. Hosts live inside the .le-ui shell. */
 
@@ -81,10 +82,13 @@ function ConfirmBody({ message, o, close, finish }: { message: React.ReactNode; 
 export function UiHost() {
   const { toasts, overlays } = useUi();
   const down = useRef<number | null>(null);
+  const last = overlays.at(-1);
+  useBackClose(last?.dismiss ? last.id : 0, () => { if (last) { useUi.setState((s) => ({ overlays: s.overlays.filter((x) => x.id !== last.id) })); last.onClose?.(); } });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const top = useUi.getState().overlays.at(-1);
       if (e.key === 'Escape' && top?.dismiss) {
+        if (isPhone()) e.preventDefault(); // or CloseWatcher closes the next one too
         useUi.setState((s) => ({ overlays: s.overlays.slice(0, -1) }));
         top.onClose?.();
       }
