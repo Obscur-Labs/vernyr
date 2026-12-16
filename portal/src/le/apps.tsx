@@ -226,7 +226,7 @@ function InvoiceCard({ i, bank, proof }: { i: Any; bank: Any | null; proof: () =
           {i.receipt_no ? <button className="btn sm primary" onClick={() => openLink(`/api/portal/invoices/${i.id}/receipt.pdf`, `${i.receipt_no}.pdf`)}>{t('Download receipt')} {i.receipt_no}</button> : null}</div>
         {i.status === 'Unpaid' ? <>
           <div className="inv-pay" style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
-            <div style={{ flex: 1, minWidth: 240 }}><h4 style={{ margin: '0 0 6px' }}>{t('Pay by bank transfer or UPI')}</h4>
+            <div style={{ flex: 1, minWidth: 'min(100%, 240px)' }}><h4 style={{ margin: '0 0 6px' }}>{t('Pay by bank transfer or UPI')}</h4>
               <div className="p-banner warn" style={{ margin: '0 0 8px' }}>{t('Payment reference: write')} <b className="mono">{i.invoice_no}</b> {t('in the remarks / reference of your payment.')}</div>
               {bank ? <>{row('Account holder', bank.account_name)}{row('Bank', bank.bank_name)}{row('Account number', bank.account_no, true)}{row('IFSC', bank.ifsc, true)}{row('Account type', bank.account_type)}{row('Branch', bank.branch)}{row('UPI ID', bank.upi_id, true)}</>
                 : <p className="muted small">{t('Ask your counsellor for the bank details.')}</p>}</div>

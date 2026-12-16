@@ -12,7 +12,7 @@ export async function showLegal(type: string) {
   try {
     const d = await GET('/legal/' + type);
     openOverlay((close) => <Modal title={`${d.title} (v${d.version})`} size="lg" close={close}>
-      {d.html ? <><div className="legal-md" dangerouslySetInnerHTML={{ __html: d.html }} /><p className="small"><a href="/legal" target="_blank" rel="noopener noreferrer">{t('Open the website version and PDF')}</a></p></> : <div className="legal-text">{d.text}</div>}
+      {d.html ? <><div className="legal-md" dangerouslySetInnerHTML={{ __html: d.html + (d.constitution?.html ?? '') }} /><p className="small"><a href="/legal" target="_blank" rel="noopener noreferrer">{t('Open the website version and PDF')}</a></p></> : <div className="legal-text">{d.text}</div>}
     </Modal>);
   } catch (e) { showError(e); }
 }

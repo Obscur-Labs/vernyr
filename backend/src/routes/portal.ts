@@ -62,25 +62,27 @@ const docStatus = async (s: { _id: unknown } | null, rx: RegExp) => {
 // ---------- me / ping ----------
 async function meOut(r: PortalRequest) {
   const { su, c } = r;
+  const [miss, referral, zip, idle] = await Promise.all([CONSENT.missing(su._id), getSetting('referral_enabled'), getSetting('zip_download'), getSetting('portal_idle_min')]);
   return { id: String(su._id), name: displayName(c), first_name: c.student?.first_name ?? c.lead?.first_name ?? '', code: studentCode(c), account_type: c.student ? 'student' : 'lead',
     email: su.email ?? null, email_verified: !!su.emailVerifiedAt, phone: su.phone ? `${su.countryCode ?? ''} ${su.phone}`.trim() : null, mobile_verified: !!su.mobileVerifiedAt, status: su.status,
     read_only: c.readOnly, profile_submitted: !!su.profileSubmittedAt, has_photo: !!su.avatar, language: su.language ?? 'en', referral_code: su.referralCode ?? null,
-    needs_consent: (await CONSENT.missing(su._id)).length > 0, missing_consents: await CONSENT.missing(su._id), is_minor: !!guardianOf(c),
-    settings: { referral: (await getSetting('referral_enabled')) !== '0', zip: (await getSetting('zip_download')) !== '0', idle_min: Number(await getSetting('portal_idle_min')) || 60 } };
+    needs_consent: miss.length > 0, missing_consents: miss, is_minor: !!guardianOf(c),
+    settings: { referral: referral !== '0', zip: zip !== '0', idle_min: Number(idle) || 60 } };
 }
 const guardianOf = (c: Ctx) => ((c.su.flags as Any)?.guardian ?? (c.lead as Any)?.signup?.guardian ?? null) as { name?: string; relation?: string; email?: string } | null;
 router.get('/me', h(async (req, res) => {
   const c = req.c;
-  res.json({ ...(await meOut(req)), preview: req.preview, completion: await completion(c),
-    unread_notifications: await Notification.countDocuments({ userId: req.su._id, read: false }),
-    unread_chat: c.student ? await chatUnread({ student_id: c.student._id as Types.ObjectId }, 'student') : c.lead ? await chatUnread({ lead_id: c.lead._id as Types.ObjectId }, 'student') : 0,
-    pending_deletion: !!(await AccountDeletionRequest.exists({ student_user_id: req.su._id, status: 'Requested' })) });
+  const [me, compl, unread, chat, deletion] = await Promise.all([meOut(req), completion(c),
+    Notification.countDocuments({ userId: req.su._id, read: false }),
+    c.student ? chatUnread({ student_id: c.student._id as Types.ObjectId }, 'student') : c.lead ? chatUnread({ lead_id: c.lead._id as Types.ObjectId }, 'student') : 0,
+    AccountDeletionRequest.exists({ student_user_id: req.su._id, status: 'Requested' })]);
+  res.json({ ...me, preview: req.preview, completion: compl, unread_notifications: unread, unread_chat: chat, pending_deletion: !!deletion });
 }));
 router.post('/ping', h(async (_req, res) => { res.json({ ok: true, idle_min: Number(await getSetting('portal_idle_min')) || 60 }); }));
 
 // ---------- consent gate (the signed Student Declaration & Consent comes with the signing module) ----------
-const views = new Map<string, number>(); // `${suId}:${docId}` -> when the document was first sent (server-side reading time)
-setInterval(() => { const t = Date.now(); for (const [k, v] of views) if (t - v > 6 * 3600e3) views.delete(k); }, 3600e3).unref();
+const views = new Map<string, SIGN.Seen>(); // `${suId}:${docId}` -> when and from where the document was first opened (server-side reading time)
+setInterval(() => { const t = Date.now(); for (const [k, v] of views) if (t - +v.at > 6 * 3600e3) views.delete(k); }, 3600e3).unref();
 export const readingViews = views;
 const MIN_READ_SEC: Record<string, number> = { master: 20, advisory: 15, terms: 5, privacy: 5, student_consent: 30 };
 router.get('/consent/status', h(async (req, res) => {
@@ -91,7 +93,7 @@ router.get('/consent/status', h(async (req, res) => {
     if (!d) continue;
     docs[t] = d;
     const k = `${req.su._id}:${d.id}`;
-    if (!views.has(k) && !req.preview) views.set(k, Date.now());
+    if (!views.has(k) && !req.preview) views.set(k, { at: new Date(), ip: req.ip ?? null, user_agent: String(req.headers['user-agent'] ?? '').slice(0, 300) || null });
   }
   const g = guardianOf(req.c);
   res.json({ missing: miss, docs, first_time: !(await CONSENT.hasSigned(req.su._id)), is_minor: !!g, guardian: g?.name ?? null,
@@ -108,7 +110,7 @@ router.post('/consent/accept', h(async (req, res) => {
   if (!b.scrolled_to_end) throw bad('Please scroll to the end of the document before accepting.');
   if (!b.confirm) throw bad('Please tick that you have read and understood the document.');
   const started = views.get(`${req.su._id}:${d._id}`);
-  const serverSec = started ? Math.round((Date.now() - started) / 1000) : 0;
+  const serverSec = started ? Math.round((Date.now() - +started.at) / 1000) : 0;
   if (serverSec < (MIN_READ_SEC[type] || 5)) throw bad('Please take a moment to read the document before accepting.');
   await CONSENT.record(req, { suId: req.su._id, leadId: req.su.leadId, type, value: true, method: 'document_screen', scrolled: true, timeSpent: b.time_spent_sec,
     extra: { server_reading_sec: serverSec, scroll_percent: Math.min(100, Math.max(0, Number(b.scroll_percent) || 100)) } });
@@ -130,7 +132,7 @@ router.post('/consent/sign/code', h(async (req, res) => {
   if (req.preview) throw bad('Staff preview cannot sign for the student.');
   hit('otp-ip:' + req.ip, 20, 864e5);
   const whoFor = req.body?.who === 'guardian' ? 'guardian' : 'student';
-  const o = await SIGN.sendCode(req.su, whoFor, guardianOf(req.c), req.body?.guardian_email);
+  const o = await SIGN.sendCode(req.su, whoFor, guardianOf(req.c), req.body?.guardian_email, req.ip);
   await portalAudit(req, 'Create', 'SigningCode', req.su._id, `Signing code sent by email to the ${whoFor}`);
   res.json(o);
 }));
@@ -139,24 +141,23 @@ router.post('/consent/sign', h(async (req, res) => {
   hit('sign:' + req.su._id, 10, 3600e3);
   const pack = await CONSENT.signPack();
   const started = pack ? views.get(`${req.su._id}:${pack.consent._id}`) : undefined;
-  const serverSec = started ? Math.round((Date.now() - started) / 1000) : 0;
-  const out = await SIGN.sign(req, req.su, !!guardianOf(req.c), req.body ?? {}, serverSec);
+  const serverSec = started ? Math.round((Date.now() - +started.at) / 1000) : 0;
+  const out = await SIGN.sign(req, req.su, !!guardianOf(req.c), req.body ?? {}, serverSec, started);
   const rec = out.record;
   const ver = (out.record.data as Any) ?? {};
-  const extra = { signed_document: rec.doc_code, signature_name: rec.typed_name, content_hash: rec.content_hash, server_reading_sec: serverSec };
+  const extra = { signed_document: rec.doc_code, signature_name: rec.typed_name, content_hash: rec.content_hash, server_reading_sec: serverSec, terms_version: ver.constitution_version };
   const base = { suId: req.su._id, leadId: req.su.leadId };
   await CONSENT.record(req, { ...base, type: 'student_consent', value: true, method: 'signed_email_otp', scrolled: true, timeSpent: req.body?.time_spent_sec, extra });
-  await CONSENT.record(req, { ...base, type: 'constitution', value: true, method: 'signed_with_student_consent', scrolled: !!req.body?.constitution_opened, extra });
   // signing gives the Declaration's own consents (11.1 to 11.3); news (D) and publicity (E) are separate optional choices
   for (const [t, sec] of [['data_processing', '11.1'], ['share_data', '11.2'], ['transfer_abroad', '11.3']]) await CONSENT.record(req, { ...base, type: t, value: true, method: 'signed_email_otp', extra: { section: sec, signed_document: rec.doc_code } });
   for (const [k, t] of [['D', 'marketing'], ['E', 'success_stories']]) await CONSENT.record(req, { ...base, type: t, value: !!out.consents[k], method: 'portal_optional_choice', extra: { choice: k, signed_document: rec.doc_code } });
   if (pack) views.delete(`${req.su._id}:${pack.consent._id}`);
-  await portalAudit(req, 'Create', 'SignedDocument', rec._id, `Signed ${CONSENT.TYPES.student_consent} v${ver.consent_version} + Constitution v${ver.constitution_version} (${rec.doc_code})`);
-  const line = `Student signed the Student Declaration & Consent v${ver.consent_version} (Constitution v${ver.constitution_version}) with email OTP: ${rec.doc_code}, signed PDF locked`;
+  await portalAudit(req, 'Create', 'SignedDocument', rec._id, `Signed ${CONSENT.SIGNED_NAME}, ${CONSENT.signedVersion(ver)} (${rec.doc_code})`);
+  const line = `Student signed the ${CONSENT.SIGNED_NAME}, ${CONSENT.signedVersion(ver)}, with email OTP: ${rec.doc_code}, signed PDF locked`;
   if (req.c.student) await studentTimeline(req.c.student._id, null, 'profile', line); else if (req.c.lead) await studentTimeline(null, req.c.lead._id, 'lead', line);
   // a copy by email to the student, and to the guardian for a student under 18
   const att = [{ filename: `La-Europa-Signed-Consent-${rec.doc_code}.pdf`, content: out.pdf, contentType: 'application/pdf' }];
-  const body = `Thank you. You signed the La Europa Student Declaration & Consent (version ${ver.consent_version}) under the Student Constitution (version ${ver.constitution_version}) on ${fmtDateTime(rec.signed_at)} IST.\n\nDocument ID: ${rec.doc_code}\nThe signed and locked PDF is attached. You can download it again at any time in the student portal (Account).`;
+  const body = `Thank you. You signed the La Europa ${CONSENT.SIGNED_NAME}, ${CONSENT.signedVersion(ver)}, on ${fmtDateTime(rec.signed_at)} IST.\n\nDocument ID: ${rec.doc_code}\nThe signed and locked PDF is attached. You can download it again at any time in the student portal (Account).`;
   if (req.su.email) await sendSecurity({ to: req.su.email, subject: `Your signed La Europa Student Declaration & Consent (${rec.doc_code})`, text: body, student_id: req.su.studentId, lead_id: req.su.leadId, attachments: att }).catch(() => {});
   const g = ver.guardian as { email?: string; name?: string } | null;
   if (g?.email) await sendSecurity({ to: g.email, subject: `Signed La Europa Student Declaration & Consent (${rec.doc_code})`, text: body.replace('Thank you. You signed', `Thank you. You and ${rec.typed_name} signed`), student_id: req.su.studentId, lead_id: req.su.leadId, attachments: att }).catch(() => {});
@@ -335,13 +336,16 @@ const sanitize = (x?: string) => String(x ?? '').replace(/<script[\s\S]*?<\/scri
 router.get('/dashboard', h(async (req, res) => {
   const { c, su } = req;
   const s = c.student;
-  const N = await workNames();
   const today = istDate(), d30 = addDays(today, 30);
+  const [N, compl, jour, card, requestsOpen, savedCount, updates] = await Promise.all([workNames(), completion(c), journey(c), counsellorCard(c),
+    ApplicationRequest.countDocuments({ student_user_id: su._id, status: { $in: REQUEST_OPEN }, is_deleted: false }),
+    SavedCourse.countDocuments({ student_user_id: su._id, removed_at: null }),
+    Notification.find({ userId: su._id }).sort({ createdAt: -1 }).limit(10).lean()]);
   const out: Any = { name: displayName(c), first_name: s?.first_name ?? c.lead?.first_name ?? '', account_type: s ? 'student' : 'lead', code: studentCode(c), read_only: c.readOnly,
-    completion: await completion(c), journey: await journey(c), ...(await counsellorCard(c)), profile_submitted: !!su.profileSubmittedAt, email_verified: !!su.emailVerifiedAt };
-  out.requests_open = await ApplicationRequest.countDocuments({ student_user_id: su._id, status: { $in: REQUEST_OPEN }, is_deleted: false });
-  out.saved_count = await SavedCourse.countDocuments({ student_user_id: su._id, removed_at: null });
-  out.updates = (await Notification.find({ userId: su._id }).sort({ createdAt: -1 }).limit(10).lean()).map((n) => ({ id: String(n._id), title: n.title, link: n.link ?? null, is_read: n.read, created_at: n.createdAt }));
+    completion: compl, journey: jour, ...card, profile_submitted: !!su.profileSubmittedAt, email_verified: !!su.emailVerifiedAt };
+  out.requests_open = requestsOpen;
+  out.saved_count = savedCount;
+  out.updates = updates.map((n) => ({ id: String(n._id), title: n.title, link: n.link ?? null, is_read: n.read, created_at: n.createdAt }));
   const dl: Any[] = [];
   if (s) {
     const apps = await Application.find({ student_id: s._id, is_deleted: false }).sort({ updatedAt: -1 });

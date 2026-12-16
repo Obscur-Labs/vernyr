@@ -5,7 +5,8 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Vernyr',
     short_name: 'Vernyr',
     description: 'Track your study abroad journey',
-    start_url: '/home',
+    id: '/home', // the first start_url: keeps apps already installed the same app
+    start_url: '/dashboard',
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',

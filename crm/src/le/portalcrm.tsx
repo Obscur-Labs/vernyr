@@ -126,7 +126,7 @@ export function StudentRequests({ s }: { s: Any }) {
     <>
       <div className="card" style={{ marginBottom: 14 }}><div className="hd"><h2>Apply Now requests</h2><span className="muted small">From the student portal</span></div><div className="bd flush">
         {d.rows.length ? <table className="t cards"><thead><tr><th>Request</th><th>University / course</th><th>Intake</th><th>Eligibility</th><th>Status</th><th>Requested</th></tr></thead>
-          <tbody>{d.rows.map((r) => <tr key={r.id} className="click" onClick={() => requestDetail(r.id, load)}><td className="mono">{r.code}</td><td><b>{r.university}</b><div className="small">{r.course}</div></td><td>{r.intake}</td><td>{r.eligibility || ''}</td><td><ReqBadge s={r.status} /></td><td>{ago(r.requested_at)}</td></tr>)}</tbody></table>
+          <tbody>{d.rows.map((r) => <tr key={r.id} className="click" onClick={() => requestDetail(r.id, load)}><td data-label="Request" className="mono">{r.code}</td><td data-label="University / course"><div><b>{r.university}</b><div className="small">{r.course}</div></div></td><td data-label="Intake">{r.intake}</td><td data-label="Eligibility">{r.eligibility || ''}</td><td data-label="Status"><ReqBadge s={r.status} /></td><td data-label="Requested">{ago(r.requested_at)}</td></tr>)}</tbody></table>
           : <div className="empty">No requests</div>}
       </div></div>
       <div className="card"><div className="hd"><h2>Saved by student</h2><span className="muted small">Courses the student hearted in Course Search</span></div><div className="bd flush">

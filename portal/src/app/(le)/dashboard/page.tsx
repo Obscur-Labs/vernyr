@@ -37,7 +37,7 @@ export default function Page() {
         <div key={i} className={`st ${i < j.current || (i === j.current && i === 7) ? 'done' : i === j.current ? 'cur' : ''} ${i === 6 && j.visa_warning ? 'warn' : ''}`} data-n={i + 1}>{t(s)}{i === 6 && j.visa_approved ? ' ✓' : ''}</div>
       ))}</div><div style={{ marginTop: 8, fontWeight: 600 }}>{t(j.text)}</div></div></div>
       <div className="p-card" style={{ marginBottom: 14 }}><div className="bd" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}><span style={{ fontSize: 20 }}>✍</span>
-        <div className="grow" style={{ minWidth: 180 }}><b>{t('My signed consent')}</b><div className="small muted">{t('The Student Declaration & Consent you signed, with the date, time and IP address of your signature.')}</div></div>
+        <div className="grow" style={{ minWidth: 180 }}><b>{t('My signed consent')}</b><div className="small muted">{t('The Student Declaration & Consent (with Terms & Conditions) you signed, with the date, time and IP address of your signature.')}</div></div>
         <button className="btn primary" onClick={downloadConsent}>⬇ {t('Download PDF')}</button></div></div>
       <div className="p-grid two">
         <div className="p-grid">

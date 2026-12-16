@@ -759,3 +759,69 @@
 .le-ui .ga-key code { font-size: 14px; letter-spacing: .06em; color: var(--ink); background: #fff; padding: 3px 8px; border-radius: 6px; display: inline-block; margin: 4px 0; word-break: break-all; }
 .le-ui .rc-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .le-ui .rc-grid code { background: var(--soft, #F5F6FB); border: 1px dashed var(--line-2, #D0D4E4); border-radius: 10px; padding: 10px; text-align: center; font-size: 15px; letter-spacing: .08em; }
+
+/* Mobile layer (ours, not the client's): phones and the installed apps. Keep this block identical in crm, portal and partner. */
+@supports (overflow: clip) {
+/* the window scrolls, not .le-ui: sticky bars and scrollTo(0, 0) depend on it */
+.le-ui { height: auto; min-height: 100vh; min-height: 100dvh; overflow-x: clip; overflow-y: visible; }
+}
+.le-ui.in-app { --top: calc(64px + env(safe-area-inset-top)); }
+.le-ui .topbar { padding-top: env(safe-area-inset-top); }
+.le-ui [id^="if-sec-"], .le-ui [id^="offer-"], .le-ui #inst { scroll-margin-top: calc(var(--top) + 12px); }
+.le-ui .courses > *, .le-ui .cs-grid > *, .le-ui .offer-grid > *, .le-ui .w-top > *, .le-ui .w-list > *, .le-ui .ap-list > * { min-width: 0; }
+.le-ui .notif, .le-ui h1, .le-ui h2, .le-ui h3 { overflow-wrap: anywhere; }
+.le-ui .seg-tabs, .le-ui .btn-group { max-width: 100%; overflow-x: auto; }
+@media (max-width: 900px) {
+html:has(.le-ui .overlay), html:has(.le-ui .gate) { overflow: hidden; }
+/* under 16px, iOS zooms the page when a field gets focus */
+.le-ui input:not([type=checkbox]):not([type=radio]), .le-ui.le-ui select, .le-ui.le-ui textarea, .le-ui .if-f select, .le-ui .if-f textarea { font-size: 16px; }
+.le-ui .grid[style*="grid-template-columns"]:not([style*="auto-fit"]) { grid-template-columns: minmax(0, 1fr) !important; }
+.le-ui :has(> table.t:not(.cards)), .le-ui :has(> table.tbl) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.le-ui table.t.cards td { overflow-wrap: anywhere; }
+.le-ui table.t.cards td > * { min-width: 0; }
+.le-ui table.t.cards td:empty, .le-ui table.t.cards td:not([data-label])::before { display: none; }
+.le-ui table.t.cards td:has(> .btn ~ .btn) { flex-wrap: wrap; }
+.le-ui .main img, .le-ui .p-main img, .le-ui .modal img { max-width: 100%; }
+.le-ui pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* no dark sidebar on phones, so no dark tile behind the logo */
+.le-ui .topbar .logo, .le-ui .p-top .logo { background: none; }
+.le-ui .shell:not(.nav-open) .side { box-shadow: none; }
+.le-ui .side { overscroll-behavior: contain; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+.le-ui .main { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+.le-ui.portal #toasts { bottom: calc(76px + env(safe-area-inset-bottom)); }
+.le-ui.portal .idle-banner { bottom: calc(80px + env(safe-area-inset-bottom)); }
+.le-ui .chat-wrap { height: calc(100vh - 180px); height: calc(100dvh - 180px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 320px; }
+}
+@media (max-width: 600px) {
+/* the panels open from the bar itself, not from their button, so they stay inside the screen */
+.le-ui .p-top .usermenu, .le-ui .topbar .usermenu { position: static; }
+.le-ui .notif-panel { left: 12px; right: 12px; top: calc(100% + 8px); width: auto; max-width: none; }
+.le-ui .notif-panel .nh { padding: 10px 12px; gap: 6px; }
+.le-ui .notif-panel .nh .btn { padding-inline: 10px; white-space: nowrap; }
+.le-ui .notif-panel .list { max-height: 60dvh; overscroll-behavior: contain; }
+.le-ui .p-top .menu, .le-ui .topbar .menu { right: 12px; top: calc(100% + 4px); max-width: calc(100vw - 24px); }
+.le-ui .topbar { gap: 4px; }
+.le-ui .topbar .top-actions { gap: 4px; }
+.le-ui .topbar .burger, .le-ui .topbar .logo, .le-ui .topbar .top-actions { flex: none; }
+.le-ui .topbar .logo { padding: 0 8px; }
+.le-ui .topbar .gsearch { min-width: 44px; }
+.le-ui .topbar .usermenu > button:not(.icon-btn) { padding: 4px; }
+.le-ui .top-actions .btn.accent { padding-inline: 13px; }
+/* no room for a search field beside the buttons: it covers the bar while in use */
+.le-ui .topbar:has(.gsearch:focus-within) > :not(.gsearch), .le-ui .topbar:has(.gsearch .results) > :not(.gsearch) { visibility: hidden; }
+.le-ui .topbar .gsearch:focus-within, .le-ui .topbar .gsearch:has(.results) { position: absolute; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 10px); z-index: 2; max-width: none; background: var(--white); border-radius: var(--r-btn); }
+.le-ui .overlay { padding: calc(12px + env(safe-area-inset-top)) 10px calc(12px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+.le-ui .modal { border-radius: 20px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.le-ui .modal .mb { overscroll-behavior: contain; }
+.le-ui .gate-hd { padding-top: calc(14px + env(safe-area-inset-top)); }
+.le-ui .gate-ft { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+.le-ui .s-head { padding: 16px; }
+.le-ui .s-head .who { min-width: 0; flex: 1 1 100%; }
+.le-ui .s-head .quick { justify-content: flex-start; margin-top: 0; }
+.le-ui .filters select, .le-ui .filters input:not([type=checkbox]):not([type=radio]) { flex: 1 1 140px; min-width: 0; max-width: none; }
+.le-ui .p-bottom a { min-width: 0; }
+.le-ui #toasts { left: 16px; }
+.le-ui .toast { min-width: 0; max-width: none; overflow-wrap: anywhere; }
+.le-ui .idle-banner { width: calc(100vw - 24px); max-width: none; border-radius: 20px; }
+.le-ui .idle-banner > span { flex: 1; min-width: 0; }
+}

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import '@/styles/le-fonts.css';
 import '@/styles/le-ui.css';
+import '@/styles/le-app.css';
 import { useAuthStore } from '@/stores/authStore';
 import { Icon } from './Icon';
 import { M, useMeta, type Me } from './meta';
@@ -12,6 +13,7 @@ import { UiHost } from './ui';
 import { isInstalled } from './install';
 import { initials } from './format';
 import { Bell, GlobalSearch } from './TopBar';
+import { BackButton, BarTitle, useBackClose, usePhone, useTrail } from './phone';
 
 /** The client's CRM shell (legacy/public/js/main.js renderShell): white glass top bar, ink sidebar, grouped menu. */
 
@@ -24,6 +26,7 @@ const NAV: NavItem[] = [
   { key: 'students', href: '/students', label: 'Students', icon: 'students', show: () => true },
   { key: 'applications', href: '/applications', label: 'Applications & Visa', icon: 'apps', show: () => M.can('applications') },
   { key: 'documents', href: '/documents', label: 'Documents to verify', icon: 'docs', show: () => M.can('documents') },
+  { key: 'verifications', href: '/verification-requests', label: 'Verification requests', icon: 'docs', show: () => M.can('documents') },
   { key: 'requests', href: '/requests', label: 'Student Requests', icon: 'apps', show: () => M.can('applications') },
   { key: 'chat', href: '/chat', label: 'Student chat', icon: 'mail', show: () => true },
   { key: 'appointments', href: '/appointments', label: 'Appointments', icon: 'calendar', show: () => true },
@@ -41,11 +44,15 @@ const NAV: NavItem[] = [
 ];
 // the counsellor's day first: my work, then students, then universities
 const GROUPS: [string, string[]][] = [
-  ['My work', ['dashboard', 'tasks', 'appointments', 'chat', 'requests', 'documents', 'walkin']],
+  ['My work', ['dashboard', 'tasks', 'appointments', 'chat', 'requests', 'verifications', 'documents', 'walkin']],
   ['Students', ['leads', 'students', 'counsellors', 'applications', 'courses', 'promotions']],
   ['Universities', ['uniupdates', 'unimsgs', 'catalogue']],
   ['More', ['console', 'install']],
 ];
+
+// the phone's bottom bar: the first four of these the person may open, then Menu
+const TABS: [string, string][] = [['dashboard', 'Home'], ['leads', 'Leads'], ['students', 'Students'], ['chat', 'Chat'], ['tasks', 'Tasks']];
+const parentOf = (p: string) => { const s = p.split('/').filter(Boolean); return s.length > 1 ? '/' + s[0] : '/dashboard'; };
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -53,6 +60,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const { me, meta, load, clear } = useMeta();
   const clearAuth = useAuthStore((s) => s.clearAuth);
   const [navOpen, setNavOpen] = useState(false);
+  const phone = usePhone();
+  useTrail();
+  useBackClose(navOpen, () => setNavOpen(false));
   const [menuOpen, setMenuOpen] = useState(false);
   const [failed, setFailed] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -86,27 +96,30 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <button className="btn primary" onClick={() => setAttempt((n) => n + 1)}>Try again</button>{' '}
             <button className="btn" onClick={logout}>Log in again</button>
           </div>
-        ) : 'Loading La Europa CRM...'}
+        ) : <>{/* eslint-disable-next-line @next/next/no-img-element */}<img className="phone-only" src="/brand/vernyr-icon.svg" alt="" width={84} height={84} />Loading La Europa CRM...</>}
       </div></div>
     );
   }
   const active = path.startsWith('/admin/reports') ? 'reports' : path.startsWith('/admin/catalogue') || path === '/catalogue' ? 'catalogue' : path.startsWith('/admin') ? 'admin' : NAV.find((n) => path === n.href || path.startsWith(n.href + '/'))?.key;
 
+  const tabs = TABS.flatMap(([k, label]) => { const n = NAV.find((x) => x.key === k); return n?.show() ? [{ ...n, label }] : []; }).slice(0, 4);
+  const sub = phone && !tabs.some((n) => n.href === path);
+
   return (
-    <div className="le-ui in-app">
+    <div className={`le-ui in-app${phone ? ' app-mode' : ''}`}>
       <div className={`shell${navOpen ? ' nav-open' : ''}`}>
         <header className="topbar">
           <button className="icon-btn burger" aria-label="Menu" onClick={() => setNavOpen(!navOpen)}><Icon name="menu" /></button>
-          <Link className="logo" href="/dashboard">
+          {sub ? <><BackButton parent={parentOf(path)} /><BarTitle /></> : <Link className="logo" href="/dashboard">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img className="mark" src="/brand/vernyr-icon.svg" alt="" width={34} height={34} />
             <span className="txt">La Europa <b>CRM</b></span>
-          </Link>
-          <GlobalSearch />
+          </Link>}
+          {sub ? null : <GlobalSearch />}
           <div className="top-actions">
             {M.can('leads', 'add') ? <Link className="btn accent" href="/leads?new=1"><Icon name="plus" /><span>Add Lead</span></Link> : null}
             <Bell />
-            <div className="usermenu">
+            {phone ? null : <div className="usermenu">
               <button onClick={(e) => { e.stopPropagation(); setMenuOpen(!menuOpen); }}>
                 <span className="avatar">{(me as { photo_url?: string }).photo_url ? <img src={(me as { photo_url?: string }).photo_url} alt="" /> : initials(me.name)}</span><span className="uname">{me.name}</span>
               </button>
@@ -120,10 +133,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   <button onClick={logout}>Logout</button>
                 </div>
               ) : null}
-            </div>
+            </div>}
           </div>
         </header>
-        <nav className="side">
+        <nav className="side" onClick={() => setNavOpen(false)}>
           {GROUPS.map(([g, keys]) => {
             const items = keys.map((k) => NAV.find((n) => n.key === k)).filter((n): n is NavItem => !!n && n.show());
             return items.length ? (
@@ -134,10 +147,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
             ) : null;
           })}
           {M.admin() || M.manager() ? <><div className="sep" />{NAV.filter((n) => ['reports', 'admin'].includes(n.key) && n.show()).map((n) => <Link key={n.key} href={n.href} className={active === n.key ? 'on' : ''}><Icon name={n.icon} /><span>{n.label}</span></Link>)}</> : null}
+          {phone ? <div><div className="side-group">{me.name}</div>
+            <Link href="/profile"><Icon name="user" /><span>My Profile</span></Link><Link href="/notifications"><Icon name="bell" /><span>All notifications</span></Link><button onClick={logout}>Logout</button></div> : null}
           <div className="sep" />
           <div className="small muted" style={{ padding: '4px 12px' }}>{me.role_name}<br />Times shown in IST</div>
         </nav>
-        <main className="main">{children}</main>
+        <main className={`main${sub ? ' sub-page' : ''}`}>{children}</main>
+        {phone ? <nav className="app-tabs" onContextMenu={(e) => e.preventDefault()}>
+          {tabs.map((n) => <Link key={n.key} href={n.href} className={active === n.key && !navOpen ? 'on' : ''} onClick={() => setNavOpen(false)}><Icon name={n.icon} /><span>{n.label}</span></Link>)}
+          <button className={navOpen || !tabs.some((n) => n.key === active) ? 'on' : ''} aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}><Icon name="menu" /><span>Menu</span></button>
+        </nav> : null}
       </div>
       <UiHost />
     </div>

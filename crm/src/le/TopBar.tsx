@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { GET, POST } from './api';
 import { ago } from './format';
 import { Icon } from './Icon';
+import { usePhone } from './phone';
 
 /** The client's top-bar search and notification bell (legacy/public/js/main.js). */
 
@@ -18,6 +19,7 @@ export function GlobalSearch() {
   const [d, setD] = useState<any>(null);
   const [idx, setIdx] = useState(-1);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => { const off = () => setD(null); document.addEventListener('click', off); return () => document.removeEventListener('click', off); }, []);
   const run = (v: string) => {
     clearTimeout(timer.current);
     if (v.trim().length < 3) { setD(null); return; }
@@ -31,7 +33,7 @@ export function GlobalSearch() {
   const close = () => { setD(null); setQ(''); };
   const go = (href: string) => { router.push(href); close(); };
   return (
-    <div className="gsearch">
+    <div className="gsearch" onClick={(e) => e.stopPropagation()}>
       <Icon name="search" />
       <input type="search" placeholder="Search name, phone, email, passport, ID..." autoComplete="off" value={q}
         onChange={(e) => { setQ(e.target.value); run(e.target.value); }} onFocus={() => run(q)}
@@ -57,12 +59,15 @@ export function GlobalSearch() {
 }
 
 export function Bell() {
+  const router = useRouter();
+  const phone = usePhone();
   const [unread, setUnread] = useState(0);
   const [rows, setRows] = useState<any[] | null>(null);
   const [open, setOpen] = useState(false);
   const poll = async () => { try { const d = await GET('/notifications'); setUnread(d.unread); return d; } catch { return null; } };
   useEffect(() => { poll(); const t = setInterval(poll, 60_000); return () => clearInterval(t); }, []);
   const toggle = async () => {
+    if (phone) { router.push('/notifications'); return; }
     if (open) { setOpen(false); return; }
     setOpen(true); setRows(null);
     const d = await poll();

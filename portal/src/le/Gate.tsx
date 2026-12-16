@@ -72,9 +72,8 @@ function GateStep({ st, type, n, total, done }: { st: Any; type: string; n: numb
 
 function SignStep({ st, done }: { st: Any; done: () => void }) {
   const d = st.docs.student_consent, k = d.constitution, minor = !!st.is_minor, gi = st.guardian_info || {};
-  const ref = useRef<HTMLDivElement>(null), conRef = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   const [pct, end] = useRead(ref, 40);
-  const [con, setCon] = useState(false), [conOpened, setConOpened] = useState(false);
   const [opt, setOpt] = useState({ D: false, E: false });
   const [name, setName] = useState(''), [code, setCode] = useState(''), [gName, setGName] = useState(gi.name || ''), [gRel, setGRel] = useState(gi.relation || ''), [gEmail, setGEmail] = useState(gi.email || ''), [gAdult, setGAdult] = useState(false), [gCode, setGCode] = useState('');
   const [otp, setOtp] = useState<{ student: string | null; guardian: string | null }>({ student: null, guardian: null });
@@ -108,13 +107,12 @@ function SignStep({ st, done }: { st: Any; done: () => void }) {
     try {
       setRes(await POST('/consent/sign', { document_hash: d.hash, consents: opt, typed_name: name.trim(), otp_id: otp.student, code: code.trim(),
         guardian: minor ? { name: gName.trim(), relation: gRel, adult: gAdult, otp_id: otp.guardian, code: gCode.trim() } : undefined,
-        scrolled_to_end: end, scroll_percent: pct, constitution_opened: conOpened, time_spent_sec: Math.round((Date.now() - t0.current) / 1000), client: { timezone: tz(), locale: navigator.language } }));
+        scrolled_to_end: end, scroll_percent: pct, time_spent_sec: Math.round((Date.now() - t0.current) / 1000), client: { timezone: tz(), locale: navigator.language } }));
     } catch (e) { showError(e); setSigning(false); if ((e as Any).data?.code === 'stale') done(); }
   };
-  const openCon = (e?: React.MouseEvent) => { e?.preventDefault(); setConOpened(true); setCon(true); setTimeout(() => conRef.current?.focus(), 0); };
   if (res) return (
     <div className="gate-card sign-card"><div className="gate-hd"><Logo /></div>
-      <div className="sign-done"><div className="tick">✓</div><h2>{t('Signed and locked')}</h2><p>{t('Thank you. Your Student Declaration & Consent is signed. The PDF was made once and is locked: it cannot be changed.')}</p>
+      <div className="sign-done"><div className="tick">✓</div><h2>{t('Signed and locked')}</h2><p>{t('Thank you. Your Student Declaration & Consent (with Terms & Conditions) is signed. The PDF was made once and is locked: it cannot be changed.')}</p>
         <p className="small muted">{t('Document ID')}: <b>{res.doc_code}</b> · {res.pages} {t('pages')}</p><p className="small muted">{t('A copy was sent to your email. You can download it any time in Account.')}</p>
         <div className="row" style={{ gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}><button className="btn" onClick={downloadConsent}>⬇ {t('Download signed PDF')}</button><button className="btn primary" onClick={done}>{t('Continue')}</button></div></div>
     </div>
@@ -123,15 +121,16 @@ function SignStep({ st, done }: { st: Any; done: () => void }) {
     <div className="gate-card sign-card" role="dialog" aria-modal="true" aria-labelledby="gt">
       <div className="gate-hd"><Logo /><span className="grow" /><span className="small">{t('One time only')}</span></div>
       <div className="gate-title"><h2 id="gt">{st.first_time ? t('Welcome! Please read and sign your Student Declaration & Consent') : t('A new version was published: please read and sign it again')}</h2>
-        <div className="small muted">{t(d.title)} v{d.version} · {t('signed under the')} <a href="#" onClick={openCon}>{t('Terms & Conditions')} v{k.version}</a></div>
+        <div className="small muted">{t('One document with the Terms & Conditions, one signature')} · {t('Version')} {d.version} ({t('Terms & Conditions')} {k.version})</div>
         <div className="gate-prog"><i style={{ width: pct + '%' }} /></div><div className="small muted">{end ? t('Thank you for reading. Type your full name and enter the code from your email.') : <>{t('Read to the end. The signature is at the bottom.')} <span>{pct}%</span></>}</div></div>
-      <div className="gate-doc" tabIndex={0} ref={ref} hidden={con}>
-        <div className="legal-md" dangerouslySetInnerHTML={{ __html: d.html }} />
-        <div className="p-banner info" style={{ margin: '6px 0 14px' }}><span className="grow">{t('The full Student Terms & Conditions (Student Constitution, with Schedules 1 to 8) are part of what you sign.')}</span><button className="btn sm" onClick={openCon}>{t('Read the Terms & Conditions')}</button>
-          <a className="btn sm ghost" href="/legal/student-constitution" target="_blank" rel="noopener noreferrer">{t('Open in a new tab')}</a></div>
+      <div className="con-bar"><select className="input" aria-label={t('Contents')} value="" onChange={(e) => ref.current?.querySelector('#' + CSS.escape(e.target.value))?.scrollIntoView({ block: 'start' })}>
+        <option value="" disabled>{t('Contents')}</option><option value="sd-top">{t('Student Declaration & Consent')}</option>{k.toc.map((x: Any) => <option key={x.id} value={x.id}>{x.level === 3 ? '  ' : ''}{x.text}</option>)}</select></div>
+      <div className="gate-doc" tabIndex={0} ref={ref}>
+        <div id="sd-top" className="legal-md" dangerouslySetInnerHTML={{ __html: d.html }} />
+        <div className="legal-md" dangerouslySetInnerHTML={{ __html: k.html }} />
         <section className="sign-box" aria-labelledby="sg">
           <h3 id="sg">{t('Signature')}</h3>
-          <p className="small">{t('By typing my full name below and confirming the one-time password (OTP) sent to my email address, I sign this Student Declaration & Consent electronically.')}</p>
+          <p className="small">{t('By typing my full name below and confirming the one-time password (OTP) sent to my email address, I sign this whole document, the Student Declaration & Consent with the Terms & Conditions, electronically.')}</p>
           <div className="opt-box"><div className="small"><b>{t('Optional, separate from this Declaration')}</b> · {t('You can change these any time in Privacy & my data. Saying no does not affect our services.')}</div>
             <label className="consent"><input type="checkbox" checked={opt.D} onChange={(e) => setOpt({ ...opt, D: e.target.checked })} /> <span>{t('News and offers: I would like to receive information about courses, countries and events from La Europa Education.')}</span></label>
             <label className="consent"><input type="checkbox" checked={opt.E} onChange={(e) => setOpt({ ...opt, E: e.target.checked })} /> <span>{t('Success stories: La Europa Education may use my name, photo and result in its promotion (Clause 9.12).')}</span></label></div>
@@ -149,15 +148,9 @@ function SignStep({ st, done }: { st: Any; done: () => void }) {
             <div className="otp-row"><button className="btn" disabled={!!wait.guardian} onClick={() => send('guardian')}>{otp.guardian ? t('Send a new code') : t('Send code to the guardian\'s email')}</button>
               <input className="input otp-in" inputMode="numeric" maxLength={6} placeholder={t('6-digit code')} disabled={!otp.guardian} value={gCode} onChange={(e) => setGCode(e.target.value)} /><span className="small muted">{sent.guardian ?? ''}</span></div>
           </div> : null}
-          <p className="small muted" style={{ marginTop: 10 }}>{t('The code is sent only by email. After you sign, one PDF is made with this document, the full Terms & Conditions and the audit trail (time, IP address, device). It is locked and cannot be changed. A copy is emailed to you and you can download it any time.')}</p>
+          <p className="small muted" style={{ marginTop: 10 }}>{t('The code is sent only by email. After you sign, one PDF is made of this whole document with its audit trail (time, IP address, device). It is locked and cannot be changed. A copy is emailed to you and you can download it any time.')}</p>
         </section>
       </div>
-      {con ? <div className="gate-con">
-        <div className="con-bar"><button className="btn sm" onClick={() => { setCon(false); setTimeout(() => ref.current?.focus(), 0); }}>← {t('Back to the consent')}</button>
-          <select className="input" aria-label={t('Contents')} defaultValue="" onChange={(e) => { const el = e.target.value && conRef.current?.querySelector('#' + CSS.escape(e.target.value)); if (el && conRef.current) conRef.current.scrollTop = (el as HTMLElement).offsetTop - 10; }}>
-            <option value="">{t('Contents')}</option>{k.toc.map((x: Any) => <option key={x.id} value={x.id}>{x.level === 3 ? '  ' : ''}{x.text}</option>)}</select></div>
-        <div className="gate-doc" tabIndex={0} ref={conRef}><div className="legal-md" dangerouslySetInnerHTML={{ __html: k.html }} /></div>
-      </div> : null}
       <div className="gate-ft"><div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><button className="btn" onClick={logout}>{t('Logout')}</button>
         <button className="btn ghost" onClick={() => decline('student_consent', 'Without signing, you cannot use the student portal. Your counsellor will be told and will contact you. Continue?')}>{t('I do not agree')}</button><span className="grow" />
         <span className="small muted">{why}</span><button className="btn primary" disabled={!!why || signing} onClick={sign}>{signing ? t('Signing...') : t('Sign electronically')}</button></div></div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 
 interface InstallEvent extends Event {
   prompt: () => Promise<void>;
@@ -16,6 +17,7 @@ const DISMISSED = 'vernyr_portal_install_dismissed';
 export function InstallPrompt({ appName }: { appName: string }) {
   const [deferred, setDeferred] = useState<InstallEvent | null>(null);
   const [iosHint, setIosHint] = useState(false);
+  const path = usePathname();
 
   // No service worker: its cache kept serving old builds after a deploy.
   // This removes any worker and cache a browser still holds from before.
@@ -61,10 +63,12 @@ export function InstallPrompt({ appName }: { appName: string }) {
     dismiss();
   };
 
-  if (!deferred && !iosHint) return null;
+  // outside visitors checking a signed document are not portal users
+  if ((!deferred && !iosHint) || path === '/legal/verify') return null;
 
+  // phones have their own invitation: AppNudge and the link on the login page
   return (
-    <div className="animate-slide-in-right fixed bottom-4 left-4 right-4 z-[70] mx-auto max-w-sm rounded-2xl border border-line bg-surface p-4 shadow-2xl sm:left-auto">
+    <div className="max-[899px]:hidden animate-slide-in-right fixed bottom-4 left-4 right-4 z-[70] mx-auto max-w-sm rounded-2xl border border-line bg-surface p-4 shadow-2xl sm:left-auto">
       <div className="flex items-start gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/15 text-accent">
           <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5" aria-hidden>
