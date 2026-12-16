@@ -143,7 +143,7 @@ export function Detail({ id }: { id: string }) {
       {v.withdrawn_at ? <div className="banner warn">Withdrawn by La Europa on {fmtDate(v.withdrawn_at)}. This application is read-only.</div> : null}
       {v.flags.docs_requested ? <div className="banner warn">Documents requested from La Europa: waiting for their answer.</div> : null}
       <div className="card uni-head"><div className="bd"><div className="row" style={{ gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <div className="grow" style={{ minWidth: 260 }}>
+        <div className="grow" style={{ minWidth: 'min(100%, 260px)' }}>
           <div className="small muted">{v.application_code} · submitted {fmtDate(v.submitted_at)} · {v.days_in_status} day(s) in status</div>
           <h1 style={{ margin: '4px 0' }}>{v.student_name}</h1>
           <div>{v.course} ({v.level}){v.campus ? ' · ' + v.campus : ''} · <b>{v.intake}</b></div>

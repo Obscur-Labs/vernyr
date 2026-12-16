@@ -18,6 +18,7 @@ export function GlobalSearch() {
   const [d, setD] = useState<any>(null);
   const [idx, setIdx] = useState(-1);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => { const off = () => setD(null); document.addEventListener('click', off); return () => document.removeEventListener('click', off); }, []);
   const run = (v: string) => {
     clearTimeout(timer.current);
     if (v.trim().length < 3) { setD(null); return; }
@@ -31,7 +32,7 @@ export function GlobalSearch() {
   const close = () => { setD(null); setQ(''); };
   const go = (href: string) => { router.push(href); close(); };
   return (
-    <div className="gsearch">
+    <div className="gsearch" onClick={(e) => e.stopPropagation()}>
       <Icon name="search" />
       <input type="search" placeholder="Search name, phone, email, passport, ID..." autoComplete="off" value={q}
         onChange={(e) => { setQ(e.target.value); run(e.target.value); }} onFocus={() => run(q)}

@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   title: 'Vernyr',
   description: 'Study abroad operations for counsellors and students',
   manifest: '/manifest.webmanifest',
-  appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: 'Vernyr' },
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'Vernyr' },
   formatDetection: { telephone: false },
 };
 
