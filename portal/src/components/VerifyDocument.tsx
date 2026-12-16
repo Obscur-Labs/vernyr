@@ -76,7 +76,7 @@ export function VerifyDocument() {
       <div className="p-card" style={{ marginBottom: 18 }}><div className="bd flush">{rows.map(([a, b]) => (
         <div key={a} className="rowx" style={{ flexWrap: 'wrap' }}><span className="small muted" style={{ flex: '0 0 210px' }}>{a}</span><span style={{ flex: '1 1 220px', minWidth: 0 }}>{b}</span></div>))}</div></div>
       {note}
-      {pdf ? <><p><a className="btn primary" href={pdf} target="_blank" rel="noopener noreferrer">Open the original document</a></p>
+      {pdf ? <><p style={{ margin: '0 0 14px' }}><a className="btn primary" href={pdf} target="_blank" rel="noopener noreferrer">Open the original document</a></p>
         {navigator.pdfViewerEnabled ? <iframe src={pdf} title={`Original document ${res.doc_code}`} style={{ width: '100%', height: '80vh', border: '1px solid var(--line)', borderRadius: 16, background: 'var(--white)' }} /> : null}</>
         : busy && res.view ? <p className="muted">Loading the original document...</p> : null}
     </>;
@@ -98,7 +98,7 @@ export function VerifyDocument() {
     <form className="p-card" noValidate onSubmit={(e) => { e.preventDefault(); if (otp) confirm(); else send(); }}><div className="bd">
       {otp ? <>
         <p style={{ marginTop: 0 }}>We sent a 6-digit code to <b>{otp.masked}</b>. It is valid for 10 minutes.</p>
-        <div className="f"><label htmlFor="v-code">Code from the email</label><input id="v-code" className="input otp-in" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={code} onChange={(e) => setCode(e.target.value)} /></div>
+        <div className="f" style={{ marginTop: 14 }}><label htmlFor="v-code">Code from the email</label><input id="v-code" className="input otp-in" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={code} onChange={(e) => setCode(e.target.value)} /></div>
         <div className="row" style={{ gap: 8, marginTop: 16, flexWrap: 'wrap' }}><button className="btn primary" disabled={busy || !/^\d{6}$/.test(code.trim())}>{busy ? 'Checking...' : 'Verify and show the document'}</button>
           <button type="button" className="btn" disabled={busy || wait} onClick={send}>Send a new code</button><button type="button" className="btn ghost" disabled={busy} onClick={() => { setOtp(null); setMsg(''); }}>Change my details</button></div>
       </> : <>
