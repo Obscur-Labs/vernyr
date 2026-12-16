@@ -25,7 +25,7 @@ export default function Application({ params }: { params: Promise<{ id: string }
     const two = { gridTemplateColumns: '1fr 1fr' };
     return (
       <>
-        <div className="page-head"><div className="grow"><h1>{a.university}</h1><div className="sub">{a.course} · <Link href={`/students/${a.student_id}`}>{a.student}</Link> · {a.code}</div></div><Stage a={a} /><Link className="btn" href={`/chat?student=${a.student_id}`}>Chat</Link></div>
+        <div className="page-head"><div className="grow"><h1>{a.university}</h1><div className="sub">{a.course} · <Link href={`/students/${a.student_id}`}>{a.student}</Link> · App ID <b>{a.code}</b></div></div><Stage a={a} /><Link className="btn" href={`/chat?student=${a.student_id}&app=${a.id}`}>Chat</Link></div>
         {offer && !accepted ? (
           <div className="card" style={{ marginBottom: 20 }}><div className="hd"><h2>There is an offer</h2></div><div className="bd">
             {a.offer_conditions ? <p style={{ whiteSpace: 'pre-line' }}><b>Conditions:</b> {a.offer_conditions}</p> : null}

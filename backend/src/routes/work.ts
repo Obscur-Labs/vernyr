@@ -288,11 +288,11 @@ export async function appCtx(a: IApplication | Record<string, any>, s: IStudent,
   c.stage_message = (STAGE_MSG[a.stage] ?? (() => ''))(c);
   return c;
 }
-async function createApplication(req: AuthRequest, s: IStudent, b: Record<string, any>, shortlistId?: unknown) { // eslint-disable-line @typescript-eslint/no-explicit-any
+async function createApplication(req: AuthRequest, s: IStudent, b: Record<string, any>, shortlistId?: unknown, code?: string) { // eslint-disable-line @typescript-eslint/no-explicit-any
   appValidate(b);
   const N = await names();
   const f = appFields(b);
-  const a = await Application.create({ application_code: await nextCode('A'), student_id: s._id, shortlist_id: oid(shortlistId) ?? undefined, ...f, stage: 'documents_pending', stage_changed_at: new Date(),
+  const a = await Application.create({ application_code: code ?? (await nextCode('A')), student_id: s._id, shortlist_id: oid(shortlistId) ?? undefined, ...f, stage: 'documents_pending', stage_changed_at: new Date(),
     handled_by: f.handled_by ?? s.primary_counsellor_id, source_channel: b.source_channel || 'counsellor', created_by: req.user!.id });
   await StageHistory.create({ application_id: a._id, to_stage: 'documents_pending', reason: 'Application created', notified: !isFalse(b.notify), changed_by: req.user!.id });
   await timeline({ student_id: s._id, type: 'stage', description: `Application ${a.application_code} created: ${N.name(a.university_id)} - ${a.course_name_text || N.name(a.course_id)} (${N.name(a.intake_id)}), stage Documents pending`, user_id: req.user!.id });

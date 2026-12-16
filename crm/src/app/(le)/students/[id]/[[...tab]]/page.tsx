@@ -7,6 +7,7 @@ import { StudentFrame, normTab } from '@/le/student/Frame';
 import { EmailsTab, NotesTab, TasksTab, TimelineTab, type Ctx } from '@/le/student/tabs';
 import { ChangeRequests, ChatPanel, StudentRequests } from '@/le/portalcrm';
 import { InfoForm } from '@/le/InfoForm';
+import { AgentThread } from '@/le/agents';
 import { ShortlistTab } from '@/le/work/shortlist';
 import { ApplicationsTab } from '@/le/work/applications';
 import { DocumentsTab } from '@/le/work/documents';
@@ -21,7 +22,7 @@ function Tab({ tab, ctx }: { tab: string; ctx: Ctx }) {
     case 'documents': return <DocumentsTab {...ctx} openUpload={q.get('upload') === '1'} />;
     case 'fees': return <FeesTab {...ctx} />;
     case 'tasks': return <TasksTab {...ctx} />;
-    case 'chat': return <ChatPanel base={`/students/${id}/chat`} />;
+    case 'chat': return ctx.s.agent ? <AgentThread agent={ctx.s.agent.id} student={id} /> : <ChatPanel base={`/students/${id}/chat`} />;
     case 'requests': return <><StudentRequests s={ctx.s} /><div style={{ marginTop: 16 }}><ChangeRequests s={ctx.s} reload={ctx.reload} /></div></>;
     case 'notes': return <NotesTab {...ctx} />;
     case 'emails': return <EmailsTab {...ctx} />;

@@ -226,18 +226,20 @@ async function main() {
   const other2 = await Student.create({ student_code: 'LE-SMOKE-0004', first_name: 'Not', last_name: 'N', email: 'not@example.com', agent_id: ag2._id, primary_counsellor_id: boss._id });
   const otherApp = await Application.create({ application_code: 'A-SMOKE-2', student_id: other2._id, stage: 'conditional_offer', source_channel: 'portal' });
   const otherCom = await AgentCommission.create({ agent_id: ag2._id, title: 'x', amount: 1, currency: 'EUR', status: 'Paid', file: { url: 'https://example.com/a.pdf', name: 'a.pdf' }, created_by: boss._id });
-  const otherChat = await AgentMessage.create({ agent_id: ag2._id, sender: 'agent', sender_name: 'Two', body: 'private', attachments: [{ url: 'https://example.com/b.pdf', name: 'b.pdf' }], sent_at: verified });
+  const otherChat = await AgentMessage.create({ agent_id: ag2._id, sender: 'agent', sender_name: 'Two', student_id: other2._id, body: 'private', attachments: [{ url: 'https://example.com/b.pdf', name: 'b.pdf' }], sent_at: verified });
   const a1 = (u, o) => api('/api/agent' + u, o, t1);
   const ownOk = await a1('/students/' + own1._id);
   check('an agent opens their own student', ownOk.status === 200, 'status ' + ownOk.status);
   check('the agent portal never shows the LE- code prefix', !/LE-/.test(await ownOk.text()));
   const agentReads = ['/students/' + other2._id, `/students/${other2._id}/documents`, `/students/${other2._id}/information`, `/students/${other2._id}/applications`, '/applications/' + otherApp._id, '/students/' + bob._id,
-    `/students/${own1._id}/documents/${bobDoc._id}/file`, `/commission/${otherCom._id}/file`, '/chat/files/' + otherChat.attachments[0]._id];
+    `/students/${own1._id}/documents/${bobDoc._id}/file`, `/commission/${otherCom._id}/file`, '/chat/files/' + otherChat.attachments[0]._id, '/chat/' + other2._id, '/chat/' + bob._id];
   const agentGot = []; for (const u of agentReads) agentGot.push((await a1(u)).status);
   check("an agent cannot open another agent's or Vernyr's own student, files, chat or commission", agentGot.every((x) => x === 404), agentGot.join(' '));
-  const agentWrites = [['PUT', `/students/${other2._id}/information/personal`, {}], ['POST', `/students/${other2._id}/applications`, { agreed: [true, true, true] }], ['POST', `/applications/${otherApp._id}/offer`, { answer: 'accept', confirm: true }]];
+  const agentWrites = [['PUT', `/students/${other2._id}/information/personal`, {}], ['POST', `/students/${other2._id}/applications`, { agreed: [true, true, true, true] }], ['POST', '/chat', { student_id: other2._id, body: 'x' }], ['POST', `/applications/${otherApp._id}/offer`, { answer: 'accept', confirm: true }]];
   const agentPut = []; for (const [method, u, body] of agentWrites) agentPut.push((await a1(u, { method, body: JSON.stringify(body) })).status);
   check("an agent cannot change another agent's student", agentPut.every((x) => x === 404), agentPut.join(' '));
+  const appSteal = await a1('/chat', { method: 'POST', body: JSON.stringify({ student_id: own1._id, app_id: otherApp._id, body: 'x' }) });
+  check("a chat message cannot name another student's application", appSteal.status === 400, 'status ' + appSteal.status);
   const ctxSteal = await a1('/courses?student=' + other2._id);
   check("course search does not accept another agent's student", ctxSteal.status === 404, 'status ' + ctxSteal.status);
   const crossed = []; for (const u of ['/api/students', '/api/agents', '/api/portal/me', '/api/meta', '/api/university/me', '/api/auth/me', '/api/messages/conversations']) crossed.push((await api(u, {}, t1)).status);
@@ -259,7 +261,7 @@ async function main() {
   check('the agreement cannot be signed without the right email code', signTries.every((x) => x === 'CodeError') && (await AgentSignedDocument.countDocuments({})) === 0, signTries.join(' '));
   // ag1's counsellor is not Cara
   const caraAgents = await json(await api('/api/agents', {}, c.token));
-  const caraOne = []; for (const u of ['', '/chat', '/agreement.pdf']) caraOne.push((await api(`/api/agents/${ag1._id}${u}`, {}, c.token)).status);
+  const caraOne = []; for (const u of ['', '/chat', '/chat/general', '/chat/' + own1._id, '/agreement.pdf']) caraOne.push((await api(`/api/agents/${ag1._id}${u}`, {}, c.token)).status);
   check("a counsellor does not see another counsellor's agents", caraAgents && caraAgents.rows.length === 0 && caraOne.every(refused), caraOne.join(' '));
   const req1 = await Agent.findOne({ email: 'ask@example.com' });
   const staffWrites = []; for (const [method, u] of [['POST', '/agents'], ['POST', `/agents/${req1._id}/approve`], ['POST', `/agents/${ag1._id}/suspend`], ['POST', '/commission-structure'], ['DELETE', '/agent-commissions/' + otherCom._id]])

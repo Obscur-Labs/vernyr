@@ -11,10 +11,10 @@ import { Country, Intake, MasterItem } from '../models/Master';
 import { Shortlist } from '../models/Work';
 import { audit } from '../models/Audit';
 import { bad, fieldErr, forbidden, notFound, handle, isAdmin, need, oid, clean, num, istDate, addDays, escRx, timeline, userNames, nameIn, fullName } from '../services/crm';
-import { loadStudent, academicSummary } from '../services/students';
+import { loadStudent } from '../services/students';
 import { checkFile } from '../services/files';
-import { ctxForStudent } from '../services/portalCtx';
-import { TESTS, nextUniCode, defaultsOf, cleanDefaults, applyDefaults, normDate, saveCourse, setFollow, setStatus, courseOut, search, filterOptions, logoOf } from '../services/catalogue';
+import { TESTS, nextUniCode, defaultsOf, cleanDefaults, applyDefaults, normDate, saveCourse, setFollow, setStatus, logoOf } from '../services/catalogue';
+import { courseDetail, searchCourses, searchFilters } from '../services/courseSearch';
 import { shortlistWarnings, workNames } from './work';
 
 /** The course catalogue: universities one at a time (settings + Excel), the course admin, logos, and staff course search
@@ -414,37 +414,13 @@ router.get('/admin/catalogue-batches/:id/errors.xlsx', handle(async (req, res) =
 }));
 
 // ---------- staff course search (eligibility for one student when a student is chosen) ----------
-router.get('/course-search/filters', handle(async (req, res) => {
-  const out: Any = { ...(await filterOptions()), intakes: (await Intake.find({ active: true }).sort({ year: 1, month: 1 }).select('name').lean()).map((x) => ({ id: String(x._id), name: x.name })) };
-  if (req.query.student_id) {
-    const s = await loadStudent(req, String(req.query.student_id));
-    out.student = { id: String(s._id), name: fullName(s), code: s.student_code, profile_line: (await academicSummary(s)).line,
-      defaults: { country: s.prefs?.country_ids?.[0] ? String(s.prefs.country_ids[0]) : '', intake_id: s.prefs?.intake_id ? String(s.prefs.intake_id) : '' } };
-  }
-  res.json(out);
-}));
-router.get('/course-search', handle(async (req, res) => {
-  const q = { ...req.query } as Any;
-  const s = q.student_id ? await loadStudent(req, String(q.student_id)) : null;
-  const c = s ? await ctxForStudent(s) : null;
-  const result: Any = await search(c, q);
-  const shortlisted = s ? new Set((await Shortlist.distinct('course_id', { student_id: s._id, is_deleted: false })).map(String)) : null;
-  for (const row of result.rows) { if (shortlisted) row.in_shortlist = shortlisted.has(row.id); delete row.saved; if (!c) { delete row.eligibility; delete row.suggested; } }
-  if (c) {
-    const all0 = await search(c, { ...q, eligible: '', page: 1000 });
-    result.counts = all0.rows.reduce((m: Record<string, number>, x: Any) => { m[x.eligibility.overall] = (m[x.eligibility.overall] || 0) + 1; return m; }, {});
-    result.counts.all = all0.total;
-  }
-  res.json(result);
-}));
+const chosen = (req: AuthRequest) => (req.query.student_id ? loadStudent(req, String(req.query.student_id)) : null);
+router.get('/course-search/filters', handle(async (req, res) => res.json(await searchFilters(await chosen(req)))));
+router.get('/course-search', handle(async (req, res) => res.json(await searchCourses(await chosen(req), { ...req.query }))));
 router.get('/course-search/:id', handle(async (req, res) => {
   const row = await Course.findOne({ _id: oid(req.params.id), is_deleted: false });
   if (!row) throw notFound('Course');
-  const s = req.query.student_id ? await loadStudent(req, String(req.query.student_id)) : null;
-  const out = await courseOut(row, s ? await ctxForStudent(s) : null, { detail: true });
-  out.status = row.status; delete out.saved;
-  if (s) out.in_shortlist = !!(await Shortlist.exists({ student_id: s._id, course_id: row._id, is_deleted: false }));
-  res.json(out);
+  res.json(await courseDetail(row, await chosen(req)));
 }));
 // a catalogue course into the student's shortlist as a Suggestion (the counsellor then shares it as usual)
 router.post('/students/:id/shortlist/from-catalogue/:cid', handle(async (req, res) => {

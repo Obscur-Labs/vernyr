@@ -8,6 +8,7 @@ import { ago, fmtDT, fmtDate, money, qs } from './format';
 import { formModal, toFormData, type Field, type Vals } from './form';
 import { M, useMeta } from './meta';
 import { confirmBox, showError, toast } from './ui';
+import { usePhone } from './phone';
 import { openFile } from './portalcrm';
 
 /** Recruitment agents: requests, their students, chat, signed agreement, commission and the commission structure. */
@@ -161,7 +162,7 @@ export function AgentDetail({ id, tab }: { id: string; tab: string }) {
       </div>
       {a.reason ? <div className="warn-box" style={{ marginBottom: 16 }}>Reason: {a.reason}</div> : null}
       <div className="tabs" style={{ marginBottom: 16 }}>{TABS.map(([k, l]) => <Link key={k} replace scroll={false} href={`/agents/${id}?tab=${k}`} className={tab === k ? 'on' : ''}>{l}{k === 'students' ? <> <span className="n">{a.students.length}</span></> : k === 'chat' && a.unread ? <> <span className="n red">{a.unread}</span></> : null}</Link>)}</div>
-      {tab === 'chat' ? <AgentChat id={id} active={a.status === 'Active'} read={reload} /> : tab === 'commission' ? <Commissions a={a} reload={reload} /> : tab === 'agreement' ? <Agreement a={a} /> : tab === 'profile' ? <Profile a={a} /> : <Students a={a} />}
+      {tab === 'chat' ? <AgentChat id={id} read={reload} /> : tab === 'commission' ? <Commissions a={a} reload={reload} /> : tab === 'agreement' ? <Agreement a={a} /> : tab === 'profile' ? <Profile a={a} /> : <Students a={a} />}
     </>
   );
 }
@@ -175,35 +176,60 @@ function Students({ a }: { a: Any }) {
   );
 }
 
-function AgentChat({ id, active, read }: { id: string; active: boolean; read: () => void }) {
-  const [d, setD] = useState<Any | null>(null), [txt, setTxt] = useState(''), [student, setStudent] = useState(''), [busy, setBusy] = useState(false);
+/** One thread with the agent: about one student, or the general one. Also the Chat tab of an agent's student. */
+export function AgentThread({ agent, student, read }: { agent: string; student: string; read?: () => void }) {
+  const [d, setD] = useState<Any | null>(null), [error, setError] = useState(''), [txt, setTxt] = useState(''), [app, setApp] = useState(''), [busy, setBusy] = useState(false);
   const files = useRef<HTMLInputElement>(null), box = useRef<HTMLDivElement>(null), last = useRef('');
-  const load = useCallback(() => GET(`/agents/${id}/chat`).then(setD), [id]);
+  const load = useCallback(() => GET(`/agents/${agent}/chat/${student}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message)), [agent, student]);
   useEffect(() => {
-    load().then(read).catch(showError);
-    const t = setInterval(() => { if (!document.hidden) load().catch(() => {}); }, 10000);
+    load();
+    const t = setInterval(() => { if (!document.hidden) load(); }, 10000);
     return () => clearInterval(t);
-  }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const m = d?.messages.at(-1)?.id ?? ''; if (box.current && m !== last.current) { last.current = m; box.current.scrollTop = box.current.scrollHeight; } }, [d]);
-  if (!d) return <div className="empty">Loading...</div>;
+  }, [load]);
+  const newest = d?.messages.at(-1)?.id ?? '';
+  useEffect(() => { if (!d || newest === last.current) return; last.current = newest; if (box.current) box.current.scrollTop = box.current.scrollHeight; read?.(); }, [d, newest]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!d) return <div className="card"><div className="empty">{error || 'Loading...'}</div></div>;
+  const s = d.student, apps: Any[] = d.apps;
   const send = async () => {
-    const fd = new FormData(); fd.append('body', txt); if (student) fd.append('student_id', student);
+    const fd = new FormData(); fd.append('body', txt); if (s) fd.append('student_id', s.id); if (app) fd.append('app_id', app);
     for (const f of Array.from(files.current?.files ?? [])) fd.append('files', f);
     setBusy(true);
-    try { await SEND('post', `/agents/${id}/chat`, fd); setTxt(''); if (files.current) files.current.value = ''; await load(); } catch (e) { showError(e); } finally { setBusy(false); }
+    try { await SEND('post', `/agents/${agent}/chat`, fd); setTxt(''); if (files.current) files.current.value = ''; await load(); } catch (e) { showError(e); } finally { setBusy(false); }
   };
+  const tag = (code: string) => { const a = apps.find((x) => x.code === code); return <>App ID <b>{code}</b>{a ? ` · ${a.university}, ${a.course}` : ''}</>; };
   return (
-    <div className="card"><div className="hd"><h2>Chat with the agent</h2><span className="muted small">The agent sees every message here. Students do not.</span></div><div className="bd">
+    <div className="card"><div className="hd"><h2>{s ? <>{s.name} <span className="mono muted small">{s.code}</span></> : 'General'}</h2><span className="muted small">Chat with agent {d.agent}. The student does not see it.</span></div><div className="bd">
       <div className="comments" ref={box} style={{ maxHeight: 460, overflowY: 'auto' }}>{d.messages.length ? d.messages.map((m: Any) => (
         <div key={m.id} className={`cm ${m.mine ? 'me' : ''}`}><div className="who">{m.sender_name} <span className="muted">{fmtDT(m.sent_at)}</span>{m.mine ? <span className="muted"> · {m.read_at ? 'read ' + fmtDT(m.read_at) : 'sent'}</span> : null}</div>
-          {m.student ? <div className="small" style={{ borderLeft: '3px solid var(--brand-2)', paddingLeft: 6, margin: '3px 0' }}>About <Link href={`/students/${m.student_id}`}>{m.student}</Link></div> : null}
-          <div className="txt">{m.body || ''}</div>{m.attachments.map((x: Any) => <div key={x.id}><a href="#" className="small" onClick={(e) => { e.preventDefault(); openFile(`/agents/${id}/chat/files/${x.id}/open`); }}>📎 {x.name}</a></div>)}</div>
+          {m.app_code ? <div className="small" style={{ borderLeft: '3px solid var(--brand-2)', paddingLeft: 6, margin: '3px 0' }}>{tag(m.app_code)}</div> : null}
+          <div className="txt">{m.body || ''}</div>{m.attachments.map((x: Any) => <div key={x.id}><a href="#" className="small" onClick={(e) => { e.preventDefault(); openFile(`/agents/${agent}/chat/files/${x.id}/open`); }}>📎 {x.name}</a></div>)}</div>
       )) : <div className="empty">No messages yet</div>}</div>
-      {active ? <div style={{ marginTop: 10 }}>
+      {d.active ? <div style={{ marginTop: 10 }}>
         <textarea className="input" style={{ height: 80, padding: '8px 10px' }} maxLength={2000} placeholder="Message to the agent" value={txt} onChange={(e) => setTxt(e.target.value)} />
-        <div className="row" style={{ marginTop: 6 }}><select className="input" aria-label="About student" style={{ maxWidth: 220 }} value={student} onChange={(e) => setStudent(e.target.value)}><option value="">No student (general)</option>{d.students.map((s: Any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        <div className="row" style={{ marginTop: 6 }}>{apps.length ? <select className="input" aria-label="Which application" style={{ maxWidth: 320 }} value={app} onChange={(e) => setApp(e.target.value)}><option value="">About the student</option>{apps.filter((a) => a.open || a.id === app).map((a) => <option key={a.id} value={a.id}>{a.code} · {a.university}</option>)}</select> : null}
           <input type="file" ref={files} multiple /><span className="grow" /><button className="btn primary" disabled={busy} onClick={send}>Send</button></div></div> : <p className="small muted">This agent has no active login, so no message can be sent.</p>}
     </div></div>
+  );
+}
+function AgentChat({ id, read }: { id: string; read: () => void }) {
+  const { data: d, reload } = useData(() => GET(`/agents/${id}/chat`), [id]);
+  const phone = usePhone();
+  const [pick, setPick] = useState<string | null>(null);
+  const key = (t: Any) => t.student_id ?? 'general';
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) reload(); }, 20000); return () => clearInterval(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // a computer opens the newest chat at once, a phone shows the list first
+  useEffect(() => { if (d && !phone) setPick((p) => p ?? key([...d.threads].sort((a: Any, b: Any) => String(b.last_at ?? '').localeCompare(String(a.last_at ?? '')))[0])); }, [d, phone]);
+  if (!d) return <div className="empty">Loading...</div>;
+  const open = pick ?? '';
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: phone ? 'minmax(0, 1fr)' : '300px minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
+      {phone && open ? <div><button className="btn sm" onClick={() => setPick(null)}>← All chats</button></div> : (
+        <div className="card" style={{ maxHeight: 640, overflowY: 'auto' }}><table className="t"><tbody>{d.threads.map((t: Any) => (
+          <tr key={key(t)} className="click" style={open === key(t) ? { background: 'var(--indigo-soft)' } : undefined} onClick={() => setPick(key(t))}>
+            <td><b>{t.name}</b> {t.unread ? <span className="badge red">{t.unread}</span> : null}<div className="small muted">{t.last ? `${t.last_mine ? 'You: ' : ''}${t.last}` : t.code ?? 'Questions without a student'}</div></td>
+            <td className="small muted nowrap">{t.last_at ? ago(t.last_at) : ''}</td></tr>))}</tbody></table></div>)}
+      {open ? <AgentThread key={open} agent={id} student={open} read={() => { reload(); read(); }} /> : null}
+    </div>
   );
 }
 

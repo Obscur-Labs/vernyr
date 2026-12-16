@@ -15,6 +15,8 @@ import { notify } from '../services/tasks';
 import * as A from '../services/agents';
 import * as SIGN from '../services/agentSign';
 import { agentMail, notifyAgent } from '../services/agentNotify';
+import { canSeeStudent, loadStudent, studentScope } from '../services/students';
+import { workNames } from './work';
 
 /** The CRM's Agents screens. Admin and Manager see every agent, a counsellor only the agents assigned to them. Approving, pausing and the commission structure are the Admin's. */
 const router = Router();
@@ -36,19 +38,22 @@ router.get('/agents', handle(async (req, res) => {
   const q = typeof req.query.q === 'string' ? clean(req.query.q, 60) : undefined, rx = q ? new RegExp(escRx(q), 'i') : null;
   const list = await Agent.find({ $and: [scope(req), ...(rx ? [{ $or: [{ company_name: rx }, { signatory_name: rx }, { email: rx }, { phone: rx }, { agent_code: rx }] }] : [])] }).sort({ createdAt: -1 }).limit(1000);
   const ids = list.map((a) => a._id);
-  const [names, students, unread] = await Promise.all([userNames(), Student.find({ agent_id: { $in: ids }, is_deleted: false }).select('agent_id').lean(), AgentMessage.find({ agent_id: { $in: ids }, sender: 'agent', read_at: null }).select('agent_id').lean()]);
+  const [names, students, unread] = await Promise.all([userNames(), Student.find({ agent_id: { $in: ids }, is_deleted: false }).select('agent_id primary_counsellor_id').lean(), AgentMessage.find({ agent_id: { $in: ids }, sender: 'agent', read_at: null }).select('agent_id student_id').lean()]);
+  const open = new Set(students.filter((s) => canSeeStudent(req, s)).map((s) => String(s._id)));
+  const mineUnread = unread.filter((m) => !m.student_id || open.has(String(m.student_id))); // a counsellor counts only the threads they can open
   const count = (l: { agent_id?: unknown }[], id: unknown) => l.filter((x) => String(x.agent_id) === String(id)).length;
-  res.json({ rows: list.map((a) => ({ ...row(a, names), students: count(students, a._id), unread: count(unread, a._id) })), can: { approve: isAdmin(req), commission: seesAll(req), structure: isAdmin(req) } });
+  res.json({ rows: list.map((a) => ({ ...row(a, names), students: count(students, a._id), unread: count(mineUnread, a._id) })), can: { approve: isAdmin(req), commission: seesAll(req), structure: isAdmin(req) } });
 }));
 router.get('/agents/:id', handle(async (req, res) => {
   const a = await load(req);
   const [names, students, signed, commissions, unread] = await Promise.all([userNames(), Student.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }).lean(), AgentSignedDocument.findOne({ agent_id: a._id }).sort({ signed_at: -1 }).lean(),
-    AgentCommission.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }), A.chatUnread(a._id, 'staff')]);
+    AgentCommission.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }), AgentMessage.find({ agent_id: a._id, sender: 'agent', read_at: null }).select('student_id').lean()]);
   const ids = students.map((s) => s._id);
   const [apps, reqs, docs] = await Promise.all([Application.find({ student_id: { $in: ids }, is_deleted: false }).select('student_id').lean(), ApplicationRequest.find({ student_id: { $in: ids }, is_deleted: false, status: { $in: REQUEST_OPEN } }).select('student_id').lean(),
     StudentDocument.find({ student_id: { $in: ids }, is_deleted: false, status: 'Uploaded' }).select('student_id').lean()]);
   const count = (l: { student_id?: unknown }[], id: unknown) => l.filter((x) => String(x.student_id) === String(id)).length;
-  res.json({ ...row(a, names), unread,
+  const open = new Set(students.filter((s) => canSeeStudent(req, s)).map((s) => String(s._id)));
+  res.json({ ...row(a, names), unread: unread.filter((m) => !m.student_id || open.has(String(m.student_id))).length,
     students: students.map((s) => ({ id: String(s._id), code: s.student_code, name: fullName(s), email: s.email ?? null, phone: s.phone ?? null, status: s.status, counsellor: nameIn(names, s.primary_counsellor_id),
       applications: count(apps, s._id), open_requests: count(reqs, s._id), documents_to_check: count(docs, s._id), created_at: (s as unknown as { createdAt: Date }).createdAt, can_open: seesAll(req) || String(s.primary_counsellor_id) === req.user!.id })),
     agreement: signed ? { doc_code: signed.doc_code, version: signed.version, typed_name: signed.typed_name, signed_at: signed.signed_at, sha256: signed.pdf_sha256, ip: (signed.data as { ip?: string }).ip ?? null, details: (signed.data as { details?: unknown }).details } : null,
@@ -158,25 +163,39 @@ router.get('/agents/:id/agreement.pdf', handle(async (req, res) => {
 }));
 
 // ---------- chat ----------
+// A thread about a student belongs to the counsellor of that student, the general one to the counsellor of the agent.
+async function loadThread(req: AuthRequest, student: unknown) {
+  if (!student || student === 'general') { const a = await load(req); return { a, s: null, counsellor: a.counsellor_id }; }
+  const s = await loadStudent(req, String(student));
+  const a = s.agent_id && String(s.agent_id) === req.params.id ? await Agent.findById(s.agent_id) : null;
+  if (!a) throw notFound('Chat');
+  return { a, s, counsellor: s.primary_counsellor_id };
+}
 router.get('/agents/:id/chat', handle(async (req, res) => {
   const a = await load(req);
-  const [messages, students] = await Promise.all([A.chatList(a._id, 'staff', req.query.before), Student.find({ agent_id: a._id, is_deleted: false }).select('first_name middle_name last_name').sort({ first_name: 1 }).lean()]);
+  const students = await Student.find({ agent_id: a._id, is_deleted: false, ...studentScope(req) }).select('first_name middle_name last_name student_code').lean();
+  res.json({ threads: await A.chatThreads(a._id, 'staff', students) });
+}));
+router.get('/agents/:id/chat/:student', handle(async (req, res) => {
+  const { a, s, counsellor } = await loadThread(req, req.params.student);
+  const [messages, apps] = await Promise.all([A.chatList(a._id, 'staff', s?._id, req.query.before), s ? A.chatApps(s._id, await workNames()) : []]);
   // only the responsible counsellor marks messages as read; an Admin looking in does not
-  if (String(a.counsellor_id) === req.user!.id) await A.chatRead(a._id, 'staff');
-  res.json({ messages, students: students.map((s) => ({ id: String(s._id), name: fullName(s) })) });
+  if (String(counsellor) === req.user!.id) await A.chatRead(a._id, 'staff', s?._id);
+  res.json({ agent: a.company_name, active: a.status === 'Active', student: s ? { id: String(s._id), name: fullName(s), code: s.student_code } : null, messages, apps });
 }));
 router.post('/agents/:id/chat', upload.array('files', 5), handle(async (req, res) => {
-  const a = await load(req);
+  const { a, s } = await loadThread(req, req.body?.student_id);
   if (a.status !== 'Active') throw bad('This agent has no active login');
-  const first = !(await A.chatUnread(a._id, 'agent'));
+  const first = !(await A.chatUnread(a._id, 'agent', s?._id ?? null));
   const m = await A.chatSend(a, { sender: 'staff', userId: req.user!.id, name: req.user!.name }, req.body ?? {}, (req.files as Express.Multer.File[]) ?? []);
-  if (isAdmin(req)) await A.chatRead(a._id, 'staff');
-  if (first) await notifyAgent(a._id, `New message from ${req.user!.name}`, '/chat', { agent: a });
+  if (isAdmin(req)) await A.chatRead(a._id, 'staff', s?._id);
+  if (first) await notifyAgent(a._id, `New message from ${req.user!.name}${s ? ` about ${fullName(s)}` : ''}`, `/chat?student=${s?._id ?? 'general'}`, { agent: a });
   res.json({ id: String(m._id) });
 }));
 router.get('/agents/:id/chat/files/:fid/open', handle(async (req, res) => {
-  const a = await load(req), f = await A.chatFile(req.params.fid);
-  if (!f || f.agentId !== String(a._id)) throw notFound('File');
+  const f = await A.chatFile(req.params.fid);
+  if (!f || f.agentId !== req.params.id) throw notFound('File');
+  await loadThread(req, f.studentId);
   res.json({ url: fileUrl(f.file) });
 }));
 

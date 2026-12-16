@@ -23,6 +23,7 @@ import * as CONSENT from '../services/consent';
 import * as INFO from '../services/infoForm';
 import * as SIGN from '../services/agentSign';
 import * as A from '../services/agents';
+import { courseDetail, searchCourses, searchFilters } from '../services/courseSearch';
 import { agentText } from '../services/agentNotify';
 import { send as sendMailWithFile } from '../services/mailer';
 import { NO_UPLOAD, appOut, docReason, hit, typeInfo } from './portal';
@@ -127,12 +128,12 @@ router.get('/dashboard', h(async (req, res) => {
   const nm = new Map(students.map((s) => [String(s._id), studentName(s)]));
   const [apps, requests, rejected, comm, news, N] = await Promise.all([
     Application.find({ student_id: { $in: ids }, is_deleted: false }).select('stage').lean(),
-    ApplicationRequest.find({ student_id: { $in: ids }, is_deleted: false, status: { $in: REQUEST_OPEN } }).select('status student_id request_code').lean(),
+    ApplicationRequest.find({ student_id: { $in: ids }, is_deleted: false, status: { $in: REQUEST_OPEN } }).select('status student_id request_code application_code').lean(),
     StudentDocument.find({ student_id: { $in: ids }, is_deleted: false, status: 'Rejected' }).select('student_id document_type_id title rejection_reason rejection_text status').limit(30).lean(),
     AgentCommission.find({ agent_id: req.agent._id, is_deleted: false }).select('currency status amount').lean(),
     Notification.find({ userId: req.agent._id }).sort({ createdAt: -1 }).limit(8).lean(), workNames()]);
   const todo = [
-    ...requests.filter((r) => r.status === 'Info needed').map((r) => ({ text: `${nm.get(String(r.student_id))}: your counsellor needs more information for ${r.request_code}`, link: '/chat' })),
+    ...requests.filter((r) => r.status === 'Info needed').map((r) => ({ text: `${nm.get(String(r.student_id))}: your counsellor needs more information for ${A.appCode(r)}`, link: `/chat?student=${r.student_id}&app=${r._id}` })),
     ...rejected.map((d) => ({ text: `${nm.get(String(d.student_id))}: ${d.title || N.name(d.document_type_id)} was not accepted${docReason(d) ? ` (${docReason(d)})` : ''}`, link: `/students/${d.student_id}?tab=documents` })),
   ];
   res.json({ students: students.length, in_progress: apps.filter((a) => !CLOSED.includes(a.stage) && a.stage !== 'enrolment_confirmed').length + requests.length, offers: apps.filter((a) => OFFER.includes(a.stage)).length,
@@ -285,15 +286,24 @@ router.delete('/students/:id/documents/:did', h(async (req, res) => {
 }));
 
 // ---------- courses ----------
-router.get('/courses/filters', h(async (_req, res) => res.json(await CAT.filterOptions())));
-const ctxOf = async (req: AgentRequest): Promise<Ctx | null> => (req.query.student ? ctxForStudent(await loadStudent(req, req.query.student)) : null);
-router.get('/courses', h(async (req, res) => { hit(`agent-search:${req.agent._id}`, 90, 60e3); res.json(await CAT.search(await ctxOf(req), req.query)); }));
+// the CRM's course search, for this agent's students
+const chosen = async (req: AgentRequest) => (req.query.student ? loadStudent(req, req.query.student) : null);
 const published = async (id: unknown) => own(await Course.findOne({ _id: oid(id), is_deleted: false, status: 'Published' }));
-router.get('/courses/:cid', h(async (req, res) => res.json(await CAT.courseOut(await published(req.params.cid), await ctxOf(req), { detail: true }))));
+// the counsellor's shortlist is internal until it is shared
+const noShortlist = (c: Any) => { delete c.in_shortlist; return c; };
+router.get('/courses/filters', h(async (req, res) => res.json(await searchFilters(await chosen(req)))));
+router.get('/courses', h(async (req, res) => {
+  hit(`agent-search:${req.agent._id}`, 90, 60e3);
+  const d = await searchCourses(await chosen(req), { ...req.query });
+  d.rows.forEach(noShortlist);
+  res.json(d);
+}));
+router.get('/courses/:cid', h(async (req, res) => res.json(noShortlist(await courseDetail(await published(req.params.cid), await chosen(req))))));
 
 // ---------- apply: the agent declares the documents and the student's consent every time ----------
 // shown with a tick each on the apply screen, stored word for word with the application
 const STATEMENTS = [
+  'I take full responsibility for all documents of this student: those uploaded now and those added later. If a document is wrong, incomplete, changed or false, my company is responsible for it and for what follows from it, not Vernyr.',
   'Every document I uploaded for this student, and every document I add later for this application, is a true copy of the genuine original. I checked them: they are correct, complete and unchanged.',
   'The student has seen the information in this application and has given consent that I share it with Vernyr, that Vernyr submits this application, and that Vernyr shares it with the university and, where needed, with visa authorities.',
   'I understand that false documents or missing consent can lead to rejection, to the end of our agreement and to legal responsibility of my company.',
@@ -313,7 +323,7 @@ router.post('/students/:id/applications', h(async (req, res) => {
   const a = req.agent, s = await loadStudent(req), b = req.body ?? {}; writable(s);
   hit(`agent-apply:${a._id}`, 60, 3600e3);
   const key = b.idempotency_key ? `agent:${a._id}:${String(b.idempotency_key).slice(0, 80)}` : undefined;
-  if (key) { const ex = await ApplicationRequest.findOne({ idempotency_key: key }).lean(); if (ex) { res.json({ id: String(ex._id), code: ex.request_code, duplicate: true }); return; } }
+  if (key) { const ex = await ApplicationRequest.findOne({ idempotency_key: key }).lean(); if (ex) { res.json({ id: String(ex._id), code: A.appCode(ex), duplicate: true }); return; } }
   const ticks = Array.isArray(b.agreed) ? b.agreed : [];
   if (STATEMENTS.some((_x, i) => ticks[i] !== true)) throw fieldErr('agreed', 'Please read and tick every statement');
   const course = await published(b.course_id);
@@ -329,35 +339,35 @@ router.post('/students/:id/applications', h(async (req, res) => {
   const uni = own(await University.findById(course.university_id).lean());
   const elig = (await CAT.eligibility(await ctxForStudent(s), course)) as Any;
   const missing = (await checklistFor(s, N, uni.country_id)).filter((i) => i.required === 'Yes' && (!i.doc || ['Pending', 'Rejected'].includes(i.doc.status))).map((i) => i.name);
-  const code = await nextCode('R');
+  const request_code = await nextCode('R'), code = await nextCode('A'); // `code` is the App ID: the application keeps it after the counsellor accepts
   const base = { student_id: s._id, agent_id: a._id };
-  const consent = { ...base, request_code: code, agent_name: a.company_name, signatory_name: a.signatory_name, student_name: studentName(s), university: uni.name, course: course.name, intake: ci.label, statements: STATEMENTS,
+  const consent = { ...base, request_code, application_code: code, agent_name: a.company_name, signatory_name: a.signatory_name, student_name: studentName(s), university: uni.name, course: course.name, intake: ci.label, statements: STATEMENTS,
     documents: docs.map((d) => { const v = curVer(d); return { document_id: d._id, version_id: v?._id, name: d.title || N.name(d.document_type_id), version_no: v?.version_no, file_name: v?.stored_name, status: d.status }; }),
     ip: req.ip, user_agent: ua(req), timezone: clean(b.client?.timezone, 60) };
   const row = await new AgentConsent({ ...consent, seal: hmac(`agent-consent|${JSON.stringify(consent)}`) }).save();
   let q: IApplicationRequest;
   try {
-    q = await new ApplicationRequest({ ...base, request_code: code, agent_consent_id: row._id, course_id: course._id, course_name: course.name, intake_id, university_id: course.university_id, country_id: uni.country_id, level: course.level,
+    q = await new ApplicationRequest({ ...base, request_code, application_code: code, agent_consent_id: row._id, course_id: course._id, course_name: course.name, intake_id, university_id: course.university_id, country_id: uni.country_id, level: course.level,
       deadline: ci.deadline ?? undefined, source_screen: 'Agent portal', message_to_counsellor: clean(b.message, 500), missing_documents: missing,
       eligibility_snapshot: { label: elig.label ?? elig.overall, course_intake_id: ci.id }, status: 'Requested by student', idempotency_key: key }).save();
   } catch (e) { if ((e as { code?: number }).code === 11000) throw bad(already); throw e; }
   // the university's own consent check reads this record (routes/uniStaff.ts consentFor)
   await CONSENT.record(req, { type: 'share_with_university', value: true, method: `agent_declaration (${a.company_name})`, universityId: course.university_id,
-    extra: { student_id: String(s._id), agent_id: String(a._id), agent_consent_id: String(row._id), request_code: code } });
+    extra: { student_id: String(s._id), agent_id: String(a._id), agent_consent_id: String(row._id), request_code, application_code: code } });
   const what = `${uni.name}, ${course.name} (${ci.label})`;
   const assignee = s.primary_counsellor_id ?? (await User.findOne({ role: 'admin', isActive: true }).select('_id').lean())?._id;
   if (assignee) await createTask({ title: `Review application from agent ${a.company_name}: ${uni.name} ${course.name}`, type: 'Application submission', student_id: s._id, assigned_to: assignee,
     due_at: new Date(Date.now() + (Number(await getSetting('request_review_days')) || 2) * 864e5), priority: 'High', is_system: true, system_key: `request:${q._id}` } as never, String(assignee));
-  await tell(a, 'request', `Agent ${a.company_name} applied for ${studentName(s)}: ${what}`, '/requests', s.primary_counsellor_id);
+  await tell(a, 'request', `Agent ${a.company_name} applied for ${studentName(s)}: ${what}, App ID ${code}`, '/requests', s.primary_counsellor_id);
   await timeline({ student_id: s._id, type: 'stage', description: `Application ${code} sent by agent ${a.company_name}: ${what}. The agent declared the documents original and confirmed the consent of the student.`,
     data: { actor_type: 'agent', agent_consent_id: String(row._id) } });
   await A.agentAudit(req, a, 'Create', 'ApplicationRequest', q._id, code);
-  res.json({ id: String(q._id), code, message: `The application for ${what} was sent. Your counsellor will check it and submit it to the university.` });
+  res.json({ id: String(q._id), code, message: `The application for ${what} was sent. App ID: ${code}. Your counsellor will check it and submit it to the university.` });
 }));
 
 // ---------- applications ----------
 const REQ_LABEL: Record<string, string> = { 'Requested by student': 'Sent to Vernyr', 'In review': 'Being checked', 'Info needed': 'More information needed', Accepted: 'Accepted', Declined: 'Not taken forward', 'Cancelled by student': 'Cancelled', Expired: 'Deadline passed' };
-const reqOut = (q: IApplicationRequest, N: Names) => ({ id: String(q._id), code: q.request_code, student_id: String(q.student_id), university: N.name(q.university_id), course: q.course_name || N.name(q.course_id), country: N.name(q.country_id), level: q.level,
+const reqOut = (q: IApplicationRequest, N: Names) => ({ id: String(q._id), code: A.appCode(q), student_id: String(q.student_id), university: N.name(q.university_id), course: q.course_name || N.name(q.course_id), country: N.name(q.country_id), level: q.level,
   intake: N.name(q.intake_id), status: q.status, status_label: REQ_LABEL[q.status] ?? q.status, requested_at: q.createdAt, can_cancel: q.status === 'Requested by student' && !!q.agent_id,
   decline_reason: q.status === 'Declined' ? [q.decline_reason_code, q.decline_reason_text].filter(Boolean).join(': ') : null });
 async function applicationsOf(students: Any[], N: Names) {
@@ -408,7 +418,7 @@ router.post('/requests/:rid/cancel', h(async (req, res) => {
   q.set({ status: 'Cancelled by student', cancelled_at: new Date(), cancel_reason: 'Cancelled by the agent' }); await q.save();
   await closeSystemTask(`request:${q._id}`);
   const s = await Student.findById(q.student_id).select('primary_counsellor_id').lean();
-  await tell(req.agent, 'request', `Agent ${req.agent.company_name} cancelled application ${q.request_code}`, '/requests', s?.primary_counsellor_id);
+  await tell(req.agent, 'request', `Agent ${req.agent.company_name} cancelled application ${A.appCode(q)}`, '/requests', s?.primary_counsellor_id);
   await A.agentAudit(req, req.agent, 'Update', 'ApplicationRequest', q._id, 'Cancelled');
   res.json({ ok: true });
 }));
@@ -427,17 +437,24 @@ router.get('/commission-structure', h(async (_req, res) => res.json((await Commi
 // ---------- chat with the counsellor ----------
 const filesNeedStorage = (req: Request, res: Response, next: NextFunction) => (String(req.headers['content-type']).startsWith('multipart/') ? requireCloudinary(req, res, next) : next());
 router.get('/chat', h(async (req, res) => {
-  const [rows, c, students] = await Promise.all([A.chatList(req.agent._id, 'agent', req.query.before), req.agent.counsellor_id ? User.findById(req.agent.counsellor_id).select('name').lean() : null,
-    Student.find(mine(req)).select('first_name middle_name last_name').sort({ first_name: 1 }).lean()]);
-  await A.chatRead(req.agent._id, 'agent');
-  res.json({ counsellor: c?.name ?? null, messages: rows, students: students.map((s) => ({ id: String(s._id), name: studentName(s) })) });
+  const [students, c] = await Promise.all([Student.find(mine(req)).select('first_name middle_name last_name student_code').lean(), req.agent.counsellor_id ? User.findById(req.agent.counsellor_id).select('name').lean() : null]);
+  res.json({ counsellor: c?.name ?? null, threads: await A.chatThreads(req.agent._id, 'agent', students) });
+}));
+// one thread: a student, or `general`
+router.get('/chat/:student', h(async (req, res) => {
+  const s = req.params.student === 'general' ? null : await loadStudent(req, req.params.student);
+  const c = s?.primary_counsellor_id ?? req.agent.counsellor_id;
+  const [messages, apps, u] = await Promise.all([A.chatList(req.agent._id, 'agent', s?._id, req.query.before), s ? A.chatApps(s._id, await workNames()) : [], c ? User.findById(c).select('name').lean() : null]);
+  await A.chatRead(req.agent._id, 'agent', s?._id);
+  res.json({ student: s ? { id: String(s._id), name: studentName(s), code: s.student_code } : null, counsellor: u?.name ?? null, messages, apps });
 }));
 router.post('/chat', filesNeedStorage, upload.array('files', 5), h(async (req, res) => {
-  const a = req.agent;
+  const a = req.agent, b = req.body ?? {};
   hit(`agent-chat:${a._id}`, 60, 60e3);
-  const first = !(await A.chatUnread(a._id, 'staff'));
-  const m = await A.chatSend(a, { sender: 'agent', name: a.signatory_name || a.company_name }, req.body ?? {}, (req.files as Express.Multer.File[]) ?? []);
-  if (first) await tell(a, 'chat', `Message from agent ${a.company_name}: ${(m.body || 'Attachment').slice(0, 60)}`, `/agents/${a._id}?tab=chat`);
+  const s = b.student_id ? await loadStudent(req, b.student_id) : null;
+  const first = !(await A.chatUnread(a._id, 'staff', s?._id ?? null));
+  const m = await A.chatSend(a, { sender: 'agent', name: a.signatory_name || a.company_name }, b, (req.files as Express.Multer.File[]) ?? []);
+  if (first) await tell(a, 'chat', `Agent ${a.company_name}${s ? ` about ${studentName(s)}` : ''}: ${(m.body || 'File').slice(0, 60)}`, s ? `/students/${s._id}/chat` : `/agents/${a._id}?tab=chat`, s?.primary_counsellor_id ?? a.counsellor_id);
   res.json({ id: String(m._id) });
 }));
 router.get('/chat/files/:fid', h(async (req, res) => {

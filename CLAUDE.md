@@ -134,7 +134,7 @@ Paths the API serves itself (`/api/logos/:id`, PDFs, `.ics`) need care: the apps
 - `scalar(req.query.x)` (`utils/query.ts`) and `oid()` before any query value lands in a filter.
 
 ```bash
-npm run test:security      # 64 checks; needs a local mongod, uses its own scratch db
+npm run test:security      # 65 checks; needs a local mongod, uses its own scratch db
 ```
 
 `backend/scripts/security-smoke.js` is the regression suite. Every check in it stands for a hole that was open in this codebase, so a failure is a return of one, not a style disagreement. Re-run it after any auth, permission or scoping change.
@@ -152,7 +152,10 @@ Every user-uploaded file goes to Cloudinary; nothing is written to the local dis
 `models/Agent.ts`: agents are their own collection with their own token (`{aid, typ:'agent'}`, `middleware/agent.ts`), refused on every staff and portal route. Access: public request (`routes/agentAuth.ts`), Admin approves with a counsellor, the emailed 7-day link registers the agent, email + password after that. Until the Agent Constitution (`backend/legal/agent-constitution-v*.md`, `services/agentSign.ts`) is signed once, every route but `/me`, `/details`, `/agreement*`, `/password` answers 428.
 
 - `routes/agent.ts` loads every student by `agent_id` and passes every answer through `neutral()`, which removes the company name, `LE-` codes and storage links. Files are streamed by the API. Keep both for any new route.
-- Every application needs the agent's three declarations; they are kept in `AgentConsent` (append-only, with the document list and a seal).
+- Every application needs the agent's consent: every statement in `STATEMENTS` (`routes/agent.ts`) ticked, the first being full responsibility for the documents. Kept in `AgentConsent` (append-only, with the document list and a seal).
+- An application of an agent has its App ID (`application_code`) from the moment it is sent; the counsellor's accept creates the `Application` with the same one.
+- Chat is one thread per student plus a general one (`AgentMessage.student_id`), and a message can name one application. A student's thread belongs to the counsellor of that student (`loadThread` in `routes/agentStaff.ts`); it is also the Chat tab of the student in the CRM.
+- Course search is the CRM's (`services/courseSearch.ts` serves both, the agent screens are copies of the CRM's `courses` pages): change both together.
 - Students of an agent get no emails: `trigger()` tells the agent instead (`services/agentNotify.ts`).
 - Staff side: `routes/agentStaff.ts`, CRM `le/agents.tsx`. A counsellor sees only their own agents. Approval, pause and the commission structure are Admin only; commission entries are Admin and Manager. Changing the counsellor of an agent moves the agent's students too.
 

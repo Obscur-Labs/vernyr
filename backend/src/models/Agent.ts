@@ -38,12 +38,12 @@ export const AgentSignedDocument = mongoose.model<IAgentSignedDocument>('AgentSi
 
 /** What the agent declared with one application: the documents are original and the student agreed. */
 export interface IAgentConsent extends Document {
-  agent_id: Types.ObjectId; student_id: Types.ObjectId; request_id?: Types.ObjectId; request_code?: string; agent_name: string; signatory_name?: string; student_name: string; university?: string; course?: string; intake?: string;
+  agent_id: Types.ObjectId; student_id: Types.ObjectId; request_id?: Types.ObjectId; request_code?: string; application_code?: string; agent_name: string; signatory_name?: string; student_name: string; university?: string; course?: string; intake?: string;
   statements: string[]; documents: { document_id: Types.ObjectId; version_id?: Types.ObjectId; name: string; version_no?: number; file_name?: string; status?: string }[];
   ip?: string; user_agent?: string; timezone?: string; seal: string; createdAt: Date;
 }
 export const AgentConsent = mongoose.model<IAgentConsent>('AgentConsent', appendOnly(new Schema<IAgentConsent>({
-  agent_id: { ...ref('Agent'), required: true, index: true }, student_id: { ...ref('Student'), required: true, index: true }, request_id: { ...ref('ApplicationRequest'), index: true }, request_code: String,
+  agent_id: { ...ref('Agent'), required: true, index: true }, student_id: { ...ref('Student'), required: true, index: true }, request_id: { ...ref('ApplicationRequest'), index: true }, request_code: String, application_code: String,
   agent_name: String, signatory_name: String, student_name: String, university: String, course: String, intake: String, statements: [String],
   documents: [{ _id: false, document_id: ref('StudentDocument'), version_id: Schema.Types.ObjectId, name: String, version_no: Number, file_name: String, status: String }],
   ip: String, user_agent: String, timezone: String, seal: String,
@@ -68,12 +68,12 @@ export const CommissionRate = mongoose.model<ICommissionRate>('CommissionRate', 
   university: { type: String, required: true }, country: { type: String, required: true }, bachelor: rate, master: rate, is_deleted: { type: Boolean, default: false }, updated_by: ref('User'),
 }, { timestamps: true }));
 
-/** Chat: one thread per agent, with the agent's counsellor. */
+/** Chat between the agent and the counsellor: one thread per student, and one without a student for general questions. A message can name one application (its App ID). */
 export interface AgentFile { _id: Types.ObjectId; url: string; public_id?: string; resource_type?: string; name: string; mime?: string; size?: number }
 export interface IAgentMessage extends Document {
-  agent_id: Types.ObjectId; sender: 'agent' | 'staff'; sender_user_id?: Types.ObjectId; sender_name: string; body?: string; student_id?: Types.ObjectId; attachments: AgentFile[]; sent_at: Date; read_at?: Date;
+  agent_id: Types.ObjectId; sender: 'agent' | 'staff'; sender_user_id?: Types.ObjectId; sender_name: string; body?: string; student_id?: Types.ObjectId; application_code?: string; attachments: AgentFile[]; sent_at: Date; read_at?: Date;
 }
 export const AgentMessage = mongoose.model<IAgentMessage>('AgentMessage', new Schema<IAgentMessage>({
-  agent_id: { ...ref('Agent'), required: true }, sender: { type: String, enum: ['agent', 'staff'], required: true }, sender_user_id: ref('User'), sender_name: String, body: String, student_id: ref('Student'),
+  agent_id: { ...ref('Agent'), required: true }, sender: { type: String, enum: ['agent', 'staff'], required: true }, sender_user_id: ref('User'), sender_name: String, body: String, student_id: ref('Student'), application_code: String,
   attachments: [new Schema({ url: String, public_id: String, resource_type: String, name: String, mime: String, size: Number })], sent_at: { type: Date, default: Date.now }, read_at: Date,
-}).index({ agent_id: 1, sent_at: 1 }));
+}).index({ agent_id: 1, student_id: 1, sent_at: 1 }));

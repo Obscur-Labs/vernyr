@@ -6,6 +6,7 @@ import Student from '../models/Student';
 import Lead from '../models/Lead';
 import User from '../models/User';
 import { Application } from '../models/Work';
+import { ApplicationRequest, REQUEST_OPEN } from '../models/Portal';
 import { AuditLog } from '../models/Audit';
 import { nextCode } from '../models/Timeline';
 import { signedFileUrl, uploadBuffer, type MediaResourceType } from '../config/cloudinary';
@@ -102,33 +103,63 @@ export function totals(rows: Pick<IAgentCommission, 'currency' | 'status' | 'amo
 }
 
 // ---------- chat ----------
-export async function chatSend(a: IAgent, from: { sender: 'agent' | 'staff'; userId?: string; name: string }, b: Body, files: Express.Multer.File[]) {
+type Side = 'agent' | 'staff';
+const other = (viewer: Side): Side => (viewer === 'agent' ? 'staff' : 'agent');
+const thread = (agentId: unknown, studentId: unknown) => ({ agent_id: agentId, student_id: studentId ?? null });
+export const appCode = (q: { application_code?: string; request_code: string }) => q.application_code ?? q.request_code;
+
+/** Every application of a student with its App ID: at a university, and those still with the counsellor. */
+export async function chatApps(studentId: unknown, N: { name: (id: unknown) => string }) {
+  const [apps, reqs] = await Promise.all([Application.find({ student_id: studentId, is_deleted: false }).sort({ createdAt: -1 }).lean(),
+    ApplicationRequest.find({ student_id: studentId, is_deleted: false, status: { $ne: 'Accepted' } }).sort({ createdAt: -1 }).lean()]);
+  return [...reqs.map((q) => ({ id: String(q._id), code: appCode(q), university: N.name(q.university_id), course: q.course_name || N.name(q.course_id), application_id: null, open: REQUEST_OPEN.includes(q.status) })),
+    ...apps.map((x) => ({ id: String(x._id), code: x.application_code, university: N.name(x.university_id), course: x.course_name_text || N.name(x.course_id), application_id: String(x._id), open: !['rejected', 'withdrawn', 'offer_declined'].includes(x.stage) }))];
+}
+export async function chatSend(a: IAgent, from: { sender: Side; userId?: string; name: string }, b: Body, files: Express.Multer.File[]) {
   const body = clean(String(b.body ?? '').replace(/<[^>]*>/g, ''), 2000);
   if (!body && !files.length) throw bad('Write a message or attach a file');
   if (files.length > 5) throw bad('Maximum 5 attachments per message');
-  const student_id = oid(b.student_id) ?? undefined;
-  if (student_id && !(await Student.exists({ _id: student_id, agent_id: a._id, is_deleted: false }))) throw fieldErr('student_id', 'Choose one of the agent\'s students');
+  const student_id = b.student_id ? oid(b.student_id) : undefined;
+  if (b.student_id && !(student_id && (await Student.exists({ _id: student_id, agent_id: a._id, is_deleted: false })))) throw fieldErr('student_id', 'Choose one of the agent\'s students');
+  let application_code: string | undefined;
+  if (b.app_id) {
+    const w = { _id: oid(b.app_id), student_id, is_deleted: false };
+    const app = w._id && student_id ? await Application.findOne(w).select('application_code').lean() : null;
+    const q = app || !w._id || !student_id ? null : await ApplicationRequest.findOne(w).select('application_code request_code').lean();
+    application_code = app?.application_code ?? (q ? appCode(q) : undefined);
+    if (!application_code) throw fieldErr('app_id', 'Choose an application of this student');
+  }
   const checked = files.map((f) => ({ f, ...checkFile(f, ALLOWED, 10) }));
   const attachments = [];
   for (const { f, mime } of checked) { const up = await uploadBuffer(f, `agents/${a._id}/chat`); attachments.push({ url: up.url, public_id: up.publicId, resource_type: up.resourceType, name: f.originalname.slice(0, 150), mime, size: f.size }); }
-  return AgentMessage.create({ agent_id: a._id, sender: from.sender, sender_user_id: from.userId, sender_name: from.name, body, student_id, attachments, sent_at: new Date() } as Partial<IAgentMessage>);
+  return AgentMessage.create({ agent_id: a._id, sender: from.sender, sender_user_id: from.userId, sender_name: from.name, body, student_id, application_code, attachments, sent_at: new Date() } as Partial<IAgentMessage>);
 }
-export async function chatList(agentId: unknown, viewer: 'agent' | 'staff', before?: unknown) {
-  const at = before && !isNaN(Date.parse(String(before))) ? { sent_at: { $lt: new Date(String(before)) } } : {};
-  const rows = (await AgentMessage.find({ agent_id: agentId, ...at }).sort({ sent_at: -1 }).limit(80).lean()).reverse();
-  const st = await Student.find({ _id: { $in: rows.map((r) => r.student_id).filter(Boolean) } }).select('first_name middle_name last_name').lean();
-  return rows.map((m) => { const s = st.find((x) => String(x._id) === String(m.student_id));
-    return { id: String(m._id), mine: m.sender === viewer, sender: m.sender, sender_name: m.sender_name, body: m.body ?? null, sent_at: m.sent_at, read_at: m.read_at ?? null, student_id: s ? String(s._id) : null, student: s ? fullName(s) : null,
-      attachments: m.attachments.map((x) => ({ id: String(x._id), name: x.name, mime: x.mime, size: x.size })) }; });
+/** One row per student, and the general thread first: last message and what is unread. */
+export async function chatThreads(agentId: unknown, viewer: Side, students: { _id: unknown; student_code?: string }[], general = true) {
+  const rows = await AgentMessage.find({ agent_id: agentId }).sort({ sent_at: -1 }).limit(5000).select('student_id body sender sent_at read_at').lean();
+  const by = new Map<string, typeof rows>();
+  for (const m of rows) { const k = String(m.student_id ?? ''); if (!by.has(k)) by.set(k, []); by.get(k)!.push(m); }
+  const row = (id: string, name: string, code: string | null) => {
+    const l = by.get(id) ?? [];
+    return { student_id: id || null, name, code, last: l[0] ? (l[0].body || 'File').slice(0, 80) : null, last_mine: l[0]?.sender === viewer, last_at: l[0]?.sent_at ?? null, unread: l.filter((m) => m.sender !== viewer && !m.read_at).length };
+  };
+  const list = students.map((s) => row(String(s._id), fullName(s as never), s.student_code ?? null)).sort((x, y) => Number(y.last_at ?? 0) - Number(x.last_at ?? 0) || x.name.localeCompare(y.name));
+  return general ? [row('', 'General', null), ...list] : list;
 }
-const other = (viewer: 'agent' | 'staff') => (viewer === 'agent' ? 'staff' : 'agent');
-export const chatRead = (agentId: unknown, viewer: 'agent' | 'staff') => AgentMessage.updateMany({ agent_id: agentId, sender: other(viewer), read_at: null }, { read_at: new Date() });
-export const chatUnread = (agentId: unknown, viewer: 'agent' | 'staff') => AgentMessage.countDocuments({ agent_id: agentId, sender: other(viewer), read_at: null });
-export async function chatFile(aid: unknown): Promise<{ agentId: string; file: AgentFile } | null> {
+export async function chatList(agentId: unknown, viewer: Side, studentId: unknown, before?: unknown) {
+  const at = typeof before === 'string' && !isNaN(Date.parse(before)) ? { sent_at: { $lt: new Date(before) } } : {};
+  const rows = (await AgentMessage.find({ ...thread(agentId, studentId), ...at }).sort({ sent_at: -1 }).limit(80).lean()).reverse();
+  return rows.map((m) => ({ id: String(m._id), mine: m.sender === viewer, sender_name: m.sender_name, body: m.body ?? null, sent_at: m.sent_at, read_at: m.read_at ?? null, app_code: m.application_code ?? null,
+    attachments: m.attachments.map((x) => ({ id: String(x._id), name: x.name, mime: x.mime, size: x.size })) }));
+}
+export const chatRead = (agentId: unknown, viewer: Side, studentId: unknown) => AgentMessage.updateMany({ ...thread(agentId, studentId), sender: other(viewer), read_at: null }, { read_at: new Date() });
+/** Unread in one thread, or in all threads of the agent. */
+export const chatUnread = (agentId: unknown, viewer: Side, studentId?: unknown) => AgentMessage.countDocuments({ ...(studentId === undefined ? { agent_id: agentId } : thread(agentId, studentId)), sender: other(viewer), read_at: null });
+export async function chatFile(aid: unknown): Promise<{ agentId: string; studentId: string | null; file: AgentFile } | null> {
   const id = oid(aid);
   const m = id ? await AgentMessage.findOne({ 'attachments._id': id }).lean() : null;
   const file = m?.attachments.find((x) => String(x._id) === String(id));
-  return m && file ? { agentId: String(m.agent_id), file } : null;
+  return m && file ? { agentId: String(m.agent_id), studentId: m.student_id ? String(m.student_id) : null, file } : null;
 }
 
 /** Sends a stored file from this server, so an agent never sees a storage address. */

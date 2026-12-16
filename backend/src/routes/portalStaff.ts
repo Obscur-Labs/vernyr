@@ -97,7 +97,7 @@ async function reqOut(q: IApplicationRequest, N: N) {
   const ag = q.agent_id ? await Agent.findById(q.agent_id).select('company_name agent_code').lean() : null;
   const days = q.deadline ? Math.round((+new Date(q.deadline) - +new Date(istDate())) / 864e5) : null;
   return {
-    id: String(q._id), code: q.request_code, status: q.status, student_id: s ? String(s._id) : null, lead_id: l ? String(l._id) : null,
+    id: String(q._id), code: q.application_code ?? q.request_code, status: q.status, student_id: s ? String(s._id) : null, lead_id: l ? String(l._id) : null,
     student_name: s ? fullName(s) : l ? [l.first_name, l.last_name].filter(Boolean).join(' ') : '', student_code: s?.student_code ?? l?.lead_code ?? '',
     course_id: q.course_id, course: q.course_name || N.name(q.course_id), university: N.name(q.university_id), university_id: q.university_id, country: N.name(q.country_id), country_id: q.country_id,
     level: q.level, intake: N.name(q.intake_id), intake_id: q.intake_id, deadline: q.deadline, days_left: days, eligibility: q.eligibility_snapshot, missing: q.missing_documents ?? [],
@@ -169,7 +169,7 @@ router.post('/portal-requests/:id/accept', handle(async (req, res) => {
   const b = { country_id: q.country_id, university_id: q.university_id, course_id: q.course_id, level: q.level, intake_id: q.intake_id, deadline: q.deadline,
     ...(req.body ?? {}), source_channel: q.agent_id ? 'agent_portal' : 'student_portal', application_request_id: q._id };
   const sl = await Shortlist.findOne({ student_id: s._id, course_id: q.course_id, intake_id: q.intake_id ?? null, is_deleted: false });
-  const appId = await createApplication(req, s, b, sl?._id);
+  const appId = await createApplication(req, s, b, sl?._id, q.application_code);
   if (sl) await Shortlist.updateOne({ _id: sl._id }, { status: 'Converted to application', application_id: appId, updated_by: req.user!.id });
   else await Shortlist.create({ student_id: s._id, country_id: q.country_id, university_id: q.university_id, course_id: q.course_id, level: q.level, intake_id: q.intake_id,
     tuition_fee: c?.tuition_fee, currency: c?.currency, deadline: q.deadline, status: 'Converted to application', application_id: appId,
@@ -260,8 +260,8 @@ router.post('/portal-requests/:id/ask', handle(async (req, res) => {
   q.set({ status: 'Info needed', reviewed_by: req.user!.id, reviewed_at: q.reviewed_at ?? new Date() }); await q.save();
   const agent = q.agent_id ? await Agent.findById(q.agent_id) : null;
   if (agent) {
-    await chatSend(agent, { sender: 'staff', userId: req.user!.id, name: req.user!.name }, { body: `${q.request_code}: ${req.body.message}`, student_id: String(q.student_id) }, []);
-    await notifyAgent(agent._id, `${q.request_code}: your counsellor needs more information`, '/chat', { agent });
+    await chatSend(agent, { sender: 'staff', userId: req.user!.id, name: req.user!.name }, { body: req.body.message, student_id: String(q.student_id), app_id: String(q._id) }, []);
+    await notifyAgent(agent._id, `${q.application_code ?? q.request_code}: your counsellor needs more information`, `/chat?student=${q.student_id}&app=${q._id}`, { agent });
     res.json({ ok: true });
     return;
   }
