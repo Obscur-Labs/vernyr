@@ -13,6 +13,7 @@ import { MasterItem } from '../models/Master';
 import { Application, Shortlist, StudentDocument, VisaCase } from '../models/Work';
 import { ApplicationRequest, ChatMessage, ProfileChangeRequest, SavedCourse, FeeInstruction, OfferCondition, PaymentSubmission, AccountDeletionRequest, ConsentRecord, ProfileDraft,
   REQUEST_OPEN, type IApplicationRequest, type IProfileChangeRequest } from '../models/Portal';
+import { DocumentVerification, SignedDocument, VERIFY_STATUS, type IDocumentVerification } from '../models/Privacy';
 import { audit, getSetting, setSetting } from '../models/Audit';
 import { can } from '../config/clientPerms';
 import { signedFileUrl, type MediaResourceType } from '../config/cloudinary';
@@ -23,6 +24,8 @@ import { docFor, saveAs, fileUrl } from '../services/files';
 import { fire, trigger, studentNotify, ul } from '../services/email';
 import { suOfStudent, suOfLead, portalInfo, issueInvite, notifyStudent } from '../services/portal';
 import * as CHAT from '../services/portalChat';
+import * as VERIFY from '../services/docVerify';
+import { inspect, readLocked } from '../services/signing';
 import { loadLead, leadScope } from './leads';
 import { createApplication, shortlistWarnings, workNames, loadChild, recordPayment } from './work';
 import { onProofRecorded, onProofRejected } from './invoices';
@@ -168,6 +171,60 @@ router.post('/portal-requests/:id/accept', handle(async (req, res) => {
   await timeline({ student_id: s._id, type: 'stage', description: `Apply Now request ${q.request_code} accepted: application created`, user_id: req.user!.id });
   await audit(req, 'Update', 'ApplicationRequest', q._id, q.request_code, { status: before }, { status: 'Accepted', application_id: appId });
   res.json({ ok: true, application_id: appId });
+}));
+// ---------- a signed document somebody outside asked to verify by its Document ID ----------
+async function verifyOut(rows: IDocumentVerification[]) {
+  const [students, leads, staff] = await Promise.all([Student.find({ _id: { $in: rows.map((r) => r.student_id) } }).select('first_name middle_name last_name student_code').lean(),
+    Lead.find({ _id: { $in: rows.map((r) => r.lead_id) } }).select('first_name last_name lead_code').lean(), userNames()]);
+  return rows.map((v) => {
+    const s = students.find((x) => String(x._id) === String(v.student_id)), l = s ? null : leads.find((x) => String(x._id) === String(v.lead_id));
+    return { id: String(v._id), doc_code: v.doc_code, status: v.status, name: v.name, organisation: v.organisation, designation: v.designation, purpose: v.purpose, email: v.email, mobile: v.mobile, ip: v.ip,
+      requested_at: v.verified_at, decided_at: v.decided_at, decided_by: nameIn(staff, v.decided_by), reject_reason: v.reject_reason, link_until: v.view_until, opened: v.opened,
+      student_id: s ? String(s._id) : null, lead_id: l ? String(l._id) : null, student_name: s ? fullName(s) : l ? fullName(l) : '', student_code: s?.student_code ?? l?.lead_code ?? '' };
+  });
+}
+async function loadVerify(req: AuthRequest, action = 'view') {
+  need(req, 'documents', action);
+  const v = await DocumentVerification.findOne({ _id: oid(req.params.id), status: { $in: VERIFY_STATUS } });
+  if (!v) throw notFound('Request');
+  if (v.student_id) await loadStudent(req, String(v.student_id)); else if (v.lead_id) await loadLead(req, String(v.lead_id)); else if (!seesAll(req)) throw forbidden();
+  return v;
+}
+router.get('/verification-requests', handle(async (req, res) => {
+  need(req, 'documents');
+  const status = VERIFY_STATUS.find((s) => s === req.query.status);
+  const rows = await DocumentVerification.find({ status: status ?? { $in: VERIFY_STATUS }, ...(await reqScope(req)) }).sort({ createdAt: -1 }).limit(500);
+  res.json({ rows: await verifyOut(rows), total: rows.length });
+}));
+router.get('/verification-requests/:id', handle(async (req, res) => {
+  const v = await loadVerify(req);
+  const row = await SignedDocument.findOne({ doc_code: v.doc_code });
+  if (!row) throw notFound('Document');
+  res.json({ ...(await verifyOut([v]))[0], document: await inspect(row) });
+}));
+router.get('/verification-requests/:id/document', handle(async (req, res) => {
+  const v = await loadVerify(req);
+  const row = await SignedDocument.findOne({ doc_code: v.doc_code });
+  if (!row) throw notFound('Document');
+  const bytes = await readLocked(row);
+  await audit(req, 'View sensitive', 'SignedDocument', row._id, row.doc_code);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${row.doc_code}.pdf"`);
+  res.send(bytes);
+}));
+router.post('/verification-requests/:id/approve', handle(async (req, res) => {
+  const v = await loadVerify(req, 'edit');
+  const out = await VERIFY.approve(v, req.user!.id);
+  await audit(req, 'Update', 'DocumentVerification', v._id, v.doc_code, { status: 'Pending' }, { status: 'Approved', sent_to: v.email });
+  res.json({ ok: true, ...out });
+}));
+router.post('/verification-requests/:id/reject', handle(async (req, res) => {
+  const v = await loadVerify(req, 'edit');
+  const reason = clean(req.body?.reason, 500);
+  if (!reason) throw fieldErr('reason', 'Please write the reason');
+  await VERIFY.reject(v, req.user!.id, reason);
+  await audit(req, 'Update', 'DocumentVerification', v._id, v.doc_code, { status: 'Pending' }, { status: 'Rejected', reason });
+  res.json({ ok: true });
 }));
 const DECLINE = ['Not eligible for this course', 'Deadline too close', 'Better options suggested', 'Duplicate', 'Other'];
 router.post('/portal-requests/:id/decline', handle(async (req, res) => {

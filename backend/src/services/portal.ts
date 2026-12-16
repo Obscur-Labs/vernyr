@@ -4,6 +4,7 @@ import type { AuthRequest } from '../middleware/auth';
 import PortalAccount, { type IPortalAccount } from '../models/PortalAccount';
 import Student from '../models/Student';
 import { ApplicationRequest, ChatMessage, SavedCourse, REQUEST_OPEN } from '../models/Portal';
+import { DocumentVerification } from '../models/Privacy';
 import Task from '../models/Task';
 import { bad, istDate, timeline } from './crm';
 import { trigger, studentNotify } from './email';
@@ -69,6 +70,7 @@ export async function linkOnConvert(req: AuthRequest, leadId: Types.ObjectId, st
   await SavedCourse.updateMany({ student_user_id: su._id }, { student_id: studentId });
   await ApplicationRequest.updateMany({ student_user_id: su._id }, { student_id: studentId });
   await ChatMessage.updateMany({ lead_id: leadId, student_id: null }, { student_id: studentId });
+  await DocumentVerification.updateMany({ lead_id: leadId, student_id: null }, { student_id: studentId });
   for (const q of await ApplicationRequest.find({ student_user_id: su._id, status: { $in: REQUEST_OPEN } }).select('_id').lean()) {
     const t = await Task.findOne({ system_key: `request:${q._id}` });
     if (t) { t.set({ student_id: studentId, title: t.title.replace('Register student first: ', 'Review ') }); await t.save(); }

@@ -14,6 +14,7 @@ const h = (fn: Parameters<typeof handle>[0]) => handle(async (req, res) => { try
 router.get('/verify', lookupLimiter, h(async (req, res) => res.json(await VERIFY.lookup(req.query.id, req.query.k))));
 router.post('/verify/code', docCodeLimiter, h(async (req, res) => res.json(await VERIFY.sendCode(req, req.body ?? {}))));
 router.post('/verify/confirm', lookupLimiter, h(async (req, res) => res.json(await VERIFY.confirm(req.body ?? {}))));
+router.post('/verify/result', lookupLimiter, h(async (req, res) => res.json(await VERIFY.openLink(req.body?.view))));
 router.post('/verify/document', lookupLimiter, h(async (req, res) => {
   const d = await VERIFY.openDocument(req.body?.view);
   res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Cache-Control', 'private, no-store');

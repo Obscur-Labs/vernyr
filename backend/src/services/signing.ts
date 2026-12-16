@@ -202,6 +202,6 @@ export async function inspect(row: ISignedDocument) {
   const d = (row.data ?? {}) as Rec & { seal?: string };
   let intact: boolean | null = null;
   try { await readLocked(row); intact = true; } catch (e) { if (e instanceof HttpError && e.status === 409) intact = false; }
-  return { signed_ist: ist(row.signed_at), version: CONSENT.signedVersion(d), initials: row.typed_name.split(/\s+/).filter(Boolean).map((x) => x[0].toUpperCase() + '.').join(' '),
+  return { signed_ist: ist(row.signed_at), version: CONSENT.signedVersion(d), signer: row.typed_name,
     file_intact: intact, record_intact: d.seal ? sealOf({ ...d, pdf_sha256: row.pdf_sha256! }) === d.seal : null };
 }
