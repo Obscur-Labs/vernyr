@@ -8,13 +8,13 @@ import University from '../models/University';
 import type { IStudent } from '../models/Student';
 import { audit, getSetting } from '../models/Audit';
 import { can } from '../config/clientPerms';
-import { bad, fieldErr, notFound, handle, need, oid, clean, num, istDate, timeline, fullName, decrypt } from '../services/crm';
+import { addDays, bad, fieldErr, notFound, handle, need, oid, clean, num, istDate, timeline, fullName, decrypt } from '../services/crm';
 import { loadStudent } from '../services/students';
 import { notifyStudent } from '../services/portal';
 import { invoicePdf, receiptPdf, fmtDate, type InvoiceHelpers, type InvoiceRow } from '../services/invoicePdf';
 import { env } from '../config/env';
 
-/** Student service-fee GST invoices and receipts (legacy/server/svcinvoice.js): 18% GST, CGST + SGST in Gujarat, IGST elsewhere; one number series per financial year. */
+/** The only services there are: A, B, C, or the package of all three. Student service-fee GST invoices and receipts (legacy/server/svcinvoice.js): 18% GST, CGST + SGST in Gujarat, IGST elsewhere; one number series per financial year. */
 
 export const KINDS = {
   service: { label: 'Vernyr service fee (Service A / B / C)', gst: true, prefix: 'LE-SF', counter: 'SINV', doc: 'Tax Invoice', payment_for: 'La Europa service fee', note: undefined as string | undefined },
@@ -22,7 +22,8 @@ export const KINDS = {
     note: 'No GST is charged: this is the university application fee, collected on behalf of the university and paid to it at actual cost (pure agent, Rule 33 of the CGST Rules 2017). It is not a La Europa service fee.' },
 };
 export const SERVICES: Record<string, string> = { A: 'Service A: Country and University Selection Assistance', B: 'Service B: University / Institution Application Assistance',
-  C: 'Service C: Student Visa / Residence-Permit Application Preparation Assistance' };
+  C: 'Service C: Student Visa / Residence-Permit Application Preparation Assistance',
+  ABC: 'Complete package (Services A, B and C): Country and University Selection, Application and Visa / Residence-Permit Preparation Assistance' };
 export const kindOf = (inv: { kind?: string }) => KINDS[(inv.kind ?? 'service') as keyof typeof KINDS] ?? KINDS.service;
 export const GST_RATE = 18;
 const HOME_STATE = '24'; // Gujarat
@@ -101,8 +102,8 @@ export const invoiceOut = (inv: IServiceInvoice | IAgentInvoice) => ({ ...inv.to
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/;
 interface BillTo {
-  pos?: string | null; posError: string; name: string; address?: string; app: (id: unknown) => Promise<{ _id: unknown; university_id?: unknown; label: string } | null>;
-  series: (kind: keyof typeof KINDS) => Promise<[prefix: string, counter: string]>; describe?: boolean;
+  pos?: string | null; posError: string; name: string; address?: string; app?: (id: unknown) => Promise<{ _id: unknown; university_id?: unknown; label: string } | null>;
+  series: (kind: keyof typeof KINDS) => Promise<[prefix: string, counter: string]>;
 }
 /** Checks the form and returns everything on the invoice except whose it is: the same for a student and an agent. */
 export async function invoiceFields(b: Any, to: BillTo) {
@@ -111,12 +112,12 @@ export async function invoiceFields(b: Any, to: BillTo) {
   const K = KINDS[kind];
   const amount = num(b.amount);
   if (!amount || amount <= 0) errors.amount = 'Amount must be more than 0'; else if (amount > 10_000_000) errors.amount = 'Amount looks too large';
-  if (!to.describe && kind === 'service' && b.service_code && !SERVICES[b.service_code]) errors.service_code = 'Choose Service A, B or C';
-  if (to.describe && kind === 'service' && !clean(b.description, 200)) errors.description = 'Write which service this is for';
-  const app = kind === 'uni_app_fee' && oid(b.application_id) ? await to.app(oid(b.application_id)) : null;
+  const service = kind === 'service' && Object.hasOwn(SERVICES, String(b.service_code)) ? String(b.service_code) : undefined;
+  if (kind === 'service' && !service) errors.service_code = 'Choose Service A, B, C or the complete package';
+  const app = kind === 'uni_app_fee' && oid(b.application_id) ? await to.app?.(oid(b.application_id)) : null;
   if (kind === 'uni_app_fee' && !app) errors.application_id = 'Choose the application (university)';
   const uni = app?.university_id ? (await University.findById(app.university_id).select('name').lean())?.name : null;
-  const description = clean(b.description, 200) || (app ? `University application fee: ${uni || 'University'} (${app.label})` : SERVICES[b.service_code] || 'Study abroad assistance service fee');
+  const description = clean(b.description, 200) || (app ? `University application fee: ${uni || 'University'} (${app.label})` : SERVICES[service!]);
   const pos = String(b.pos_code || to.pos || (K.gst ? '' : '24'));
   if (!stateName(pos)) errors.pos_code = to.posError;
   const gstin = b.bill_gstin ? String(b.bill_gstin).toUpperCase().trim() : null;
@@ -130,10 +131,10 @@ export async function invoiceFields(b: Any, to: BillTo) {
   const date = istDate(), fy = fyOf(date);
   const [prefix, counter] = await to.series(kind);
   const invoice_no = await nextNo(prefix, `${counter}-${fy}`, fy);
-  return { K, fields: { invoice_no, fy, kind, application_id: app?._id as undefined, description, sac: K.gst ? String((await getSetting('student_invoice_sac')) || '998599') : undefined,
+  return { K, fields: { invoice_no, fy, kind, service_code: service, application_id: app?._id as undefined, description, sac: K.gst ? String((await getSetting('student_invoice_sac')) || '998599') : undefined,
     entered_amount: amount, amount_includes_gst: includes, ...c, place_of_supply: stateName(posCode) ?? undefined, pos_code: posCode,
     bill_name: clean(b.bill_name, 120) || to.name, bill_address: clean(b.bill_address, 300) || to.address || undefined, bill_gstin: gstin ?? undefined,
-    invoice_date: date, due_date: String(b.due_date || new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)), status: 'Unpaid' as const } };
+    invoice_date: date, due_date: String(b.due_date || addDays(date, 7)), status: 'Unpaid' as const } };
 }
 export async function createInvoice(req: AuthRequest, s: IStudent, b: Any) {
   const { K, fields } = await invoiceFields(b, { pos: stateCodeOf(s.state), posError: "Choose the student's state (place of supply): the student's state is missing in the profile",
@@ -142,7 +143,7 @@ export async function createInvoice(req: AuthRequest, s: IStudent, b: Any) {
     // one number series per kind: tax invoices LE-SF/..., no-GST payment requests LE-AF/...
     series: async (kind) => [(kind === 'service' && String((await getSetting('student_invoice_prefix')) ?? '')) || KINDS[kind].prefix, KINDS[kind].counter] });
   const { invoice_no, total, description, due_date } = fields;
-  const inv = await ServiceInvoice.create({ ...fields, service_code: fields.kind === 'service' ? b.service_code || undefined : undefined, student_id: s._id, student_code: s.student_code, created_by: req.user!.id });
+  const inv = await ServiceInvoice.create({ ...fields, student_id: s._id, student_code: s.student_code, created_by: req.user!.id });
   await timeline({ student_id: s._id, type: 'payment', description: `${K.doc} ${invoice_no} raised: INR ${total.toLocaleString('en-IN')} (${K.gst ? `incl. GST ${GST_RATE}%` : 'no GST'}) for ${description}`, user_id: req.user!.id });
   await audit(req, 'Create', 'ServiceInvoice', inv._id, `${invoice_no} ${total}`);
   await notifyStudent(s._id, `New ${K.gst ? 'invoice' : 'payment request'} ${invoice_no}: INR ${total.toLocaleString('en-IN')} due by ${fmtDate(due_date)}`, '/payments');

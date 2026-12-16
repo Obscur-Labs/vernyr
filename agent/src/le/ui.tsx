@@ -78,10 +78,21 @@ function ConfirmBody({ message, o, close, finish }: { message: React.ReactNode; 
   );
 }
 
+/** The mouse wheel and the arrow keys change a focused number box by its step: 10000 became 9999.96 while scrolling the form. */
+function keepNumbers() {
+  const focused = (e: Event) => { const el = document.activeElement; return el instanceof HTMLInputElement && el.type === 'number' && e.target === el ? el : null; };
+  const wheel = (e: Event) => focused(e)?.blur();
+  const arrows = (e: KeyboardEvent) => { if (['ArrowUp', 'ArrowDown'].includes(e.key) && focused(e)?.step === '0.01') e.preventDefault(); };
+  document.addEventListener('wheel', wheel, { capture: true, passive: true });
+  document.addEventListener('keydown', arrows, true);
+  return () => { document.removeEventListener('wheel', wheel, true); document.removeEventListener('keydown', arrows, true); };
+}
+
 /** Rendered once by the shell. */
 export function UiHost() {
   const { toasts, overlays } = useUi();
   const down = useRef<number | null>(null);
+  useEffect(keepNumbers, []);
   const last = overlays.at(-1);
   useBackClose(last?.dismiss ? last.id : 0, () => { if (last) { useUi.setState((s) => ({ overlays: s.overlays.filter((x) => x.id !== last.id) })); last.onClose?.(); } });
   useEffect(() => {

@@ -22,17 +22,16 @@ export function AgentInvoices({ id, reload }: { id: string; reload: () => void }
 
   const raise = async () => {
     const r = await formModal<Any>({
-      title: 'Raise an invoice / payment request', saveLabel: 'Raise invoice', save: (v) => POST(`/agents/${id}/invoices`, v),
-      intro: <p className="small muted" style={{ marginTop: 0 }}>The agent sees it in the agent portal at once and gets an email, with the bank details and a UPI QR code. Service charge: GST {d.gst_rate}% (CGST + SGST in Gujarat, IGST outside). University application fee: no GST.</p>,
-      values: { kind: 'service', pos_code: d.pos || '', bill_gstin: d.gstin || '', due_date: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) },
+      title: 'Raise an invoice', saveLabel: 'Raise invoice', save: (v) => POST(`/agents/${id}/invoices`, v),
+      intro: <p className="small muted" style={{ marginTop: 0 }}>The agent sees it in the agent portal at once and gets an email, with the bank details and a UPI QR code. GST {d.gst_rate}%: CGST + SGST in Gujarat, IGST outside.</p>,
+      values: { pos_code: d.pos || '', bill_gstin: d.gstin || '', due_date: istToday(7) },
       fields: [
-        { k: 'kind', label: 'What is this payment for?', type: 'select', req: true, noBlank: true, opts: d.kinds, col: 6 },
-        { k: 'description', label: 'Service', req: true, maxlength: 200, col: 6, placeholder: 'Example: Visa file preparation for Ravi Patel', show: (v) => v.kind === 'service' },
-        { k: 'application_id', label: 'Application (student and university)', type: 'select', req: true, opts: d.applications.map((a: Any) => [a.id, a.label] as [string, string]), col: 6, show: (v) => v.kind === 'uni_app_fee', help: d.applications.length ? '' : 'This agent has no application yet' },
+        { k: 'service_code', label: 'Service', type: 'select', req: true, opts: d.services, col: 6 },
+        { k: 'details', label: 'Details (optional, shown on the invoice)', maxlength: 100, col: 6, placeholder: 'Example: the name of the student' },
         { k: 'amount', label: 'Amount (INR)', type: 'number', req: true, min: 1, step: 0.01, col: 2 },
-        { k: 'includes_gst', label: 'This amount already includes GST', type: 'checkbox', col: 4, show: (v) => v.kind === 'service' },
-        { k: 'pos_code', label: "Place of supply (agent's state)", type: 'select', req: true, opts: d.states.map(([c, n]: [string, string]) => [c, `${n} (${c})`] as [string, string]), col: 3, show: (v) => v.kind === 'service' },
-        { k: 'bill_gstin', label: 'GSTIN of the agent (empty if not registered)', maxlength: 15, col: 3, show: (v) => v.kind === 'service' },
+        { k: 'includes_gst', label: 'This amount already includes GST', type: 'checkbox', col: 4 },
+        { k: 'pos_code', label: "Place of supply (agent's state)", type: 'select', req: true, opts: d.states.map(([c, n]: [string, string]) => [c, `${n} (${c})`] as [string, string]), col: 3 },
+        { k: 'bill_gstin', label: 'GSTIN of the agent (empty if not registered)', maxlength: 15, col: 3 },
         { k: 'due_date', label: 'Due date', type: 'date', col: 3 },
         { k: 'gst_preview', type: 'html', html: (v) => <GstPreview v={v} /> },
       ],
@@ -71,7 +70,7 @@ export function AgentInvoices({ id, reload }: { id: string; reload: () => void }
         </div></div></div>
       ) : null}
       <div className="card">
-        <div className="hd"><h2>Invoices and payment requests</h2><span className="grow" />{d.can_add && d.ready ? <button className="btn sm primary" onClick={raise}>+ Raise invoice</button> : null}</div>
+        <div className="hd"><h2>Invoices</h2><span className="grow" />{d.can_add && d.ready ? <button className="btn sm primary" onClick={raise}>+ Raise invoice</button> : null}</div>
         <div className="bd flush">
           {!d.ready ? <div className="p-banner warn" style={{ margin: 12 }}>An invoice can be made after the agent has signed and while the account is active, because the agent sees it in the portal.</div> : null}
           {!d.gstin_set ? <div className="p-banner warn" style={{ margin: 12 }}>The company GSTIN is not set: a Super Admin must add it in Admin console &gt; Company profile before invoices can be raised.</div> : null}
@@ -79,9 +78,9 @@ export function AgentInvoices({ id, reload }: { id: string; reload: () => void }
           {d.rows.length ? <div className="table-wrap"><table className="t cards"><thead><tr><th>Invoice</th><th>For</th><th>Taxable</th><th>GST</th><th>Total</th><th>Status</th><th /></tr></thead><tbody>{d.rows.map((i: Any) => (
             <tr key={i.id}>
               <td data-label="Invoice"><b className="mono">{i.invoice_no}</b><div className="small muted">{fmtDate(i.invoice_date)} · due {fmtDate(i.due_date)}</div></td>
-              <td data-label="For" className="small"><span className={`badge ${i.kind === 'service' ? 'blue' : 'grey'}`}>{i.doc_label}</span> {i.description}{i.supply_type !== 'none' ? <div className="muted">Place of supply: {i.place}</div> : null}</td>
+              <td data-label="For" className="small">{i.description}<div className="muted">Place of supply: {i.place}</div></td>
               <td data-label="Taxable">{money(i.taxable, 'INR')}</td>
-              <td data-label="GST" className="small">{i.supply_type === 'intra' ? <>CGST {money(i.cgst, 'INR')}<br />SGST {money(i.sgst, 'INR')}</> : i.supply_type === 'inter' ? `IGST ${money(i.igst, 'INR')}` : 'No GST'}</td>
+              <td data-label="GST" className="small">{i.supply_type === 'intra' ? <>CGST {money(i.cgst, 'INR')}<br />SGST {money(i.sgst, 'INR')}</> : `IGST ${money(i.igst, 'INR')}`}</td>
               <td data-label="Total"><b>{money(i.total, 'INR')}</b></td>
               <td data-label="Status"><span className={`badge ${i.overdue ? 'red' : INV_COL[i.status] || ''}`}>{i.overdue ? 'Overdue' : i.status}</span>
                 {i.payment ? <div className="small">{money(i.payment.amount, 'INR')} · {fmtDate(i.payment.payment_date)} · {i.payment.mode}<div className="mono">{i.receipt_no}</div>{i.payment.remarks ? <div className="muted">{i.payment.remarks}</div> : null}</div> : null}{i.cancel_reason ? <div className="small">{i.cancel_reason}</div> : null}</td>

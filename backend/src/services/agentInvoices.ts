@@ -8,24 +8,24 @@ import { addDays, bad, clean, fieldErr, istDate, num } from './crm';
 import { fmtDate, invoicePdf, receiptPdf, type InvoiceHelpers, type InvoiceRow } from './invoicePdf';
 import { notify } from './tasks';
 import { agentText, notifyAgent, plainCode } from './agentNotify';
-import { GSTIN, H, bank, bankOut, fyOf, gstLabel, invoiceFields, invoiceOut, kindOf, nextNo, upiLink } from '../routes/invoices';
+import { GSTIN, H, SERVICES, bank, bankOut, fyOf, gstLabel, invoiceFields, invoiceOut, nextNo, upiLink } from '../routes/invoices';
 
 /** Invoices for agents: the student invoice (same GST, PDF, bank details and receipt) with an agent as the customer. */
 
-export const KIND_LABEL: [string, string][] = [['service', 'Service charge (18% GST)'], ['uni_app_fee', 'University application fee (no GST)']];
 /** The GSTIN, when the agent gave it as the registration number. */
 export const gstinOf = (a: Pick<IAgent, 'registration_no'>) => String(a.registration_no ?? '').toUpperCase().split(/[^A-Z0-9]+/).find((x) => GSTIN.test(x)) ?? null;
 export const posOf = (a: IAgent) => gstinOf(a)?.slice(0, 2) ?? (a.country_code === '+91' ? null : '96');
 export const inr = (n: number) => `INR ${n.toLocaleString('en-IN')}`;
 
 // Numbers without the `LE-` prefix: the agent portal shows the same number as the PDF and the payment reference.
-const SERIES = { service: ['AGT', 'AGINV'], uni_app_fee: ['AGF', 'AGFEE'] } as const;
-export async function create(a: IAgent, b: Record<string, unknown>, by: string, app: Parameters<typeof invoiceFields>[1]['app']) {
+/** An agent is charged for Service A, B, C or the complete package, and for nothing else. `details` (such as the student's name) is added to the name of the service. */
+export async function create(a: IAgent, b: Record<string, unknown>, by: string) {
   if (a.status !== 'Active' || !a.signed_at) throw bad('An invoice can be made after the agent has signed and while the account is active, because the agent sees it in the portal.');
-  const { K, fields } = await invoiceFields(b, { pos: posOf(a), posError: 'Choose the state of the agent (place of supply)', name: a.company_name, address: a.address, describe: true, app,
-    series: async (kind) => [...SERIES[kind]] });
+  const details = clean(b.details, 100), name = SERVICES[String(b.service_code)];
+  const { fields } = await invoiceFields({ ...b, kind: 'service', description: details && name ? `${name} - ${details}` : undefined }, { pos: posOf(a), posError: 'Choose the state of the agent (place of supply)', name: a.company_name, address: a.address,
+    series: async () => ['AGT', 'AGINV'] });
   const inv = await AgentInvoice.create({ ...fields, agent_id: a._id, agent_code: plainCode(a.agent_code), created_by: by as unknown as Types.ObjectId });
-  await notifyAgent(a._id, `New ${K.gst ? 'invoice' : 'payment request'} ${inv.invoice_no}: ${inr(inv.total)}, please pay by ${fmtDate(inv.due_date)}`, '/invoices', { agent: a });
+  await notifyAgent(a._id, `New invoice ${inv.invoice_no}: ${inr(inv.total)}, please pay by ${fmtDate(inv.due_date)}`, '/invoices', { agent: a });
   return inv;
 }
 
@@ -80,9 +80,9 @@ export const staffOut = (inv: IAgentInvoice, name: (id: unknown) => string) => (
 export async function agentOut(a: IAgent, qr: (link: string) => Promise<string>) {
   const rows = [];
   for (const inv of await AgentInvoice.find({ agent_id: a._id, is_deleted: false, status: { $ne: 'Cancelled' } }).sort({ createdAt: -1 })) {
-    const K = kindOf(inv), last = inv.proofs[inv.proofs.length - 1], link = inv.status === 'Unpaid' ? await upiLink(inv as unknown as InvoiceRow) : null;
+    const last = inv.proofs[inv.proofs.length - 1], link = inv.status === 'Unpaid' ? await upiLink(inv as unknown as InvoiceRow) : null;
     rows.push({ id: String(inv._id), invoice_no: inv.invoice_no, description: agentText(inv.description), invoice_date: inv.invoice_date, due_date: inv.due_date, taxable: inv.taxable, cgst: inv.cgst, sgst: inv.sgst, igst: inv.igst, round_off: inv.round_off,
-      total: inv.total, gst: K.gst, gst_label: gstLabel(inv), doc_label: K.doc, note: K.gst ? null : 'No GST: this is the application fee of the university, paid to it at actual cost.', status: inv.status, overdue: overdue(inv), receipt_no: inv.receipt_no ?? null,
+      total: inv.total, gst_label: gstLabel(inv), status: inv.status, overdue: overdue(inv), receipt_no: inv.receipt_no ?? null,
       paid: inv.payment ? { amount: inv.payment.amount, date: inv.payment.payment_date, mode: agentText(inv.payment.mode) } : null,
       last_proof: last ? { status: last.status, utr: last.utr, reject_reason: last.reject_reason ? agentText(last.reject_reason) : null } : null, upi_link: link, upi_qr: link ? await qr(link) : null });
   }

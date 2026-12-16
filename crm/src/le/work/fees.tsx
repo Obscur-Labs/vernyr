@@ -44,7 +44,7 @@ function ServiceInvoices({ s, reload }: { s: Any; reload: () => void }) {
     const r = await formModal<Any>({
       title: 'Raise an invoice / payment request', saveLabel: 'Raise invoice', save: (v) => POST(`/students/${s.id}/service-invoices`, v),
       intro: <p className="small muted" style={{ marginTop: 0 }}>Made at once and shown to the student with the bank details and a UPI QR code. Our 3 services: GST {d.gst_rate}% (CGST + SGST when the place of supply is Gujarat, IGST for any other state). University application fee: no GST (a payment request, not a tax invoice).</p>,
-      values: { kind: 'service', pos_code: d.student_pos || '', due_date: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) },
+      values: { kind: 'service', pos_code: d.student_pos || '', due_date: istToday(7) },
       fields: [
         { k: 'kind', label: 'What is this payment for?', type: 'select', req: true, noBlank: true, opts: d.kinds.map((x: Any) => [x.key, x.label] as [string, string]), col: 6 },
         { k: 'service_code', label: 'Service', type: 'select', req: true, opts: d.services, col: 6, show: (v) => v.kind === 'service' },
@@ -61,7 +61,7 @@ function ServiceInvoices({ s, reload }: { s: Any; reload: () => void }) {
   const cancel = async (id: string) => { const r = await confirmBox('Cancel this invoice? The student will not see it any more.', { reason: true, reasonLabel: 'Reason', danger: true, ok: 'Cancel invoice' }); if (r) { try { await POST(`/service-invoices/${id}/cancel`, { reason: r }); load(); } catch (e) { showError(e); } } };
   return (
     <div className="card">
-      <div className="hd"><h2>Invoices and payment requests</h2><span className="muted small">Service A / B / C: 18% GST (CGST + SGST in Gujarat, IGST outside). University application fee: no GST.</span><span className="grow" />{d.can_add ? <button className="btn sm primary" onClick={raise}>+ Raise invoice</button> : null}</div>
+      <div className="hd"><h2>Invoices and payment requests</h2><span className="muted small">Service A / B / C or the complete package: 18% GST (CGST + SGST in Gujarat, IGST outside). University application fee: no GST.</span><span className="grow" />{d.can_add ? <button className="btn sm primary" onClick={raise}>+ Raise invoice</button> : null}</div>
       <div className="bd flush">
         {!d.gstin_set ? <div className="p-banner warn" style={{ margin: 12 }}>The company GSTIN is not set: a Super Admin must add it in Admin console &gt; Company profile before invoices can be raised.</div> : null}
         {!d.bank_set ? <div className="small muted" style={{ margin: 12 }}>Bank details / UPI ID are not set in Admin console &gt; Company profile: the invoice will not show how to pay.</div> : null}

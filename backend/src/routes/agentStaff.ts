@@ -14,9 +14,9 @@ import { uploadBuffer } from '../config/cloudinary';
 import { notify } from '../services/tasks';
 import * as A from '../services/agents';
 import * as SIGN from '../services/agentSign';
-import { agentMail, notifyAgent, plainCode } from '../services/agentNotify';
+import { agentMail, notifyAgent } from '../services/agentNotify';
 import * as INV from '../services/agentInvoices';
-import { GST_RATE, STATES, bank as companyBank, companyGstin, sendPdf } from './invoices';
+import { GST_RATE, SERVICES, STATES, bank as companyBank, companyGstin, sendPdf } from './invoices';
 import { AgentInvoice } from '../models/Invoice';
 import { can } from '../config/clientPerms';
 import { canSeeStudent, loadStudent, studentScope } from '../services/students';
@@ -275,20 +275,14 @@ router.get('/agent-commissions/:cid/open', handle(async (req, res) => {
 router.get('/agents/:id/invoices', handle(async (req, res) => {
   need(req, 'fees', 'view');
   const a = await load(req);
-  const students = await Student.find({ agent_id: a._id, is_deleted: false }).select('first_name middle_name last_name').lean();
-  const [rows, apps, names, N] = await Promise.all([AgentInvoice.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }),
-    Application.find({ student_id: { $in: students.map((s) => s._id) }, is_deleted: false }).sort({ createdAt: -1 }).select('application_code university_id student_id').lean(), userNames(), workNames()]);
+  const [rows, names] = await Promise.all([AgentInvoice.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }), userNames()]);
   res.json({ rows: rows.map((i) => INV.staffOut(i, (id) => nameIn(names, id))), can_add: can(req.user!.role, 'fees', 'add'), ready: a.status === 'Active' && !!a.signed_at, gst_rate: GST_RATE, gstin_set: !!(await companyGstin()), bank_set: !!(await companyBank()),
-    kinds: INV.KIND_LABEL, states: STATES, pos: INV.posOf(a), gstin: INV.gstinOf(a),
-    applications: apps.map((x) => ({ id: String(x._id), label: `${fullName(students.find((s) => String(s._id) === String(x.student_id))!)}: ${N.name(x.university_id) || 'University'} (${x.application_code})` })) });
+    services: Object.entries(SERVICES), states: STATES, pos: INV.posOf(a), gstin: INV.gstinOf(a) });
 }));
 router.post('/agents/:id/invoices', handle(async (req, res) => {
   need(req, 'fees', 'add');
   const a = await load(req);
-  const inv = await INV.create(a, req.body ?? {}, req.user!.id, async (id) => {
-    const x = await Application.findOne({ _id: id, is_deleted: false }).lean(), s = x && (await Student.findOne({ _id: x.student_id, agent_id: a._id, is_deleted: false }).lean());
-    return x && s ? { ...x, label: `${plainCode(x.application_code)}, ${fullName(s)}` } : null;
-  });
+  const inv = await INV.create(a, req.body ?? {}, req.user!.id);
   await audit(req, 'Create', 'AgentInvoice', inv._id, `${a.company_name}: ${inv.invoice_no} ${inv.total}`);
   res.json({ id: String(inv._id), invoice_no: inv.invoice_no, total: inv.total });
 }));

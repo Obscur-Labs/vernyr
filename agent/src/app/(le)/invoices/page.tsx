@@ -49,16 +49,15 @@ export default function Invoices() {
       <div className="page-head"><div className="grow"><h1>Invoices</h1><div className="sub">What you pay to Vernyr for services. Your commission is on its own page.</div></div></div>
       <Loaded state={st}>{(d) => (d.rows.length ? d.rows.map((i: Any) => (
         <div key={i.id} className="p-card" style={{ marginBottom: 16 }}>
-          <div className="hd"><span className={`badge ${i.gst ? 'blue' : 'grey'}`}>{i.doc_label}</span><h3 className="mono">{i.invoice_no}</h3><span className="small muted">{fmtDate(i.invoice_date)} · due {fmtDate(i.due_date)}</span><span className="grow" />
+          <div className="hd"><h3 className="mono">{i.invoice_no}</h3><span className="small muted">{fmtDate(i.invoice_date)} · due {fmtDate(i.due_date)}</span><span className="grow" />
             <span className={`badge ${i.overdue ? 'red' : COL[i.status]}`}>{i.overdue ? 'Overdue' : LABEL[i.status] ?? i.status}</span></div>
           <div className="bd">
             <p style={{ margin: '0 0 8px' }}>{i.description}</p>
-            {i.gst ? <><Row k="Taxable value">{money(i.taxable, 'INR')}</Row>{i.igst ? <Row k="IGST 18%">{money(i.igst, 'INR')}</Row> : <><Row k="CGST 9%">{money(i.cgst, 'INR')}</Row><Row k="SGST 9%">{money(i.sgst, 'INR')}</Row></>}</>
-              : <><Row k="Amount">{money(i.taxable, 'INR')}</Row><p className="small muted" style={{ margin: '8px 0' }}>{i.note}</p></>}
+            <Row k="Taxable value">{money(i.taxable, 'INR')}</Row>{i.igst ? <Row k="IGST 18%">{money(i.igst, 'INR')}</Row> : <><Row k="CGST 9%">{money(i.cgst, 'INR')}</Row><Row k="SGST 9%">{money(i.sgst, 'INR')}</Row></>}
             {i.round_off ? <Row k="Round off">{money(i.round_off, 'INR')}</Row> : null}
             <Row k={i.paid ? 'Total' : 'Total to pay'}>{money(i.total, 'INR')}</Row>
             {i.paid ? <Row k={`Paid on ${fmtDate(i.paid.date)} (${i.paid.mode})`}>{money(i.paid.amount, 'INR')}</Row> : null}
-            <div className="row" style={{ marginTop: 12, gap: 8 }}><button className="btn sm" onClick={() => openFile(`/invoices/${i.id}/invoice.pdf`)}>{i.gst ? 'Open invoice (PDF)' : 'Open payment request (PDF)'}</button>
+            <div className="row" style={{ marginTop: 12, gap: 8 }}><button className="btn sm" onClick={() => openFile(`/invoices/${i.id}/invoice.pdf`)}>Open invoice (PDF)</button>
               {i.receipt_no ? <button className="btn sm primary" onClick={() => openFile(`/invoices/${i.id}/receipt.pdf`)}>Open receipt {i.receipt_no}</button> : null}</div>
             {i.status === 'Unpaid' ? <Pay i={i} bank={d.bank} proof={() => proof(i)} /> : null}
           </div>
