@@ -23,6 +23,18 @@ export function useBackClose(open: unknown, close: () => void) {
   }, [open]);
 }
 
+/** Keeps the open tab in sight when a row of tabs is wider than the screen. Goes on the row as its ref. */
+export function useTabInView(tab: string) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = row.current, on = el?.querySelector('.on');
+    if (!el || !on) return;
+    const a = on.getBoundingClientRect(), b = el.getBoundingClientRect();
+    el.scrollLeft += a.left + a.width / 2 - (b.left + b.width / 2);
+  }, [tab]);
+  return row;
+}
+
 // pages opened in this visit: Back steps through them, and goes to the parent when there are none
 const trail: string[] = [];
 export const resetTrail = () => { trail.length = 0; };

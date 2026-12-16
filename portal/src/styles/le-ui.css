@@ -1127,10 +1127,18 @@ html:has(.le-ui .overlay), html:has(.le-ui .gate) { overflow: hidden; }
 .le-ui input:not([type=checkbox]):not([type=radio]), .le-ui.le-ui select, .le-ui.le-ui textarea, .le-ui .if-f select, .le-ui .if-f textarea { font-size: 16px; }
 .le-ui .grid[style*="grid-template-columns"]:not([style*="auto-fit"]) { grid-template-columns: minmax(0, 1fr) !important; }
 .le-ui :has(> table.t:not(.cards)), .le-ui :has(> table.tbl) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.le-ui table.t.cards td { overflow-wrap: anywhere; }
+.le-ui table.t.cards td { display: block; overflow-wrap: anywhere; }
+/* the label has its own column; the value flows beside it as it does in the table */
+.le-ui table.t.cards td[data-label] { --lbl: min(30vw, 200px); display: flow-root; padding-left: calc(var(--lbl) + 26px); }
+.le-ui table.t.cards td[data-label]::before { float: left; flex: 0 0 var(--lbl); width: var(--lbl); margin-left: calc(-12px - var(--lbl)); }
+.le-ui table.t.cards td .mono { white-space: normal; }
 .le-ui table.t.cards td > * { min-width: 0; }
 .le-ui table.t.cards td:empty, .le-ui table.t.cards td:not([data-label])::before { display: none; }
-.le-ui table.t.cards td:has(> .btn ~ .btn) { flex-wrap: wrap; }
+.le-ui table.t.cards td:has(> .btn ~ .btn) { display: flex; flex-wrap: wrap; }
+/* one line that swipes sideways */
+.le-ui .seg-tabs { flex-wrap: nowrap !important; scrollbar-width: none; overscroll-behavior-x: contain; }
+.le-ui .seg-tabs::-webkit-scrollbar { display: none; }
+.le-ui .seg-tabs a { flex: none; display: inline-flex; align-items: center; min-height: 40px; white-space: nowrap; }
 .le-ui .main img, .le-ui .p-main img, .le-ui .modal img { max-width: 100%; }
 .le-ui pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* no dark sidebar on phones, so no dark tile behind the logo */
