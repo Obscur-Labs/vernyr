@@ -22,6 +22,7 @@ import * as AP from '../services/uniApprovals';
 import { invoicePdf, tablePdf } from '../services/uniPdf';
 import * as P from '../services/partner';
 import { courseOut, payloadOf, validateCourse } from './uniCatalogue';
+import { vernyr } from '../services/emailTheme';
 
 /** The client's La Europa side of the partner portal (legacy/server/routes/university_staff.js), part 2: approvals, announcements and notices, commission, portal settings. Admin only. */
 
@@ -440,6 +441,7 @@ export const UNI_SETTINGS: Record<string, string> = { uni_portal_enabled: '1', u
 router.get('/admin/uni-settings', h(async (req, res) => {
   adminOnly(req);
   const values: Record<string, string> = {}; for (const [k, d] of Object.entries(UNI_SETTINGS)) values[k] = (await getSetting(k)) ?? d;
+  values.uni_display_name = vernyr(values.uni_display_name); values.uni_email_footer = vernyr(values.uni_email_footer);
   res.json({ values, countries: ((await Country.find().sort({ name: 1 }).select('name transfers_allowed').lean()) as Any[]).map((c) => ({ id: String(c._id), name: c.name, transfers_allowed: c.transfers_allowed !== false })) });
 }));
 router.put('/admin/uni-settings', h(async (req, res) => {

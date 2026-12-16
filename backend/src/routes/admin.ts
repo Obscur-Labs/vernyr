@@ -275,7 +275,8 @@ router.post('/mail/verify', handle(async (req, res) => {
   res.json(out);
 }));
 router.get('/settings', handle(async (_req, res) => {
-  res.json({ ...(await allSettings()), hard_cc: HARD_CC, mail_provider: env.mail.provider, mail_redirect: env.mail.redirectTo ?? null, drive_connected: false });
+  const all = await allSettings();
+  res.json({ ...all, display_name_format: vernyr(all.display_name_format), email_footer: vernyr(all.email_footer), hard_cc: HARD_CC, mail_provider: env.mail.provider, mail_redirect: env.mail.redirectTo ?? null, drive_connected: false });
 }));
 const SETTING_RULES: Record<string, (v: unknown) => true | string> = {
   session_timeout_min: (v) => (Number(v) >= 15 && Number(v) <= 120) || 'Between 15 and 120 minutes',

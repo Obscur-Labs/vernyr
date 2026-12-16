@@ -5,7 +5,7 @@ import Link from 'next/link';
 import http from '@/lib/api';
 import { DEL, GET, POST, PUT, ApiError } from '../api';
 import { M, useMeta } from '../meta';
-import { fmtDT, initials, qs } from '../format';
+import { fmtDT, initials, qs, vn } from '../format';
 import { formModal } from '../form';
 import { Modal, confirmBox, openOverlay, showError, toast } from '../ui';
 import { StatusBadge } from '../badges';
@@ -169,7 +169,7 @@ export function TimelineTab({ s, type }: Ctx & { type: string }) {
       <div className="bd">{!rows ? <div className="empty">Loading...</div> : rows.length ? (
         <ul className="tl">{rows.map((t, i) => (
           <li key={i}><span className={`ic ${t.type}`}>{TL_ICON[t.type] || '•'}</span>
-            <div className="grow"><div>{t.description}{t.from_lead ? <> <span className="badge">Lead</span></> : null}</div><div className="when">{fmtDT(t.created_at)} IST · {t.user_name || 'System'}</div></div></li>
+            <div className="grow"><div>{vn(t.description)}{t.from_lead ? <> <span className="badge">Lead</span></> : null}</div><div className="when">{fmtDT(t.created_at)} IST · {t.user_name || 'System'}</div></div></li>
         ))}</ul>
       ) : <div className="empty">No entries</div>}</div>
     </div>

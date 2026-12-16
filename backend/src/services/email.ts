@@ -189,7 +189,7 @@ export async function trigger(code: string, opts: TriggerOpts) {
   const ctx = safeCtx(opts.ctx || {});
   const su = await studentUserFor(student);
   // student-facing event: in-app notification in the portal, even when the email trigger is Off
-  if (su && PORTAL_LINK[code] && !opts.noInApp) await studentNotify(su._id, opts.inAppTitle || render(tpl.update_title, { ...(await baseCtx({ student, lead })), ...ctx }), PORTAL_LINK[code]);
+  if (su && PORTAL_LINK[code] && !opts.noInApp) await studentNotify(su._id, opts.inAppTitle || render(vernyr(tpl.update_title), { ...(await baseCtx({ student, lead })), ...ctx }), PORTAL_LINK[code]);
   if (!tpl.is_active && !opts.force) return { queued: false, reason: 'trigger off' };
   const to = student ? student.email : lead!.email;
   if (!to) return { queued: false, reason: 'no email' };
@@ -198,7 +198,7 @@ export async function trigger(code: string, opts: TriggerOpts) {
     return { queued: false, reason: 'paused' };
   }
   if (student?.email_status === 'Bounced') {
-    await timeline({ student_id: student._id, type: 'email', description: `Email not sent (address bounced, please correct): ${tpl.update_title}`, user_id: opts.userId });
+    await timeline({ student_id: student._id, type: 'email', description: `Email not sent (address bounced, please correct): ${vernyr(tpl.update_title)}`, user_id: opts.userId });
     return { queued: false, reason: 'bounced' };
   }
   const part: EmailPart = { code, ctx, message: opts.message ? String(opts.message).slice(0, 500) : null, at: new Date() };

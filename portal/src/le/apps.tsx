@@ -163,7 +163,7 @@ export function ApplicationDetail({ id }: { id: string }) {
         ))}</ul></div></div>
         {cases.length ? <VisaCards cases={cases} predeparture={visa?.predeparture ?? []} reload={load} /> : null}
         <div className="p-card"><div className="hd"><h2>{t('From the university')}</h2><span className="grow" /><Link className="small" href="/documents?tab=institution">{t('All documents')}</Link></div><div className="bd flush">
-          {a.university_documents.length ? a.university_documents.map((x: Any) => <div key={x.id} className="rowx"><div className="grow"><div className="t">{t(x.name)}</div><div className="s">{fmtDate(x.date)}</div></div>
+          {a.university_documents.length ? a.university_documents.map((x: Any) => <div key={x.id} className="rowx"><div className="grow"><div className="t">{t(vn(x.name))}</div><div className="s">{fmtDate(x.date)}</div></div>
             <a className="btn xs" href={x.view_url} target="_blank" rel="noopener noreferrer">{t('View')}</a><a className="btn xs" href={x.download_url}>{t('Download')}</a></div>)
             : <div className="empty-p small">{t('Offer letters, invoices and other documents from this university will appear here and in Documents.')}</div>}</div></div>
         <div className="p-banner info" style={{ margin: 0 }}><span className="grow">{t('Your documents are uploaded once, in Documents. Vernyr uses the same documents for every university.')}</span><Link className="btn sm" href="/documents">{t('Documents')}</Link></div>
@@ -193,7 +193,7 @@ export function ApplicationDetail({ id }: { id: string }) {
           {a.interview_at ? <div><div className="k">{t('Interview')}</div><div className="v">{fmtDT(a.interview_at)}{a.interview_link ? <><br />{a.interview_link}</> : null}</div></div> : null}
           {a.app_fee !== null && a.app_fee !== undefined ? <div><div className="k">{t('Application fee')}</div><div className="v">{money(a.app_fee, a.app_fee_currency)} {a.app_fee_paid ? <span className="badge green">{t('paid')}</span> : null}</div></div> : null}
         </div></div></div>
-        <div className="p-card"><div className="hd"><h2>{t('Updates')}</h2></div><div className="bd flush">{a.updates.length ? a.updates.map((u: Any, i: number) => <div key={i} className="rowx"><div className="grow"><div>{u.title}</div><div className="s">{ago(u.created_at)}</div></div></div>) : <div className="empty-p">-</div>}</div></div>
+        <div className="p-card"><div className="hd"><h2>{t('Updates')}</h2></div><div className="bd flush">{a.updates.length ? a.updates.map((u: Any, i: number) => <div key={i} className="rowx"><div className="grow"><div>{vn(u.title)}</div><div className="s">{ago(u.created_at)}</div></div></div>) : <div className="empty-p">-</div>}</div></div>
       </div></div>
     </>
   );
@@ -300,7 +300,7 @@ export function Payments() {
   const { d, iv } = all;
   if (d.locked) return <><div className="p-head"><h1>{t('Payments')}</h1></div><LockedCard /></>;
   const waiting = d.submissions.filter((s: Any) => s.status === 'Submitted').length;
-  const doc = (i: Any) => <div key={i.url + i.name} className="row"><a href="#" onClick={(e) => { e.preventDefault(); openLink(i.url, i.name); }}>{i.name}</a><span className="small muted">{fmtDate(i.date)}</span></div>;
+  const doc = (i: Any) => <div key={i.url + i.name} className="row"><a href="#" onClick={(e) => { e.preventDefault(); openLink(i.url, i.name); }}>{vn(i.name)}</a><span className="small muted">{fmtDate(i.date)}</span></div>;
   return (
     <>
       <div className="p-head"><h1>{t('Payments')}</h1><span className="grow" /><button className="btn primary" onClick={() => openOverlay((close) => <PayDialog d={d} close={close} done={load} />)}>{t('I have made a payment')}</button></div>

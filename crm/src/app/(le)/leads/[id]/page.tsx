@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { GET, PUT } from '@/le/api';
 import { M } from '@/le/meta';
-import { fmtDate, fmtDT } from '@/le/format';
+import { fmtDate, fmtDT, vn } from '@/le/format';
 import { Options, formModal } from '@/le/form';
 import { StatusBadge } from '@/le/badges';
 import { toast } from '@/le/ui';
@@ -111,7 +111,7 @@ export default function LeadDetail({ params }: { params: Promise<{ id: string }>
           </div></div>
           <div className="card"><div className="hd"><h2>Timeline</h2></div><div className="bd"><ul className="tl">
             {d.timeline.length ? d.timeline.map((t) => (
-              <li key={t.id}><span className={`ic ${t.type}`}>{TL_ICON[t.type] || '•'}</span><div><div>{t.description}</div><div className="when">{t.user_name || 'System'} · {fmtDT(t.created_at)}</div></div></li>
+              <li key={t.id}><span className={`ic ${t.type}`}>{TL_ICON[t.type] || '•'}</span><div><div>{vn(t.description)}</div><div className="when">{t.user_name || 'System'} · {fmtDT(t.created_at)}</div></div></li>
             )) : <li className="muted">No entries</li>}
           </ul></div></div>
         </div>

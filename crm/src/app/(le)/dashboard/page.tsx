@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { GET, POST } from '@/le/api';
 import { M } from '@/le/meta';
-import { fmtDate, fmtDT, qs, store } from '@/le/format';
+import { fmtDate, fmtDT, qs, store, vn } from '@/le/format';
 import { Options } from '@/le/form';
 import { PriBadge } from '@/le/badges';
 import { showError, toast } from '@/le/ui';
@@ -99,7 +99,7 @@ export default function Dashboard() {
                 <ul className="tl">{d.recent.map((t: any, i: number) => (
                   <li key={i} style={{ cursor: 'pointer' }} onClick={() => router.push(`/students/${t.student_id}/timeline`)}>
                     <span className={`ic ${t.type}`}>{TL_ICON[t.type] || '•'}</span>
-                    <div className="grow"><div><b>{t.student_name}</b>: {t.description}</div><div className="when">{t.user_name || 'System'} · {fmtDT(t.created_at)}</div></div>
+                    <div className="grow"><div><b>{t.student_name}</b>: {vn(t.description)}</div><div className="when">{t.user_name || 'System'} · {fmtDT(t.created_at)}</div></div>
                   </li>
                 ))}</ul>
               ) : <p className="muted">No recent activity.</p>}</div>

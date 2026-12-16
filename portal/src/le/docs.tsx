@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { DEL, GET, POST, SEND, download } from './api';
-import { fmtDate, fmtDT } from './format';
+import { fmtDate, fmtDT, vn } from './format';
 import { Modal, confirmBox, openOverlay, showError, toast } from './ui';
 import { LockedCard, t, usePMe, type Any } from './p';
 
@@ -156,7 +156,7 @@ export function DocumentsPage({ initialTab }: { initialTab?: string }) {
     const doc = i.doc; const [over, setOver] = useState(false);
     return (
       <div className={`doc-item${over ? ' drag' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); up(i, [...e.dataTransfer.files]); }}>
-        <div className="grow"><b>{i.name}</b>{i.required === 'Yes' ? null : <> <span className="badge grey">{t('Optional')}</span></>}
+        <div className="grow"><b>{vn(i.name)}</b>{i.required === 'Yes' ? null : <> <span className="badge grey">{t('Optional')}</span></>}
           {i.help ? <div className="help">{t(i.help)}</div> : null}<div className={`small st-${i.status}`} style={{ marginTop: 3 }}>{t(i.status_label)}{i.reason ? <>: <b>{i.reason}</b></> : null}</div>
           {doc ? <div className="small muted">v{doc.version_no} · {fmtDate(doc.uploaded_at)} · {t('by')} {t(doc.uploaded_by)}</div> : null}</div>
         <div className="acts">
@@ -175,7 +175,7 @@ export function DocumentsPage({ initialTab }: { initialTab?: string }) {
       <div className="chips-x">{tabs.map(([k, l]) => <span key={k} className={`chip ${tab === k ? '' : 'off'}`} onClick={() => { ssSet('lep:dtab', k); setTab(k); }}>{l}</span>)}</div>
       <div className="p-card"><div className="bd flush">{tab === 'shared'
         ? (d.shared.length ? d.shared.map((x: Any) => (
-          <div key={x.id} className="doc-item"><div className="grow"><b>{x.name}</b> {x.is_new ? <span className="badge red">{t('New')}</span> : null}<div className="small muted">{t('From Vernyr')} · {fmtDate(x.uploaded_at)}</div></div>
+          <div key={x.id} className="doc-item"><div className="grow"><b>{vn(x.name)}</b> {x.is_new ? <span className="badge red">{t('New')}</span> : null}<div className="small muted">{t('From Vernyr')} · {fmtDate(x.uploaded_at)}</div></div>
             <div className="acts"><a className="btn xs" href={x.view_url} target="_blank" rel="noopener noreferrer" onClick={seen(x.id)}>{t('View')}</a><a className="btn xs" href={x.download_url} onClick={seen(x.id)}>{t('Download')}</a>
               {/draft/i.test(x.name) ? <button className="btn xs" onClick={() => openChatWith('document', x.id, x.name)}>{t('Send feedback')}</button> : null}</div></div>
         )) : <div className="empty-p">{t('Documents shared by Vernyr will appear here.')}</div>)
@@ -186,7 +186,7 @@ export function DocumentsPage({ initialTab }: { initialTab?: string }) {
         <div className="bd" style={{ paddingBottom: 6 }}><div className="chips-x" style={{ margin: 0 }}>{[{ key: 'all', name: 'All', items: inst.flatMap((c) => c.items) }, ...inst].map((c) => (
           <span key={c.key} className={`chip ${icat === c.key ? '' : 'off'}`} onClick={() => { ssSet('lep:icat', c.key); setIcat(c.key); }}>{t(c.name)} ({c.items.length})</span>))}</div></div>
         <div className="bd flush">{instItems.length ? instItems.map((x: Any) => (
-          <div key={x.id} className="doc-item"><div className="grow"><b>{t(x.name)}</b> {x.is_new ? <span className="badge red">{t('New')}</span> : null}<div className="small muted">{x.university || ''}{x.application_code ? <> · <span className="mono">{x.application_code}</span></> : null} · {fmtDate(x.uploaded_at)}</div></div>
+          <div key={x.id} className="doc-item"><div className="grow"><b>{t(vn(x.name))}</b> {x.is_new ? <span className="badge red">{t('New')}</span> : null}<div className="small muted">{x.university || ''}{x.application_code ? <> · <span className="mono">{x.application_code}</span></> : null} · {fmtDate(x.uploaded_at)}</div></div>
             <div className="acts"><a className="btn xs" href={x.view_url} target="_blank" rel="noopener noreferrer" onClick={seen(x.id)}>{t('View')}</a><a className="btn xs" href={x.download_url} onClick={seen(x.id)}>{t('Download')}</a></div></div>
         )) : <div className="empty-p">{t('Offer letters, invoices, agreements and other documents from your universities will appear here.')}</div>}</div></div>
       <p className="small muted">{t('Files are renamed automatically, for example')} <span className="mono">LE-S-2026-00012_Passport_v2.pdf</span>. {t('Verified documents cannot be removed or replaced.')}</p>
