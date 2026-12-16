@@ -117,7 +117,7 @@ export function readRate(v: unknown, field: string): Rate | null {
   if (value < 0 || (kind === 'percent' && value > 100)) throw fieldErr(field, kind === 'percent' ? 'A percentage is between 0 and 100' : 'The amount cannot be negative');
   return { kind, value, ...(kind === 'fixed' ? { currency: /^[A-Z]{3}$/.test(String(r.currency)) ? String(r.currency) : 'EUR' } : {}) };
 }
-export const rateOut = (r: ICommissionRate) => ({ id: String(r._id), university: r.university, country: r.country, bachelor: r.bachelor ?? null, master: r.master ?? null, updated_at: r.updatedAt });
+export const rateOut = (r: ICommissionRate) => ({ id: String(r._id), university: r.university, country: r.country, bachelor: r.bachelor ?? null, master: r.master ?? null, note: r.note ?? null, updated_at: r.updatedAt });
 export async function commissionOut(rows: IAgentCommission[]) {
   const st = await Student.find({ _id: { $in: rows.map((r) => r.student_id).filter(Boolean) } }).select('first_name middle_name last_name student_code').lean();
   return rows.map((r) => { const s = st.find((x) => String(x._id) === String(r.student_id));

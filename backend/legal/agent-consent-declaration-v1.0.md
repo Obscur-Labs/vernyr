@@ -63,7 +63,7 @@ I confirm that I have been given the Company's **Agent Constitution (Agent Partn
 
 ### 5. Commission: What the Portal Shows Is What I Get
 
-**5.1.** I understand that **the Commission shown on the Portal is the only Commission payable to me**. If the Portal does not show a Commission, none is payable (Clause 8.1).
+**5.1.** I understand that **the Commission shown on the Portal is the only Commission payable to me**. A percentage shown on the Portal is a percentage of the student's tuition fee, calculated as stated in Clause 8.5. If the Portal does not show a Commission, none is payable (Clause 8.1).
 
 **5.2.** I confirm that I have **not relied on any other rate or amount**, whether given in a call, meeting, WhatsApp message, email or earlier agreement, or by any person.
 
@@ -73,7 +73,7 @@ I confirm that I have been given the Company's **Agent Constitution (Agent Partn
 
 **5.5.** I understand that if an Institution reduces, refunds or takes back its commission, **I must repay the related Commission** within 30 days of written demand, or the Company may set it off (Clause 8.10).
 
-**5.6.** I understand that Commission covers only the study years shown on the Portal, and only the first study year if no year is mentioned (Clause 8.16).
+**5.6.** I understand that Commission is payable for the first study year only, unless the notes on the Portal for that entry say otherwise (Clause 8.16).
 
 **5.7.** I understand that a student belongs to me only under the agent-of-record rules. The Company's direct students need a signed Student Letter, and students with another agent need a signed Change of Agent Form (Clause 8.13).
 

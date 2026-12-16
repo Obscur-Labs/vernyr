@@ -276,7 +276,7 @@ function readRates(b: Record<string, unknown>) {
   const bachelor = A.readRate(b.bachelor, 'bachelor_value'), master = A.readRate(b.master, 'master_value');
   if (!bachelor && !master) errors.bachelor_value = 'Enter the commission';
   if (Object.keys(errors).length) throw bad('Please fix the highlighted fields', { errors });
-  return { university, country, bachelor, master };
+  return { university, country, bachelor, master, note: clean(b.note, 500) };
 }
 router.get('/commission-structure', handle(async (req, res) => res.json({ rows: (await CommissionRate.find({ is_deleted: false }).sort({ country: 1, university: 1 })).map(A.rateOut), can_edit: isAdmin(req) })));
 const same = (d: { university?: string; country?: string }, not?: unknown) => CommissionRate.exists({ is_deleted: false, university: new RegExp(`^${escRx(d.university!)}$`, 'i'), country: new RegExp(`^${escRx(d.country!)}$`, 'i'), ...(not ? { _id: { $ne: not } } : {}) });

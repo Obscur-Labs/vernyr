@@ -63,12 +63,12 @@ export const AgentCommission = mongoose.model<IAgentCommission>('AgentCommission
   is_deleted: { type: Boolean, default: false }, created_by: ref('User'), updated_by: ref('User'),
 }, { timestamps: true }));
 
-/** Commission structure: one list for every agent. `percent` = % of the commission the institution pays (Agent Constitution, Clause 8.5), `fixed` = an amount. */
+/** Commission structure: one list for every agent. `percent` = % of the first-year tuition fee the student paid, `fixed` = an amount (Agent Constitution, Clause 8.5). `note` = special terms, such as a later study year (Clause 8.16). */
 export interface Rate { kind: 'percent' | 'fixed'; value: number; currency?: string }
-export interface ICommissionRate extends Document { university: string; country: string; bachelor?: Rate | null; master?: Rate | null; is_deleted: boolean; updated_by?: Types.ObjectId; updatedAt: Date }
+export interface ICommissionRate extends Document { university: string; country: string; bachelor?: Rate | null; master?: Rate | null; note?: string; is_deleted: boolean; updated_by?: Types.ObjectId; updatedAt: Date }
 const rate = { type: new Schema<Rate>({ kind: { type: String, enum: ['percent', 'fixed'] }, value: Number, currency: String }, { _id: false }), default: null };
 export const CommissionRate = mongoose.model<ICommissionRate>('CommissionRate', new Schema<ICommissionRate>({
-  university: { type: String, required: true }, country: { type: String, required: true }, bachelor: rate, master: rate, is_deleted: { type: Boolean, default: false }, updated_by: ref('User'),
+  university: { type: String, required: true }, country: { type: String, required: true }, bachelor: rate, master: rate, note: String, is_deleted: { type: Boolean, default: false }, updated_by: ref('User'),
 }, { timestamps: true }));
 
 /** Chat between the agent and the counsellor: one thread per student, and one without a student for general questions. A message can name one application (its App ID). */

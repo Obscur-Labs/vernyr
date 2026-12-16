@@ -92,7 +92,7 @@ export function Agents({ tab }: { tab: string }) {
 
 // ---------- commission structure ----------
 const rate = (r: Any | null) => (r ? (r.kind === 'percent' ? `${r.value}%` : money(r.value, r.currency)) : '-');
-const KIND: [string, string][] = [['percent', 'Percent (%)'], ['fixed', 'Fixed amount']];
+const KIND: [string, string][] = [['percent', '% of tuition fee'], ['fixed', 'Fixed amount']];
 const rateFields = (p: string, label: string, show: (v: Vals) => boolean): Field[] => [
   { k: `${p}_kind`, label: `${label}: type`, type: 'select', noBlank: true, opts: KIND, col: 1, show },
   { k: `${p}_value`, label: `${label}: commission`, type: 'number', min: 0, step: 0.01, col: 3, show, help: p === 'both' ? undefined : 'Empty = no commission' },
@@ -102,14 +102,15 @@ async function structureForm(row: Any | null, reload: () => void) {
   const same = !row || JSON.stringify(row.bachelor) === JSON.stringify(row.master);
   const flat = (p: string, r: Any | null) => ({ [`${p}_kind`]: r?.kind ?? 'percent', [`${p}_value`]: r?.value ?? '', [`${p}_currency`]: r?.currency ?? 'EUR' });
   const out = (v: Vals, p: string) => (v[`${p}_value`] === null || v[`${p}_value`] === '' || v[`${p}_value`] === undefined ? null : { kind: v[`${p}_kind`], value: v[`${p}_value`], currency: v[`${p}_currency`] });
-  const r = await formModal({ title: row ? 'Edit commission' : 'Add commission', values: { university: row?.university, country: row?.country, same, ...flat('both', row?.bachelor), ...flat('bachelor', row?.bachelor), ...flat('master', row?.master) },
+  const r = await formModal({ title: row ? 'Edit commission' : 'Add commission', values: { university: row?.university, country: row?.country, note: row?.note, same, ...flat('both', row?.bachelor), ...flat('bachelor', row?.bachelor), ...flat('master', row?.master) },
     fields: [
       { k: 'university', label: 'University / Institution', req: true, col: 3, list: universities(), maxlength: 150 }, { k: 'country', label: 'Country', req: true, col: 3, list: M.countries().map((c) => c.name), maxlength: 80 },
       { k: 'same', label: 'Same commission for Bachelor and Master', type: 'checkbox', col: 6 },
       ...rateFields('both', 'Bachelor and Master', (v) => !!v.same), ...rateFields('bachelor', 'Bachelor', (v) => !v.same), ...rateFields('master', 'Master', (v) => !v.same),
+      { k: 'note', label: 'Notes for the agent (optional)', type: 'textarea', rows: 2, col: 6, maxlength: 500, placeholder: 'Example: 5% also for the second study year', help: 'Special terms count only when they are written here. Without a note, only the first study year is paid.' },
     ],
     save: (v) => {
-      const body = { university: v.university, country: v.country, bachelor: out(v, v.same ? 'both' : 'bachelor'), master: out(v, v.same ? 'both' : 'master') };
+      const body = { university: v.university, country: v.country, note: v.note, bachelor: out(v, v.same ? 'both' : 'bachelor'), master: out(v, v.same ? 'both' : 'master') };
       return row ? PUT(`/commission-structure/${row.id}`, body) : POST('/commission-structure', body);
     } });
   if (r) { toast('Saved. All agents see it now.', 'ok'); reload(); }
@@ -122,9 +123,9 @@ function Structure() {
   const del = async (r: Any) => { if (await confirmBox(`Delete the commission of ${r.university}? Agents no longer see it.`, { danger: true, ok: 'Delete' })) run(() => DEL(`/commission-structure/${r.id}`), 'Deleted', reload); };
   return (
     <div className="card">
-      <div className="filters"><input aria-label="Search" placeholder="Search university or country" value={q} onChange={(e) => setQ(e.target.value)} /><span className="grow" /><span className="small muted">Every agent sees this table in the agent portal. A percentage is a share of the commission received from the university (Clause 8.5).</span>{d.can_edit ? <button className="btn sm primary" onClick={() => structureForm(null, reload)}>Add</button> : null}</div>
-      {rows.length ? <div className="table-wrap"><table className="t cards"><thead><tr><th>University / Institution</th><th>Country</th><th>Bachelor</th><th>Master</th><th>Updated</th>{d.can_edit ? <th /> : null}</tr></thead><tbody>{rows.map((r: Any) => (
-        <tr key={r.id}><td data-label="University"><b>{r.university}</b></td><td data-label="Country">{r.country}</td><td data-label="Bachelor">{rate(r.bachelor)}</td><td data-label="Master">{rate(r.master)}</td><td data-label="Updated" className="small muted">{fmtDate(r.updated_at)}</td>
+      <div className="filters"><input aria-label="Search" placeholder="Search university or country" value={q} onChange={(e) => setQ(e.target.value)} /><span className="grow" /><span className="small muted">Every agent sees this table in the agent portal. A percentage is of the first-year tuition fee (Clause 8.5).</span>{d.can_edit ? <button className="btn sm primary" onClick={() => structureForm(null, reload)}>Add</button> : null}</div>
+      {rows.length ? <div className="table-wrap"><table className="t cards"><thead><tr><th>University / Institution</th><th>Country</th><th>Bachelor</th><th>Master</th><th>Notes</th><th>Updated</th>{d.can_edit ? <th /> : null}</tr></thead><tbody>{rows.map((r: Any) => (
+        <tr key={r.id}><td data-label="University"><b>{r.university}</b></td><td data-label="Country">{r.country}</td><td data-label="Bachelor">{rate(r.bachelor)}</td><td data-label="Master">{rate(r.master)}</td><td data-label="Notes" className="small" style={{ whiteSpace: 'pre-line', maxWidth: 280 }}>{r.note || '-'}</td><td data-label="Updated" className="small muted">{fmtDate(r.updated_at)}</td>
           {d.can_edit ? <td className="nowrap"><button className="btn xs" onClick={() => structureForm(r, reload)}>Edit</button> <button className="btn xs danger" onClick={() => del(r)}>Delete</button></td> : null}</tr>))}</tbody></table></div> : <div className="empty">{d.rows.length ? 'No match' : 'No commission added yet'}</div>}
     </div>
   );

@@ -86,7 +86,7 @@ This Book is the complete set of rules between La Europa Education and every age
 
 **Please read this first.** This is a binding business contract. Read every page before you sign. Only you sign it; we do not sign it. You accept it by signing the separate Agent Declaration & Consent on the Portal, with your typed name and an email OTP (Clause 1.6). It becomes binding on us when we activate your Agent Account (Clause 1.7). The most important point: you are an independent business and you are fully responsible for your students, your staff and your conduct. We are not responsible for you, for your students or for any decision of an Institution or Authority.
 
-**Commission in one line:** the Commission shown on the Portal is the Commission you get. A rate or amount said or written anywhere else does not count (Clause 8.1).
+**Commission in one line:** the Commission shown on the Portal is the Commission you get. A percentage means a percentage of the student's first-year tuition fee (Clauses 8.5 and 8.16). A rate or amount said or written anywhere else does not count (Clause 8.1).
 
 **Contents of the Agent Rule Book**
 
@@ -354,7 +354,7 @@ The typed name, confirmed by the OTP, is your acceptance in electronic form. Und
 
 (a) once Clause 8.3 is met, we pay the Commission shown on the Portal, not more and not less, subject only to the other Clauses of this Chapter (such as tax, clawback and changes);
 
-(b) if the Portal shows no Commission for an Institution, country, course level, intake or study year, no Commission is payable for it;
+(b) if the Portal shows no Commission for an Institution, country, course level or intake, no Commission is payable for it;
 
 (c) no rate or amount given anywhere else counts, whether in a call, meeting, WhatsApp message, email, brochure, social media post or earlier agreement, and whether given by our staff, another agent or an Institution; and
 
@@ -374,7 +374,7 @@ The typed name, confirmed by the OTP, is your acceptance in electronic form. Und
 
 **8.4 Pay when paid.** We pay Commission only after we receive the related Institution Commission. If an Institution does not pay us, pays late, or pays less, your Commission is not payable, is delayed, or is reduced in the same proportion. We are not obliged to take legal action against an Institution to recover Institution Commission.
 
-**8.5 Basis of calculation.** Where the Commission Table states a percentage, it is a percentage of the Institution Commission we actually receive for the student, after deducting bank charges, currency conversion costs and any tax withheld by the Institution or its country. Where the Commission Table states a fixed amount, that amount is payable when Clause 8.3 is met.
+**8.5 Basis of calculation.** Where the Commission Table states a percentage, it is a percentage of the student's tuition fee, not of the Institution Commission. For example, 17% means 17% of the tuition fee. "Tuition fee" here means the tuition fee for the first study year (or for a later year, if a note under Clause 8.16 says so) that the student has actually paid to the Institution, after any scholarship, discount, waiver or refund, and on which the Institution pays us. It does not include application, registration, accommodation, insurance or any other fee. If bank charges, currency conversion costs or tax withheld abroad reduce the Institution Commission we receive, your Commission is reduced in the same proportion. Where the Commission Table states a fixed amount, that amount is payable when Clause 8.3 is met.
 
 **8.6 Statement and invoice.** The Portal shows a Commission statement for each Agent Student. When Commission becomes payable, you must raise an invoice in the name of Euroverse Service LLP (a GST tax invoice if you are registered for GST) within 30 days. Schedule A2 sets out the details.
 
@@ -382,7 +382,7 @@ The typed name, confirmed by the OTP, is your acceptance in electronic form. Und
 
 **8.8 Taxes.** We deduct tax at source from Commission as required by the Income-tax law in force (from 1 April 2026, the Income-tax Act 2025). You are responsible for your own income tax and GST. For an Agent outside India, we deduct tax as required by Indian law, and apply any lower rate under a tax treaty only if you give us the documents the law requires (such as a tax residency certificate).
 
-**8.9 Currency.** Commission is paid in Indian rupees unless the Commission Table says otherwise. Where Institution Commission is received in a foreign currency, your Commission is calculated on the rupee amount we actually receive. Bank charges for payments to accounts outside India are borne by you.
+**8.9 Currency.** Commission is paid in Indian rupees unless the Commission Table says otherwise. Where the tuition fee is in a foreign currency, your Commission is converted into rupees at the exchange rate our bank applies when we receive the Institution Commission. Bank charges for payments to accounts outside India are borne by you.
 
 **8.10 Clawback.** If an Institution reduces, reverses, refunds or claws back any Institution Commission (for example because the student withdraws, receives a fee refund, or is found to have used false documents), you must repay the related Commission within 30 days of our written demand. We may also set off the amount against any other amount we owe you.
 
@@ -426,7 +426,7 @@ The typed name, confirmed by the OTP, is your acceptance in electronic form. Und
 
 **8.15 Full payment.** Commission is your full payment for all your work for an Agent Student. No bonus, incentive or other payment is due unless it is shown on the Portal.
 
-**8.16 Later study years.** Commission is payable only for the study years shown in the Commission Table. If an entry does not mention study years, it covers the first study year only. Where later years are shown, the Commission for each year is earned separately, when the student continues and we receive the Institution Commission for that year.
+**8.16 First study year only.** Commission is payable for the first study year only. If anything different applies to an entry (for example, Commission for a later year), it is written in the notes of that entry on the Portal, and the note then applies. Without such a note, nothing is payable for later years. Where a note gives Commission for a later year, it is earned separately, when the student continues and we receive the Institution Commission for that year.
 
 **8.17 Expected amounts.** An amount that the Portal shows as expected, estimated or pending is for information only. It becomes due only when Clause 8.3 is met and the Commission statement for it is issued under Schedule A2.
 
@@ -788,11 +788,11 @@ Each Schedule below is part of the Agent Rule Book in Part B. Clauses in a Sched
 
 #### 2. The Commission Table
 
-**2.1 What it shows.** For each entry, the Commission Table on the Portal shows: the Institution (or group of Institutions) and country; the course level, intake and study years covered, where relevant; the Commission as a percentage of Institution Commission received or as a fixed amount; the Commission Event; any conditions; and the date from which the entry applies.
+**2.1 What it shows.** For each entry, the Commission Table on the Portal shows: the Institution (or group of Institutions) and country; the course level and intake, where relevant; the Commission as a percentage of the tuition fee or as a fixed amount; the Commission Event; any conditions or special terms, written as notes; and the date from which the entry applies.
 
 **2.2 Version record.** The Portal keeps a dated record of every version of the Commission Table, and each student's file shows which version applies (Agent Rule Book, Clause 8.2).
 
-**2.3 Not shown means not payable.** If an Institution, course level, intake or study year is not shown in the Commission Table, no Commission is payable for it. If you want to submit a student to an Institution that is not shown, ask us first. Commission is payable for that student only if an entry appears on the Portal before the application is submitted.
+**2.3 Not shown means not payable.** If an Institution, course level or intake is not shown in the Commission Table, no Commission is payable for it. If you want to submit a student to an Institution that is not shown, ask us first. Commission is payable for that student only if an entry appears on the Portal before the application is submitted.
 
 **2.4 Check before you submit.** Check the Commission Table on the Portal before you submit each application. If an entry is not clear, ask us through the Portal before submitting.
 
@@ -802,11 +802,11 @@ Each Schedule below is part of the Agent Rule Book in Part B. Clauses in a Sched
 
 **3.1 Typical events.** Unless the Commission Table states otherwise, the Commission Event for an Agent Student is the latest of: the student's enrolment at the Institution; the student's payment of the tuition fee required by the Institution; the end of the Institution's withdrawal or refund period (sometimes called the census date); and the Institution's confirmation to us that Institution Commission is payable.
 
-**3.2 Instalments.** Where an Institution pays Institution Commission in instalments (for example per year or per semester), your Commission is paid in matching instalments after each Institution payment is received, for the study years shown in the Commission Table only (Agent Rule Book, Clause 8.16).
+**3.2 Instalments.** Where an Institution pays Institution Commission in instalments (for example per year or per semester), your Commission is paid in matching instalments after each Institution payment is received, for the first study year only, unless a note in the Commission Table says otherwise (Agent Rule Book, Clause 8.16).
 
 #### 4. Commission statement
 
-**4.1 On the Portal.** When we receive Institution Commission for an Agent Student, the Portal shows a Commission statement with: the student; the Institution and intake; the Institution Commission received (in rupees, after deductions); the applicable Commission Table entry; and your Commission amount.
+**4.1 On the Portal.** When we receive Institution Commission for an Agent Student, the Portal shows a Commission statement with: the student; the Institution and intake; the tuition fee used for the calculation; the applicable Commission Table entry; the exchange rate, if any; and your Commission amount.
 
 **4.2 Queries.** If you think a statement is wrong, raise a query on the Portal within 30 days of the statement date. We will reply within 15 Working Days.
 
@@ -858,9 +858,9 @@ Each Schedule below is part of the Agent Rule Book in Part B. Clauses in a Sched
 
 | Step | Example |
 | --- | --- |
-| Commission shown on the Portal on the day the application is submitted | 50% of Institution Commission received |
-| Institution Commission we receive, after bank charges, currency conversion and tax withheld abroad | ₹1,00,000 |
-| Your Commission | ₹50,000 |
+| Commission shown on the Portal on the day the application is submitted | 17% of the tuition fee |
+| Tuition fee paid by the student for the first study year, after scholarship or discount | €10,000 |
+| Your Commission | 17% of €10,000 = €1,700 (₹1,70,000 if the bank's exchange rate is ₹100 for €1) |
 | Tax deducted at source (Clause 7.1) | Deducted from your Commission at the rate required by law |
 | When we pay | Within 15 Working Days after we receive the Institution Commission and your valid invoice, whichever is later |
 
@@ -1254,7 +1254,7 @@ Parent / guardian signature (if the student is under 18): ______________________
 
 **5.1 Version 1.0** (Ref LEE/AGT/2027/01), effective 1 January 2027: first Agent Constitution, replacing earlier sub-agent and referral partner agreements for students submitted after activation (Agent Rule Book, Clause 1.11). Commission and Service Charges moved to Tables published on the Portal. Signed once by electronic signature.
 
-**5.2 Version 1.1** (Ref LEE/AGT/2027/01), effective 1 January 2027: replaces Version 1.0. Makes the Portal the only source of Commission (Clause 8.1); adds rules on later study years, expected amounts, clear mistakes and Student Promotions (Clauses 8.16 to 8.20); adds our values (A.4), the Agent's Acknowledgement (Chapter 20) and an example calculation (Schedule A2, Clause 10.1); replaces the Execution Page and Aadhaar eSign with the separate Agent Declaration & Consent signed on the Portal by typed name and email OTP (Clause 1.6); makes clear that student consent is taken only by the Agent and not by us (Clause 6.4); and aligns the Book with the Student Constitution, Version 3.0.
+**5.2 Version 1.1** (Ref LEE/AGT/2027/01), effective 1 January 2027: replaces Version 1.0. Makes the Portal the only source of Commission (Clause 8.1); adds rules on the first-year limit and notes, expected amounts, clear mistakes and Student Promotions (Clauses 8.16 to 8.20); adds our values (A.4), the Agent's Acknowledgement (Chapter 20) and an example calculation (Schedule A2, Clause 10.1); replaces the Execution Page and Aadhaar eSign with the separate Agent Declaration & Consent signed on the Portal by typed name and email OTP (Clause 1.6); states that a percentage is a percentage of the tuition fee (Clause 8.5); makes clear that student consent is taken only by the Agent and not by us (Clause 6.4); and aligns the Book with the Student Constitution, Version 3.0.
 
 *© Euroverse Service LLP. All rights reserved.*
 
