@@ -11,7 +11,7 @@ import { AuditLog } from '../models/Audit';
 import { nextCode } from '../models/Timeline';
 import { signedFileUrl, uploadBuffer, type MediaResourceType } from '../config/cloudinary';
 import { env } from '../config/env';
-import { HttpError, bad, clean, fieldErr, fullName, isEmail, normPhone, num, oid, timeline } from './crm';
+import { HttpError, bad, clean, decrypt, encrypt, fieldErr, fullName, isEmail, normPhone, num, oid, timeline } from './crm';
 import { ALLOWED, checkFile } from './files';
 import { agentMail, plainCode } from './agentNotify';
 
@@ -78,6 +78,34 @@ export async function findDuplicate(phone?: string, email?: string) {
 
 export const agentAudit = (req: Request, a: IAgent, action: string, type: string, id: unknown, label: string) =>
   AuditLog.create({ user_id: a._id, action, entity_type: type, entity_id: id ? String(id) : undefined, entity_label: label, ip: req.ip, user_agent: String(req.headers['user-agent'] ?? '').slice(0, 200), actor_type: 'agent' }).catch(() => {});
+
+// ---------- bank account for the commission ----------
+const BANK_FIELDS = ['country', 'account_name', 'bank_name', 'branch', 'account_no', 'ifsc', 'account_type', 'swift'] as const;
+export type Bank = Partial<Record<(typeof BANK_FIELDS)[number], string>>;
+export function readBank(b: Body): Bank {
+  const code = (v: unknown) => String(v ?? '').replace(/[\s-]/g, '').toUpperCase().slice(0, 40) || undefined;
+  const india = b.country !== 'Other';
+  const d: Bank = { country: india ? 'India' : 'Other', account_name: clean(b.account_name, 120), bank_name: clean(b.bank_name, 120), branch: clean(b.branch, 150), account_no: code(b.account_no), swift: code(b.swift),
+    ...(india ? { ifsc: code(b.ifsc), account_type: b.account_type === 'Savings' ? 'Savings' : 'Current' } : {}) };
+  const errors: Record<string, string> = {};
+  if (!d.account_name) errors.account_name = 'Enter the name on the account';
+  if (!d.bank_name) errors.bank_name = 'Enter the name of the bank';
+  if (!(india ? /^\d{6,18}$/ : /^[A-Z0-9]{5,34}$/).test(d.account_no ?? '')) errors.account_no = 'Enter a valid account number';
+  else if (code(b.account_no_again) !== d.account_no) errors.account_no_again = 'The account numbers are not the same';
+  if (india && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(d.ifsc ?? '')) errors.ifsc = 'Enter a valid IFSC, for example HDFC0001234';
+  if ((d.swift || !india) && !/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(d.swift ?? '')) errors.swift = 'Enter a valid SWIFT / BIC code';
+  if (Object.keys(errors).length) throw bad('Please fix the highlighted fields', { errors });
+  return d;
+}
+export const sealBank = (d: Bank, changed: boolean) => ({ data: encrypt(JSON.stringify(d)), last4: d.account_no!.slice(-4), updated_at: new Date(), changed });
+export function openBank(a: IAgent): Bank | null {
+  if (!a.bank) return null;
+  const s = decrypt(a.bank.data);
+  if (!s) throw new HttpError(410, 'The bank details cannot be read any more. Please ask the agent to enter them again.');
+  return JSON.parse(s) as Bank;
+}
+/** What may be shown without the full number. */
+export const bankInfo = (a: IAgent) => (a.bank ? { last4: a.bank.last4, updated_at: a.bank.updated_at, changed: a.bank.changed } : null);
 
 // ---------- commission ----------
 export function readRate(v: unknown, field: string): Rate | null {

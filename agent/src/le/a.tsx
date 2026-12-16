@@ -12,7 +12,7 @@ export type Any = Record<string, any>;
 export interface AMe {
   id: string; code: string; name: string; company: string; email: string; signed: boolean; signed_at: string | null; country_code: string; phone: string;
   details: { company: string; registration: string; address: string; email: string; phone: string; signatory: string; code: string };
-  counsellor: { name: string } | null; unread_chat: number; unread_news: number; idle_min: number;
+  counsellor: { name: string } | null; bank: boolean; unread_chat: number; unread_news: number; idle_min: number;
 }
 interface State { me: AMe | null; loaded: boolean; load: () => Promise<void> }
 export const useMe = create<State>((set) => ({

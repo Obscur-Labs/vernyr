@@ -53,7 +53,7 @@ router.get('/agents/:id', handle(async (req, res) => {
     StudentDocument.find({ student_id: { $in: ids }, is_deleted: false, status: 'Uploaded' }).select('student_id').lean()]);
   const count = (l: { student_id?: unknown }[], id: unknown) => l.filter((x) => String(x.student_id) === String(id)).length;
   const open = new Set(students.filter((s) => canSeeStudent(req, s)).map((s) => String(s._id)));
-  res.json({ ...row(a, names), unread: unread.filter((m) => !m.student_id || open.has(String(m.student_id))).length,
+  res.json({ ...row(a, names), bank: A.bankInfo(a), unread: unread.filter((m) => !m.student_id || open.has(String(m.student_id))).length,
     students: students.map((s) => ({ id: String(s._id), code: s.student_code, name: fullName(s), email: s.email ?? null, phone: s.phone ?? null, status: s.status, counsellor: nameIn(names, s.primary_counsellor_id),
       applications: count(apps, s._id), open_requests: count(reqs, s._id), documents_to_check: count(docs, s._id), created_at: (s as unknown as { createdAt: Date }).createdAt, can_open: seesAll(req) || String(s.primary_counsellor_id) === req.user!.id })),
     agreement: signed ? { doc_code: signed.doc_code, version: signed.version, typed_name: signed.typed_name, signed_at: signed.signed_at, sha256: signed.pdf_sha256, ip: (signed.data as { ip?: string }).ip ?? null, details: (signed.data as { details?: unknown }).details } : null,
@@ -197,6 +197,15 @@ router.get('/agents/:id/chat/files/:fid/open', handle(async (req, res) => {
   if (!f || f.agentId !== req.params.id) throw notFound('File');
   await loadThread(req, f.studentId);
   res.json({ url: fileUrl(f.file) });
+}));
+
+// ---------- bank account: the full number only for those who pay the commission, and every look is recorded ----------
+router.get('/agents/:id/bank', handle(async (req, res) => {
+  officeOnly(req);
+  const a = await load(req), bank = A.openBank(a);
+  if (!bank) throw notFound('Bank details');
+  await audit(req, 'View sensitive', 'Agent', a._id, `Bank details of ${a.company_name}`);
+  res.json({ ...bank, ...A.bankInfo(a) });
 }));
 
 // ---------- commission entries ----------

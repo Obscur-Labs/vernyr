@@ -259,6 +259,16 @@ async function main() {
   for (const x of [{}, { otp_id: { $ne: null }, code: { $ne: null } }, { otp_id: sent.otp_id, code: 'abcdef' }, { otp_id: otherCode.otp_id, code: '000000' }])
     signTries.push(await SIGN.sign({ ip: '127.0.0.1', headers: {} }, ag3, { ...signBody, ...x }, 600).then(() => 'signed', (e) => e.constructor.name));
   check('the agreement cannot be signed without the right email code', signTries.every((x) => x === 'CodeError') && (await AgentSignedDocument.countDocuments({})) === 0, signTries.join(' '));
+  const bankBody = { country: 'India', account_name: 'One Co', bank_name: 'Bank', account_no: '123456789012', account_no_again: '123456789012', ifsc: 'HDFC0001234' };
+  const putBank = async (x) => (await a1('/bank', { method: 'PUT', body: JSON.stringify({ ...bankBody, ...x }) })).status;
+  const bankNoPw = [await putBank({}), await putBank({ password: 'wrong' }), await putBank({ password: { $ne: null } })];
+  check('bank details cannot be changed without the password', bankNoPw.every((x) => x === 400), bankNoPw.join(' '));
+  const bankOk = await putBank({ password: 'Secret#12345' });
+  const bankRaw = JSON.stringify(await Agent.findById(ag1._id).lean()), bankOut = await (await a1('/bank')).text();
+  check('the bank account number is stored encrypted and never sent back in full', bankOk === 200 && !bankRaw.includes('123456789012') && bankOut.includes('9012') && !bankOut.includes('123456789012'), 'status ' + bankOk);
+  const bossLogin = await login('other.c', 'Secret#12345', 'crm');
+  const bankStaff = [(await api(`/api/agents/${ag1._id}/bank`, {}, bossLogin.token)).status, (await api(`/api/agents/${ag1._id}/bank`, {}, c.token)).status];
+  check('a counsellor cannot read the bank account of an agent', !!bossLogin.token && bankStaff.every(refused), bankStaff.join(' '));
   // ag1's counsellor is not Cara
   const caraAgents = await json(await api('/api/agents', {}, c.token));
   const caraOne = []; for (const u of ['', '/chat', '/chat/general', '/chat/' + own1._id, '/agreement.pdf']) caraOne.push((await api(`/api/agents/${ag1._id}${u}`, {}, c.token)).status);

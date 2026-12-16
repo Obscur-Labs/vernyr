@@ -24,7 +24,7 @@ import * as INFO from '../services/infoForm';
 import * as SIGN from '../services/agentSign';
 import * as A from '../services/agents';
 import { courseDetail, searchCourses, searchFilters } from '../services/courseSearch';
-import { agentText } from '../services/agentNotify';
+import { agentMail, agentText } from '../services/agentNotify';
 import { send as sendMailWithFile } from '../services/mailer';
 import { NO_UPLOAD, appOut, docReason, hit, typeInfo } from './portal';
 import { checkPassword } from './agentAuth';
@@ -53,7 +53,7 @@ const studentName = (s: Any) => fullName(s as { first_name?: string });
 // ---------- me ----------
 async function meOut(a: IAgent) {
   const [c, unread, news] = await Promise.all([a.counsellor_id ? User.findById(a.counsellor_id).select('name').lean() : null, A.chatUnread(a._id, 'agent'), Notification.countDocuments({ userId: a._id, read: false })]);
-  return { id: String(a._id), code: a.agent_code, name: a.signatory_name, company: a.company_name, email: a.email, signed: !!a.signed_at, signed_at: a.signed_at ?? null, details: SIGN.details(a), country_code: a.country_code, phone: a.phone,
+  return { id: String(a._id), code: a.agent_code, name: a.signatory_name, company: a.company_name, email: a.email, signed: !!a.signed_at, signed_at: a.signed_at ?? null, details: SIGN.details(a), country_code: a.country_code, phone: a.phone, bank: !!a.bank,
     counsellor: c ? { name: c.name } : null, unread_chat: unread, unread_news: news, idle_min: Number(await getSetting('portal_idle_min')) || 60 };
 }
 router.get('/me', h(async (req, res) => res.json(await meOut(req.agent))));
@@ -133,6 +133,7 @@ router.get('/dashboard', h(async (req, res) => {
     AgentCommission.find({ agent_id: req.agent._id, is_deleted: false }).select('currency status amount').lean(),
     Notification.find({ userId: req.agent._id }).sort({ createdAt: -1 }).limit(8).lean(), workNames()]);
   const todo = [
+    ...(req.agent.bank ? [] : [{ text: 'Add your bank details, so that Vernyr can pay your commission', link: '/account' }]),
     ...requests.filter((r) => r.status === 'Info needed').map((r) => ({ text: `${nm.get(String(r.student_id))}: your counsellor needs more information for ${A.appCode(r)}`, link: `/chat?student=${r.student_id}&app=${r._id}` })),
     ...rejected.map((d) => ({ text: `${nm.get(String(d.student_id))}: ${d.title || N.name(d.document_type_id)} was not accepted${docReason(d) ? ` (${docReason(d)})` : ''}`, link: `/students/${d.student_id}?tab=documents` })),
   ];
@@ -420,6 +421,26 @@ router.post('/requests/:rid/cancel', h(async (req, res) => {
   const s = await Student.findById(q.student_id).select('primary_counsellor_id').lean();
   await tell(req.agent, 'request', `Agent ${req.agent.company_name} cancelled application ${A.appCode(q)}`, '/requests', s?.primary_counsellor_id);
   await A.agentAudit(req, req.agent, 'Update', 'ApplicationRequest', q._id, 'Cancelled');
+  res.json({ ok: true });
+}));
+
+// ---------- bank account for the commission ----------
+router.get('/bank', h(async (req, res) => {
+  const b = A.openBank(req.agent);
+  res.json({ bank: b && { ...b, account_no: `•••• ${req.agent.bank!.last4}`, updated_at: req.agent.bank!.updated_at } });
+}));
+// a stolen session must not be enough to send the commission to another account: password, and an email to the agent
+router.put('/bank', h(async (req, res) => {
+  const a = req.agent, b = req.body ?? {};
+  hit(`pw:${a._id}`, 10, 3600e3);
+  const d = A.readBank(b), before = a.bank?.last4;
+  if (!(await a.comparePassword(String(b.password ?? '').slice(0, 200)))) throw fieldErr('password', 'The password is not correct');
+  a.bank = A.sealBank(d, !!before); await a.save();
+  const line = before ? `changed from •••• ${before} to •••• ${a.bank.last4}` : `added (•••• ${a.bank.last4})`;
+  await A.agentAudit(req, a, 'Update', 'Agent', a._id, `Bank details ${line}`);
+  await notifyAdmins('agent', `Agent ${a.company_name}: bank details ${line}.${before ? ' Confirm it with the agent by phone before you pay.' : ''}`, `/agents/${a._id}?tab=commission`);
+  await agentMail({ to: String(a.email), subject: `Your bank details were ${before ? 'changed' : 'added'}`, title: before ? 'Bank details changed' : 'Bank details added', greeting: a.signatory_name,
+    lines: [`Vernyr will pay your commission to the account ending in ${a.bank.last4}.`, 'If this was not you, change your password and tell Vernyr immediately.'] }).catch((e) => console.error('[agent bank mail]', e));
   res.json({ ok: true });
 }));
 

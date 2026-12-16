@@ -16,12 +16,15 @@ export interface IAgent extends Document, Omit<AccountBase, 'password'> {
   password?: string; agent_code?: string; status: (typeof AGENT_STATUS)[number]; company_name: string; country_code: string; registration_no?: string; address?: string; signatory_name?: string;
   city?: string; request_message?: string; requested_at?: Date; reject_reason?: string; suspend_reason?: string; counsellor_id?: Types.ObjectId; signed_at?: Date; lastLoginAt?: Date;
   inviteTokenHash?: string; inviteExpiresAt?: Date; inviteSentAt?: Date; approved_by?: Types.ObjectId; updatedAt: Date;
+  /** Where the commission is paid. `data` is the encrypted record (services/agents.ts), only the last 4 digits are readable. */
+  bank?: { data: string; last4: string; updated_at: Date; changed: boolean };
 }
 const AgentSchema = new Schema<IAgent>({
   ...(accountFields as object), password: String,
   agent_code: { type: String, unique: true, sparse: true }, status: { type: String, enum: AGENT_STATUS, default: 'Requested', index: true }, company_name: { type: String, required: true, trim: true },
   country_code: { type: String, default: '+91' }, registration_no: String, address: String, signatory_name: String, city: String, request_message: String, requested_at: Date, reject_reason: String,
   suspend_reason: String, counsellor_id: { ...ref('User'), index: true }, signed_at: Date, lastLoginAt: Date, inviteTokenHash: { type: String, index: true }, inviteExpiresAt: Date, inviteSentAt: Date, approved_by: ref('User'),
+  bank: { type: new Schema({ data: String, last4: String, updated_at: Date, changed: Boolean }, { _id: false }), default: undefined },
 }, { timestamps: true });
 applyAccountBehaviour(AgentSchema as unknown as Schema);
 const Agent = mongoose.model<IAgent>('Agent', AgentSchema);

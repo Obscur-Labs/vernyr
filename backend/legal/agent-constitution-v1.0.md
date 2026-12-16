@@ -288,7 +288,7 @@ This Book is the complete set of rules between Vernyr and every agent. It is arr
 
 **3.3 Order of payment.** An entry is Pending until the enrolment and the payment from the Institution are confirmed, then Approved, and then Paid.
 
-**3.4 Bank details.** You give your bank details to your Counsellor in writing. Vernyr may ask you to confirm a change of bank details in a second way before it pays.
+**3.4 Bank details.** You enter your bank details in the agent portal (Account) and keep them correct. Vernyr may ask you to confirm a change of bank details in a second way before it pays.
 
 ### SCHEDULE 4: ADVERTISING AND CONDUCT
 

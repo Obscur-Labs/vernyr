@@ -7,7 +7,7 @@ import { DEL, GET, POST, PUT, SEND, download } from './api';
 import { ago, fmtDT, fmtDate, money, qs } from './format';
 import { formModal, toFormData, type Field, type Vals } from './form';
 import { M, useMeta } from './meta';
-import { confirmBox, showError, toast } from './ui';
+import { Modal, confirmBox, openOverlay, showError, toast } from './ui';
 import { usePhone } from './phone';
 import { openFile } from './portalcrm';
 
@@ -233,6 +233,23 @@ function AgentChat({ id, read }: { id: string; read: () => void }) {
   );
 }
 
+async function showBank(a: Any) {
+  try {
+    const b = await GET(`/agents/${a.id}/bank`);
+    openOverlay((close) => (
+      <Modal title={`Bank account: ${a.company_name}`} size="sm" close={close} foot={<button className="btn" onClick={close}>Close</button>}>
+        {b.changed ? <div className="warn-box" style={{ marginBottom: 12 }}>The agent changed these details on {fmtDT(b.updated_at)}. Confirm them by phone before you pay.</div> : null}
+        <div className="kv"><Kv k="Account holder" full>{b.account_name}</Kv><Kv k="Account number" full><b className="mono">{b.account_no}</b></Kv>{b.country === 'India' ? <><Kv k="IFSC"><b className="mono">{b.ifsc}</b></Kv><Kv k="Account type">{b.account_type}</Kv></> : null}
+          <Kv k="SWIFT / BIC">{b.swift}</Kv><Kv k="Bank">{b.bank_name}</Kv><Kv k="Branch">{b.branch}</Kv><Kv k="Saved on">{fmtDT(b.updated_at)}</Kv></div>
+      </Modal>));
+  } catch (e) { showError(e); }
+}
+function BankLine({ a }: { a: Any }) {
+  return (
+    <div className="card" style={{ marginBottom: 16 }}><div className="hd"><h2 className="grow">Bank account</h2>{a.bank ? <span className="small">Account •••• {a.bank.last4}, saved {fmtDate(a.bank.updated_at)}{a.bank.changed ? <> <span className="badge orange">Changed by the agent</span></> : null}</span> : <span className="small muted">The agent has not added bank details yet</span>}
+      {a.bank && a.can.commission ? <button className="btn sm" onClick={() => showBank(a)}>Show bank details</button> : null}</div></div>
+  );
+}
 function Commissions({ a, reload }: { a: Any; reload: () => void }) {
   const form = async (c: Any | null) => {
     const r = await formModal({ title: c ? 'Edit commission' : 'Add commission', saveLabel: 'Save', values: c ? { ...c, file: undefined } : { currency: 'EUR', status: 'Pending' },
@@ -246,11 +263,11 @@ function Commissions({ a, reload }: { a: Any; reload: () => void }) {
   const del = async (c: Any) => { if (await confirmBox(`Delete "${c.title}"?`, { danger: true, ok: 'Delete' })) run(() => DEL(`/agent-commissions/${c.id}`), 'Deleted', reload); };
   const ok = a.can.commission;
   return (
-    <div className="card"><div className="hd"><h2 className="grow">Commission</h2>{a.totals.map((t: Any) => <span key={t.currency} className="small">{t.currency}: pending {money(t.pending, t.currency)}, approved {money(t.approved, t.currency)}, <b>paid {money(t.paid, t.currency)}</b></span>)}{ok ? <button className="btn sm primary" onClick={() => form(null)}>Add commission</button> : null}</div><div className="bd flush">
+    <><BankLine a={a} /><div className="card"><div className="hd"><h2 className="grow">Commission</h2>{a.totals.map((t: Any) => <span key={t.currency} className="small">{t.currency}: pending {money(t.pending, t.currency)}, approved {money(t.approved, t.currency)}, <b>paid {money(t.paid, t.currency)}</b></span>)}{ok ? <button className="btn sm primary" onClick={() => form(null)}>Add commission</button> : null}</div><div className="bd flush">
       {a.commissions.length ? <div className="table-wrap"><table className="t cards"><thead><tr><th>Date</th><th>Details</th><th>Student</th><th>University</th><th>Amount</th><th>Status</th><th>File</th>{ok ? <th /> : null}</tr></thead><tbody>{a.commissions.map((c: Any) => (
         <tr key={c.id}><td data-label="Date">{fmtDate(c.date)}</td><td data-label="Details"><b>{c.title}</b>{c.note ? <div className="small muted">{c.note}</div> : null}</td><td data-label="Student">{c.student || '-'}</td><td data-label="University">{c.university || '-'}</td><td data-label="Amount"><b>{money(c.amount, c.currency)}</b></td>
           <td data-label="Status"><span className={`badge ${COM[c.status]}`}>{c.status}</span></td><td data-label="File">{c.file_name ? <button className="btn xs" onClick={() => openFile(`/agent-commissions/${c.id}/open`)}>Open</button> : '-'}</td>
-          {ok ? <td className="nowrap"><button className="btn xs" onClick={() => form(c)}>Edit</button> <button className="btn xs danger" onClick={() => del(c)}>Delete</button></td> : null}</tr>))}</tbody></table></div> : <div className="empty">No commission yet</div>}</div></div>
+          {ok ? <td className="nowrap"><button className="btn xs" onClick={() => form(c)}>Edit</button> <button className="btn xs danger" onClick={() => del(c)}>Delete</button></td> : null}</tr>))}</tbody></table></div> : <div className="empty">No commission yet</div>}</div></div></>
   );
 }
 

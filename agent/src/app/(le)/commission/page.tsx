@@ -2,14 +2,15 @@
 
 import Link from 'next/link';
 import { GET } from '@/le/api';
-import { COM_COL, Loaded, openFile, useLoad, type Any } from '@/le/a';
+import { COM_COL, Loaded, openFile, useLoad, useMe, type Any } from '@/le/a';
 import { fmtDate, money } from '@/le/format';
 
 export default function Commission() {
-  const st = useLoad(() => GET('/commission'), []);
+  const st = useLoad(() => GET('/commission'), []), me = useMe((s) => s.me);
   return (
     <>
       <div className="page-head"><div className="grow"><h1>Commission</h1><div className="sub">Vernyr adds your commission here. Pending: recorded. Approved: will be paid. Paid: sent to you.</div></div><Link className="btn" href="/commission-structure">Commission structure</Link></div>
+      {me && !me.bank ? <div className="warn-box" style={{ marginBottom: 20 }}>Vernyr needs your bank details to pay your commission. <Link href="/account"><b>Add them in Account</b></Link></div> : null}
       <Loaded state={st}>{(d) => (
         <>
           {d.totals.map((t: Any) => (
