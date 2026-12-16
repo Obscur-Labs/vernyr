@@ -134,7 +134,7 @@ Paths the API serves itself (`/api/logos/:id`, PDFs, `.ics`) need care: the apps
 - `scalar(req.query.x)` (`utils/query.ts`) and `oid()` before any query value lands in a filter.
 
 ```bash
-npm run test:security      # 68 checks; needs a local mongod, uses its own scratch db
+npm run test:security      # 70 checks; needs a local mongod, uses its own scratch db
 ```
 
 `backend/scripts/security-smoke.js` is the regression suite. Every check in it stands for a hole that was open in this codebase, so a failure is a return of one, not a style disagreement. Re-run it after any auth, permission or scoping change.
@@ -149,7 +149,7 @@ Catalogue model, importer, filter vocabulary and the reports API: see `backend/C
 Every user-uploaded file goes to Cloudinary; nothing is written to the local disk. `middleware/upload.ts` exports a memory-storage `multer` instance plus a `requireCloudinary` guard (503 when credentials are missing); `config/cloudinary.ts` streams the buffer up and owns the folder vocabulary (`<CLOUDINARY_FOLDER>/students/<id>/documents/`, `chat/<id>/files/`). Images upload as `image`, audio and video as `video`, everything else (PDF, DOCX) as `raw` so it is delivered byte for byte. Deleting a document destroys its Cloudinary assets, except any still referenced by a chat message.
 
 ### Agents (recruitment partners)
-`models/Agent.ts`: agents are their own collection with their own token (`{aid, typ:'agent'}`, `middleware/agent.ts`), refused on every staff and portal route. Access: public request (`routes/agentAuth.ts`), Admin approves with a counsellor, the emailed 7-day link registers the agent, email + password after that. Until the Agent Constitution (`backend/legal/agent-constitution-v*.md`, `services/agentSign.ts`) is signed once, every route but `/me`, `/details`, `/agreement*`, `/password` answers 428.
+`models/Agent.ts`: agents are their own collection with their own token (`{aid, typ:'agent'}`, `middleware/agent.ts`), refused on every staff and portal route. Access: public request (`routes/agentAuth.ts`), Admin approves with a counsellor, the emailed 7-day link registers the agent, email + password after that. Two legal texts in `backend/legal/`: the **Agent Constitution** is public (`/api/legal/agent_agreement`, agent app `/constitution`) and ticked at registration together with the Privacy Policy; the **Agent Declaration & Consent** is what the agent e-signs (`services/agentSign.ts`), accepting the Constitution. The first signature activates the account (`Agent.signed_at`); before it every route but `/me`, `/details`, `/agreement*`, `/password` answers 428. After a new version of either (`SIGN.due`, a `(rev. n)` does not count) the agent must sign again and cannot add students until then (Clause 17.1). A route that returns the legal text sets `res.locals.legal`, so `neutral()` leaves its words alone.
 
 - `routes/agent.ts` loads every student by `agent_id` and passes every answer through `neutral()`, which removes the company name, `LE-` codes and storage links. Files are streamed by the API. Keep both for any new route.
 - Every application needs the agent's consent: every statement in `STATEMENTS` (`routes/agent.ts`) ticked, the first being full responsibility for the documents. Kept in `AgentConsent` (append-only, with the document list and a seal).

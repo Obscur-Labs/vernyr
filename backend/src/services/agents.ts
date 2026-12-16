@@ -21,16 +21,17 @@ const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 export const INVITE_DAYS = 7;
 
 type Body = Record<string, unknown>;
-/** The details an agent gives: company, mobile, registration number, address, authorised signatory. `full` = all of them are needed. */
+/** The details an agent gives: company, mobile, registration number, address, authorised signatory and designation. `full` = all of them are needed. */
 export function readDetails(b: Body, full: boolean) {
   const d = { company_name: clean(b.company_name, 150), country_code: /^\+\d{1,4}$/.test(String(b.country_code ?? '')) ? String(b.country_code) : '+91', phone: clean(String(b.phone ?? '').replace(/[^\d ]/g, ''), 20),
-    registration_no: clean(b.registration_no, 80), address: clean(b.address, 400), signatory_name: clean(b.signatory_name, 100) };
+    registration_no: clean(b.registration_no, 80), address: clean(b.address, 400), signatory_name: clean(b.signatory_name, 100), designation: clean(b.designation, 80) };
   const errors: Record<string, string> = {};
   if (!d.company_name) errors.company_name = 'Company name is required';
   if (!d.signatory_name || d.signatory_name.replace(/[^\p{L}]/gu, '').length < 3) errors.signatory_name = 'Full name is required';
   if (!d.phone || d.phone.replace(/\D/g, '').length < 7) errors.phone = 'A valid mobile number is required';
   if (full && !d.registration_no) errors.registration_no = 'Company registration number is required';
   if (full && !d.address) errors.address = 'Address is required';
+  if (full && !d.designation) errors.designation = 'Designation is required';
   if (Object.keys(errors).length) throw bad('Please fix the highlighted fields', { errors });
   return d;
 }

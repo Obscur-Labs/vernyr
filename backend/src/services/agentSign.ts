@@ -3,73 +3,94 @@ import type { Types } from 'mongoose';
 import QRCode from 'qrcode';
 import { rgb } from 'pdf-lib';
 import Agent, { AgentSignedDocument, type IAgent, type IAgentSignedDocument } from '../models/Agent';
+import { ConsentDocument } from '../models/Privacy';
 import { nextCode } from '../models/Timeline';
 import { env } from '../config/env';
 import { uploadBuffer, signedFileUrl } from '../config/cloudinary';
 import { HttpError, bad, fieldErr, clean, fmtDateTime, hmac } from './crm';
 import { issueCode, checkCode, maskEmail } from './authCodes';
-import { current, hash } from './consent';
+import { current, hash, seedDocs, signText } from './consent';
 import { toHtml } from './legalMd';
 import * as PDF from './legalPdf';
 import { agent as deviceOf, drawAuditTrail, type AuditEvent } from './auditTrailPdf';
 import { plainCode } from './agentNotify';
 
-/** Signing the Agent Constitution, once: typed name of the authorised signatory + an email code, one locked PDF (the student flow of services/signing.ts). */
+/** Signing the Agent Declaration & Consent, which accepts the public Agent Constitution: typed name of the authorised person + an email code, one locked PDF
+ *  (the student flow of services/signing.ts). Signed once, and again only when a new version is published (Constitution, Clause 17.1). */
 
-export const DOC_NAME = 'Agent Constitution (Terms & Conditions)';
+export const DOC_NAME = 'Agent Declaration & Consent';
+export const BOOK_NAME = 'Agent Constitution (Agent Partner Agreement)';
 export const MIN_READ_SEC = 30;
 // shown above the signature in agent/src/le/Gate.tsx and quoted in the audit trail: keep both the same
-const STATEMENT = 'By typing my full name below and entering the one-time code sent to the email address of the company, I sign this whole document, the Agent Constitution, electronically for the company named in the Agent Details. I am authorised to sign for it.';
+const STATEMENT = 'By typing my full name below and entering the one-time password (OTP) sent to the registered email address of the Agent, I sign this Agent Declaration & Consent electronically for the Agent named in it and accept the Agent Constitution in full. I am authorised to sign for the Agent.';
 const sha = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex');
 const ist = (d: Date | string) => `${fmtDateTime(d)} IST`;
 export type Seen = { at: Date; ip: string | null; user_agent: string | null };
 export const verifyKey = (code: string) => hmac(`agent-verify|${code}`).slice(0, 20);
 const verifyUrl = (code: string) => `${env.agentUrl}/verify?id=${code}`;
 
-export const details = (a: IAgent) => ({ company: a.company_name, registration: a.registration_no ?? '', address: a.address ?? '', email: a.email ?? '', phone: `${a.country_code} ${a.phone ?? ''}`.trim(), signatory: a.signatory_name ?? '', code: a.agent_code ?? '' });
+export const details = (a: IAgent) => ({ company: a.company_name, registration: a.registration_no ?? '', address: a.address ?? '', email: a.email ?? '', phone: `${a.country_code} ${a.phone ?? ''}`.trim(), signatory: a.signatory_name ?? '', designation: a.designation ?? '', code: plainCode(a.agent_code) });
 export type Details = ReturnType<typeof details>;
-/** The exact text this agent signs: the published version with the agent's own details, and one fingerprint over both. */
+// the rows of the table at the top of the Declaration, which the Portal fills in
+const ROWS: Record<string, keyof Details> = { 'Company name': 'company', 'Registration number / GSTIN': 'registration', 'Company email address': 'email', 'Phone number': 'phone', "Authorised person's name": 'signatory', Designation: 'designation' };
+const texts = async () => {
+  const [d, k] = await Promise.all([current('agent_consent'), current('agent_agreement')]);
+  if (!d || !k) throw new HttpError(503, 'The document is not available. Please try again later.');
+  return { d, k };
+};
+/** The exact text this agent signs: the Declaration with the agent's own details, and one fingerprint over it, the Constitution it accepts and the details. */
 export async function pack(a: IAgent) {
-  const d = await current('agent_agreement');
-  if (!d) throw new HttpError(503, 'The document is not available. Please try again later.');
+  const { d, k } = await texts();
   const v = details(a);
-  const body = d.body.replace(/\{agent_(\w+)\}/g, (_m, k: keyof Details) => (v[k] || '-').replace(/[|*\n]/g, ' '));
-  return { id: String(d._id), version: d.version, title: d.title, body, details: v, hash: hash(`${d.body_hash}|${JSON.stringify(v)}`) };
+  const body = signText(d.body).replace(/^\|[ \t]*\*\*(.+?)\*\*[ \t]*\|[ \t]*\|[ \t]*$/gm, (row, label: string) => (ROWS[label] ? `| **${label}** | ${(v[ROWS[label]] || '-').replace(/[|*\n]/g, ' ')} |` : row));
+  return { version: d.version, title: d.title, body, body_hash: d.body_hash, constitution: k, details: v, hash: hash(`${d.body_hash}|${k.body_hash}|${JSON.stringify(v)}`) };
 }
 export async function publicPack(a: IAgent) {
   const p = await pack(a);
-  const { html, toc } = toHtml(p.body, { idPrefix: 'a-' });
-  return { version: p.version, title: p.title, hash: p.hash, html, toc, statement: STATEMENT, details: p.details, email_masked: maskEmail(String(a.email)) };
+  const { html } = toHtml(p.body, { idPrefix: 'a-' });
+  return { version: p.version, title: p.title, hash: p.hash, html, statement: STATEMENT, details: p.details, constitution_version: p.constitution.version, email_masked: maskEmail(String(a.email)) };
+}
+const base = (v: unknown) => String(v ?? '').split(' ')[0]; // "1.1 (rev. 2)" corrects the text of 1.1 and needs no new signature
+/** What this agent must still sign: null when the current versions are signed. `by` = the last day for a new version. */
+export async function due(a: IAgent) {
+  await seedDocs();
+  const docs = await ConsentDocument.find({ doc_type: { $in: ['agent_consent', 'agent_agreement'] }, is_current: true }).select('doc_type version published_at').lean(); // asked with every /me: without the long texts
+  const d = docs.find((x) => x.doc_type === 'agent_consent'), k = docs.find((x) => x.doc_type === 'agent_agreement');
+  if (!d || !k) throw new HttpError(503, 'The document is not available. Please try again later.');
+  const s = await AgentSignedDocument.findOne({ agent_id: a._id }).sort({ signed_at: -1 }).select('version data.constitution_version').lean();
+  if (s && base(s.version) === base(d.version) && base((s.data as Partial<Rec>)?.constitution_version) === base(k.version)) return null;
+  const from = Math.max(+(d.published_at ?? 0), +(k.published_at ?? 0)) || Date.now();
+  return { again: !!s, version: d.version, constitution_version: k.version, by: new Date(from + 30 * 864e5) };
 }
 const complete = (a: IAgent) => { for (const [k, v] of Object.entries(details(a))) if (k !== 'code' && !v) throw bad('Please complete the details of your company first.', { code: 'details' }); };
 
 export async function sendCode(a: IAgent, ip?: string) {
   complete(a);
   const p = await pack(a);
-  const otp_id = await issueCode({ accountId: a._id as Types.ObjectId, email: String(a.email), purpose: 'agent_sign', app: 'agent', payload: { hash: p.hash, ip }, mail: { subject: 'Your code to sign the Agent Constitution',
-    text: (c) => `Your one-time code to sign the ${DOC_NAME}, version ${p.version}, electronically is ${c}.\n\nIt is valid for 10 minutes. Entering this code together with the typed full name is your electronic signature.\nIf you did not ask for this code, ignore this email and tell Vernyr.` } });
+  const otp_id = await issueCode({ accountId: a._id as Types.ObjectId, email: String(a.email), purpose: 'agent_sign', app: 'agent', payload: { hash: p.hash, ip }, mail: { subject: `Your code to sign the ${DOC_NAME}`,
+    text: (c) => `Your one-time code to sign the ${DOC_NAME}, version ${p.version}, electronically is ${c}.\nWith it you accept the ${BOOK_NAME}, version ${p.constitution.version}.\n\nIt is valid for 10 minutes. Entering this code together with the typed full name is your electronic signature.\nIf you did not ask for this code, ignore this email and tell Vernyr.` } });
   return { otp_id, masked: maskEmail(String(a.email)) };
 }
 
-type Rec = { doc_code: string; agent_id: string; version: string; content_hash: string; typed_name: string; details: Details; otp_destination: string; otp_sent_at: Date; otp_ip: string | null; ip: string | null; user_agent: string | null;
+type Rec = { doc_code: string; agent_id: string; version: string; body_hash: string; constitution_version: string; constitution_hash: string; content_hash: string; typed_name: string; details: Details; otp_destination: string; otp_sent_at: Date; otp_ip: string | null; ip: string | null; user_agent: string | null;
   timezone: string | null; locale: string | null; reading_sec: number; signed_at: Date; opened: Seen | null };
 const sealOf = (r: Rec & { pdf_sha256: string }) => hmac(['agent-v1', r.doc_code, r.agent_id, r.content_hash, r.typed_name, JSON.stringify(r.details), r.otp_destination, r.ip ?? '', r.pdf_sha256, new Date(r.signed_at).toISOString()].join('|'));
 
 export async function sign(req: { ip?: string; headers: Record<string, unknown> }, a: IAgent, b: Record<string, unknown>, readSec: number, opened?: Seen) {
   complete(a);
-  if (await AgentSignedDocument.exists({ agent_id: a._id })) throw bad('You have already signed the Agent Constitution.', { code: 'signed' });
+  if (!(await due(a))) throw bad('You have already signed the current version.', { code: 'signed' });
   const p = await pack(a);
   if (b.document_hash !== p.hash) throw bad('The document or your details changed. Please read it again.', { code: 'stale' });
   if (!b.scrolled_to_end) throw bad('Please read the document to the end before signing.');
   if (readSec < MIN_READ_SEC) throw bad('Please take a moment to read the document before signing.');
   const typed = clean(b.typed_name, 100) ?? '';
   const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  if (norm(typed) !== norm(p.details.signatory)) throw fieldErr('typed_name', `Please type the name of the authorised signatory exactly: ${p.details.signatory}`);
+  if (norm(typed) !== norm(p.details.signatory)) throw fieldErr('typed_name', `Please type the name of the authorised person exactly: ${p.details.signatory}`);
   const o = await checkCode(b.otp_id, String(b.code ?? '').replace(/\s/g, ''), 'agent_sign');
   const pl = (o.payload ?? {}) as { hash?: string; ip?: string };
   if (String(o.accountId) !== String(a._id) || pl.hash !== p.hash) throw bad('This code is not valid for this document. Please ask for a new code.');
   const c = (b.client ?? {}) as Record<string, unknown>;
-  const rec: Rec = { doc_code: plainCode(await nextCode('AC')), agent_id: String(a._id), version: p.version, content_hash: p.hash, typed_name: typed, details: p.details, otp_destination: String(o.destination), otp_sent_at: o.lastSentAt ?? o.createdAt,
+  const rec: Rec = { doc_code: plainCode(await nextCode('AC')), agent_id: String(a._id), version: p.version, body_hash: p.body_hash, constitution_version: p.constitution.version, constitution_hash: p.constitution.body_hash, content_hash: p.hash, typed_name: typed, details: p.details, otp_destination: String(o.destination), otp_sent_at: o.lastSentAt ?? o.createdAt,
     otp_ip: pl.ip ?? null, ip: req.ip ?? null, user_agent: String(req.headers['user-agent'] ?? '').slice(0, 300) || null, timezone: String(c.timezone ?? '').slice(0, 60) || null, locale: String(c.locale ?? '').slice(0, 20) || null,
     reading_sec: readSec, signed_at: new Date(), opened: opened ?? null };
   const pdf = await buildPdf(rec, p.body);
@@ -77,13 +98,14 @@ export async function sign(req: { ip?: string; headers: Record<string, unknown> 
   const pdf_sha256 = sha(pdf.bytes);
   const row = await AgentSignedDocument.create({ doc_code: rec.doc_code, agent_id: a._id, version: p.version, content_hash: p.hash, typed_name: typed, file_key: up.publicId, pdf_sha256, signed_at: rec.signed_at,
     data: { ...rec, body: p.body, url: up.url, resource_type: up.resourceType, pdf_pages: pdf.pages, seal: sealOf({ ...rec, pdf_sha256 }) } });
-  await Agent.updateOne({ _id: a._id }, { signed_at: rec.signed_at });
-  return { row, pdf: pdf.bytes, pages: pdf.pages };
+  // the first signature activates the account; signed_at stays the Activation Date
+  await Agent.updateOne({ _id: a._id, signed_at: null }, { signed_at: rec.signed_at });
+  return { row, pdf: pdf.bytes, constitution: p.constitution };
 }
 
 function trail(r: Rec) {
   const vernyr = { name: 'Vernyr', contact: ['Agent portal'], role: 'Sender (automatic)' };
-  const signer = { name: r.typed_name, contact: [r.otp_destination, r.details.phone], role: 'Authorised signatory' };
+  const signer = { name: r.typed_name, contact: [r.otp_destination, r.details.phone], role: r.details.designation || 'Authorised signatory' };
   const ip = (v: string | null): [string, string][] => [['IP', v || '-']];
   const events: AuditEvent[] = [
     ...(r.opened ? [{ ...signer, at: new Date(r.opened.at), details: [ip(r.opened.ip), [['Activity', 'Opened the document']] as [string, string][], deviceOf(r.opened.user_agent)] }] : []),
@@ -94,22 +116,21 @@ function trail(r: Rec) {
     { ...vernyr, at: r.signed_at, details: [[['Activity', 'Completed: signed PDF made and locked']], [['Copy addressed to', `${r.typed_name} (${r.otp_destination})`]]] },
   ];
   return { events, verifyUrl: verifyUrl(r.doc_code), brand: 'Vernyr', document: { name: DOC_NAME, id: r.doc_code, hash: r.content_hash, completed: r.signed_at },
-    facts: [['Agent', `${r.details.company} (${r.details.code})`], ['Company registration number', r.details.registration], ['Document version', r.version]] as [string, string][] };
+    facts: [['Agent', r.details.company], ['Agent ID', r.details.code], ['Registration number / GSTIN', r.details.registration], ['Versions accepted', `${DOC_NAME} v${r.version}; ${BOOK_NAME} v${r.constitution_version}`],
+      ['Text of the Declaration (SHA-256)', r.body_hash], ['Text of the Constitution (SHA-256)', r.constitution_hash]] as [string, string][] };
 }
 async function buildPdf(r: Rec, body: string) {
   const w = await PDF.create({ title: `${DOC_NAME} - signed - ${r.doc_code}`, subject: `Signed by ${r.typed_name} on ${ist(r.signed_at)}`, band: `Signed document ${r.doc_code}`, watermark: 'SIGNED AND LOCKED', keywords: [r.doc_code, r.content_hash],
     date: r.signed_at, bottom: 124, brand: 'Vernyr' });
   await PDF.sigFont(w);
-  PDF.box(w, [['Document ID', { bold: r.doc_code }], ['Status', 'Signed electronically and locked. This file was made once at signing and cannot be changed. Any change breaks its fingerprint.'], ['Agent', `${r.details.company} (${r.details.code})`],
-    ['Signed for the agent by', `${r.typed_name}, authorised signatory`], ['Signed on', `${ist(r.signed_at)} / ${r.signed_at.toISOString()} (UTC)`], ['Document', `${DOC_NAME}, version ${r.version}`],
+  PDF.box(w, [['Document ID', { bold: r.doc_code }], ['Status', 'Signed electronically and locked. This file was made once at signing; any change breaks its fingerprint. It is valid without a physical signature (Information Technology Act 2000, section 10A).'], ['Agent', `${r.details.company} (Agent ID ${r.details.code})`], ['Address', r.details.address],
+    ['Signed for the agent by', `${r.typed_name}, ${r.details.designation}`], ['Signed on', `${ist(r.signed_at)} / ${r.signed_at.toISOString()} (UTC)`], ['Document', `${DOC_NAME}, version ${r.version}`], ['Accepted with it', `${BOOK_NAME}, version ${r.constitution_version}, published at ${env.agentUrl}/constitution. SHA-256 ${r.constitution_hash}`],
     ['Check this document', `Scan the QR code at the bottom of any page, or open ${verifyUrl(r.doc_code)}`]], { title: 'Signed record' });
   PDF.markdown(w, body);
-  const H = 100;
+  const H = 82;
   w.need(H + 14);
   PDF.signatureCard(w.page, w, { x: PDF.M, y: w.y - H, width: 280, height: H }, { label: `FOR ${r.details.company.toUpperCase().slice(0, 48)}  ·  e-Signed by`, name: r.typed_name, nameSize: 28,
-    lines: [ist(r.signed_at), `Authorised signatory  ·  typed name + email OTP (${maskEmail(r.otp_destination)})`, `IP ${r.ip ?? '-'}`] });
-  w.y -= H + 14;
-  PDF.rich(w, 'This record is created electronically and is valid without a physical signature (Information Technology Act 2000, section 10A). A copy is emailed to the agent and can be downloaded at any time from the agent portal.', { size: 8.4, color: rgb(0.35, 0.39, 0.47) });
+    lines: [ist(r.signed_at), `${r.details.designation}  ·  typed name + email OTP (${maskEmail(r.otp_destination)})`, `IP ${r.ip ?? '-'}`] });
   drawAuditTrail(w, trail(r));
   const all = w.doc.getPages();
   const qr = await w.doc.embedPng(await QRCode.toBuffer(`${verifyUrl(r.doc_code)}&k=${verifyKey(r.doc_code)}`, { errorCorrectionLevel: 'M', margin: 1, width: 480, color: { dark: '#0B1020', light: '#FFFFFF' } }));
@@ -142,5 +163,5 @@ export async function verify(code: unknown, key: unknown) {
   let intact: boolean | null = null;
   try { await readLocked(row); intact = true; } catch (e) { if (e instanceof HttpError && e.status === 409) intact = false; }
   const d = row.data as unknown as Rec;
-  return { doc_code: row.doc_code, document: DOC_NAME, version: row.version, company: d.details.company, signer: row.typed_name, signed_on: ist(row.signed_at), intact, fingerprint: row.pdf_sha256 };
+  return { doc_code: row.doc_code, document: DOC_NAME, version: row.version, constitution_version: d.constitution_version, company: d.details.company, signer: row.typed_name, signed_on: ist(row.signed_at), intact, fingerprint: row.pdf_sha256 };
 }

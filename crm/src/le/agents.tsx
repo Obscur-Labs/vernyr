@@ -36,7 +36,7 @@ const counsellorField = (help?: string): Field => ({ k: 'counsellor_id', label: 
 const DETAILS = (full: boolean): Field[] => [
   { k: 'company_name', label: 'Company name', req: true, col: 3 }, { k: 'signatory_name', label: 'Authorised signatory', req: true, col: 3 },
   { k: 'email', label: 'Email (login)', type: 'email', req: true, col: 3 }, { k: 'phone', label: 'Mobile number', type: 'phone', req: true, col: 3 }, { k: 'city', label: 'City', col: 3 },
-  ...(full ? [{ k: 'registration_no', label: 'Company registration number', col: 3 }, { k: 'address', label: 'Address', type: 'textarea', rows: 2, col: 6 }] as Field[] : []),
+  ...(full ? [{ k: 'designation', label: 'Designation', col: 3 }, { k: 'registration_no', label: 'Registration number / GSTIN', col: 3 }, { k: 'address', label: 'Address', type: 'textarea', rows: 2, col: 6 }] as Field[] : []),
 ];
 async function approve(a: Any, reload: () => void) {
   const r = await formModal({ title: `Approve ${a.company_name}`, size: 'sm', saveLabel: 'Approve and send link', values: {}, fields: [counsellorField('This counsellor looks after the agent and all students of the agent.')],
@@ -122,7 +122,7 @@ function Structure() {
   const del = async (r: Any) => { if (await confirmBox(`Delete the commission of ${r.university}? Agents no longer see it.`, { danger: true, ok: 'Delete' })) run(() => DEL(`/commission-structure/${r.id}`), 'Deleted', reload); };
   return (
     <div className="card">
-      <div className="filters"><input aria-label="Search" placeholder="Search university or country" value={q} onChange={(e) => setQ(e.target.value)} /><span className="grow" /><span className="small muted">Every agent sees this table in the agent portal</span>{d.can_edit ? <button className="btn sm primary" onClick={() => structureForm(null, reload)}>Add</button> : null}</div>
+      <div className="filters"><input aria-label="Search" placeholder="Search university or country" value={q} onChange={(e) => setQ(e.target.value)} /><span className="grow" /><span className="small muted">Every agent sees this table in the agent portal. A percentage is a share of the commission received from the university (Clause 8.5).</span>{d.can_edit ? <button className="btn sm primary" onClick={() => structureForm(null, reload)}>Add</button> : null}</div>
       {rows.length ? <div className="table-wrap"><table className="t cards"><thead><tr><th>University / Institution</th><th>Country</th><th>Bachelor</th><th>Master</th><th>Updated</th>{d.can_edit ? <th /> : null}</tr></thead><tbody>{rows.map((r: Any) => (
         <tr key={r.id}><td data-label="University"><b>{r.university}</b></td><td data-label="Country">{r.country}</td><td data-label="Bachelor">{rate(r.bachelor)}</td><td data-label="Master">{rate(r.master)}</td><td data-label="Updated" className="small muted">{fmtDate(r.updated_at)}</td>
           {d.can_edit ? <td className="nowrap"><button className="btn xs" onClick={() => structureForm(r, reload)}>Edit</button> <button className="btn xs danger" onClick={() => del(r)}>Delete</button></td> : null}</tr>))}</tbody></table></div> : <div className="empty">{d.rows.length ? 'No match' : 'No commission added yet'}</div>}
@@ -275,16 +275,16 @@ function Agreement({ a }: { a: Any }) {
   const g = a.agreement;
   if (!g) return <div className="card"><div className="empty">{a.status === 'Active' ? 'Not signed yet. The agent must sign at the next login before using the portal.' : 'Not signed yet.'}</div></div>;
   return (
-    <div className="card"><div className="hd"><h2 className="grow">Agent Constitution (signed)</h2><button className="btn sm primary" onClick={() => download(`/agents/${a.id}/agreement.pdf`, `${g.doc_code}.pdf`, true).catch(showError)}>Open signed PDF</button></div><div className="bd"><div className="kv">
-      <Kv k="Document ID">{g.doc_code}</Kv><Kv k="Version">{g.version}</Kv><Kv k="Signed on">{fmtDT(g.signed_at)}</Kv><Kv k="Signed by">{g.typed_name}</Kv><Kv k="IP address">{g.ip}</Kv><Kv k="Company">{g.details?.company}</Kv><Kv k="Registration number">{g.details?.registration}</Kv><Kv k="Address" full>{g.details?.address}</Kv>
-      <Kv k="Fingerprint (SHA-256)" full><span className="small mono" style={{ wordBreak: 'break-all' }}>{g.sha256}</span></Kv></div></div></div>
+    <div className="card"><div className="hd"><h2 className="grow">Agent Declaration & Consent (signed)</h2><button className="btn sm primary" onClick={() => download(`/agents/${a.id}/agreement.pdf`, `${g.doc_code}.pdf`, true).catch(showError)}>Open signed PDF</button></div><div className="bd"><div className="kv">
+      <Kv k="Document ID">{g.doc_code}</Kv><Kv k="Version">{g.version}</Kv><Kv k="Agent Constitution accepted">{g.constitution_version ? `Version ${g.constitution_version}` : ''}</Kv><Kv k="Account active since">{fmtDT(a.signed_at)}</Kv>{a.agreed ? <Kv k="Agreed at registration">{`Version ${a.agreed.version}, ${fmtDT(a.agreed.at)}`}</Kv> : null}<Kv k="Signed on">{fmtDT(g.signed_at)}</Kv><Kv k="Signed by">{g.typed_name}</Kv><Kv k="IP address">{g.ip}</Kv><Kv k="Designation">{g.details?.designation}</Kv><Kv k="Company">{g.details?.company}</Kv><Kv k="Registration number">{g.details?.registration}</Kv><Kv k="Address" full>{g.details?.address}</Kv>
+      <Kv k="Fingerprint (SHA-256)" full><span className="small mono" style={{ wordBreak: 'break-all' }}>{g.sha256}</span></Kv></div>{a.new_version ? <div className="warn-box" style={{ marginTop: 16 }}>A new version is published. The agent must sign it by {fmtDate(a.new_version.by)} and cannot add new students until then.</div> : null}</div></div>
   );
 }
 
 function Profile({ a }: { a: Any }) {
   return (
     <div className="card"><div className="bd"><div className="kv">
-      <Kv k="Company name">{a.company_name}</Kv><Kv k="Registration number">{a.registration_no}</Kv><Kv k="Authorised signatory">{a.signatory_name}</Kv><Kv k="Email">{a.email}</Kv><Kv k="Mobile number">{a.country_code} {a.phone}</Kv><Kv k="City">{a.city}</Kv><Kv k="Address" full>{a.address}</Kv>
+      <Kv k="Company name">{a.company_name}</Kv><Kv k="Registration number">{a.registration_no}</Kv><Kv k="Authorised signatory">{a.signatory_name}</Kv><Kv k="Designation">{a.designation}</Kv><Kv k="Email">{a.email}</Kv><Kv k="Mobile number">{a.country_code} {a.phone}</Kv><Kv k="City">{a.city}</Kv><Kv k="Address" full>{a.address}</Kv>
       <Kv k="Requested">{fmtDT(a.requested_at)}</Kv><Kv k="Link sent">{fmtDT(a.invite_sent_at)}</Kv><Kv k="Last seen">{a.last_seen_at ? ago(a.last_seen_at) : ''}</Kv><Kv k="Message with the request" full>{a.message}</Kv></div></div></div>
   );
 }

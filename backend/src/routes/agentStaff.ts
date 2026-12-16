@@ -6,7 +6,7 @@ import Agent, { AgentCommission, AgentMessage, AgentSignedDocument, COMMISSION_S
 import Student from '../models/Student';
 import User from '../models/User';
 import { Application, StudentDocument } from '../models/Work';
-import { ApplicationRequest, REQUEST_OPEN } from '../models/Portal';
+import { ApplicationRequest, ConsentRecord, REQUEST_OPEN } from '../models/Portal';
 import { audit } from '../models/Audit';
 import { bad, clean, escRx, fieldErr, forbidden, fullName, handle, isAdmin, isEmail, istDate, nameIn, notFound, num, oid, seesAll, userNames } from '../services/crm';
 import { ALLOWED, checkFile, fileUrl } from '../services/files';
@@ -30,7 +30,7 @@ async function load(req: AuthRequest): Promise<IAgent> {
 }
 const adminOnly = (req: AuthRequest) => { if (!isAdmin(req)) throw forbidden(); };
 const officeOnly = (req: AuthRequest) => { if (!seesAll(req)) throw forbidden(); };
-const row = (a: IAgent, names: Map<string, string>) => ({ id: String(a._id), code: a.agent_code ?? null, company_name: a.company_name, signatory_name: a.signatory_name ?? null, email: a.email, country_code: a.country_code, phone: a.phone ?? null, city: a.city ?? null,
+const row = (a: IAgent, names: Map<string, string>) => ({ id: String(a._id), code: a.agent_code ?? null, company_name: a.company_name, signatory_name: a.signatory_name ?? null, designation: a.designation ?? null, email: a.email, country_code: a.country_code, phone: a.phone ?? null, city: a.city ?? null,
   registration_no: a.registration_no ?? null, address: a.address ?? null, status: a.status, counsellor_id: a.counsellor_id ? String(a.counsellor_id) : null, counsellor: nameIn(names, a.counsellor_id), message: a.request_message ?? null,
   requested_at: a.requested_at ?? a.createdAt, invite_sent_at: a.inviteSentAt ?? null, invite_expires_at: a.inviteExpiresAt ?? null, signed_at: a.signed_at ?? null, last_seen_at: a.lastSeenAt ?? null, reason: a.status === 'Suspended' ? a.suspend_reason : a.reject_reason });
 
@@ -46,8 +46,9 @@ router.get('/agents', handle(async (req, res) => {
 }));
 router.get('/agents/:id', handle(async (req, res) => {
   const a = await load(req);
-  const [names, students, signed, commissions, unread] = await Promise.all([userNames(), Student.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }).lean(), AgentSignedDocument.findOne({ agent_id: a._id }).sort({ signed_at: -1 }).lean(),
-    AgentCommission.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }), AgentMessage.find({ agent_id: a._id, sender: 'agent', read_at: null }).select('student_id').lean()]);
+  const [names, students, signed, commissions, unread, due, agreed] = await Promise.all([userNames(), Student.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }).lean(), AgentSignedDocument.findOne({ agent_id: a._id }).sort({ signed_at: -1 }).lean(),
+    AgentCommission.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }), AgentMessage.find({ agent_id: a._id, sender: 'agent', read_at: null }).select('student_id').lean(), SIGN.due(a),
+    ConsentRecord.findOne({ consent_type: 'agent_agreement', method: 'agent_registration', 'extra.agent_id': String(a._id) }).sort({ createdAt: -1 }).lean()]);
   const ids = students.map((s) => s._id);
   const [apps, reqs, docs] = await Promise.all([Application.find({ student_id: { $in: ids }, is_deleted: false }).select('student_id').lean(), ApplicationRequest.find({ student_id: { $in: ids }, is_deleted: false, status: { $in: REQUEST_OPEN } }).select('student_id').lean(),
     StudentDocument.find({ student_id: { $in: ids }, is_deleted: false, status: 'Uploaded' }).select('student_id').lean()]);
@@ -56,7 +57,8 @@ router.get('/agents/:id', handle(async (req, res) => {
   res.json({ ...row(a, names), bank: A.bankInfo(a), unread: unread.filter((m) => !m.student_id || open.has(String(m.student_id))).length,
     students: students.map((s) => ({ id: String(s._id), code: s.student_code, name: fullName(s), email: s.email ?? null, phone: s.phone ?? null, status: s.status, counsellor: nameIn(names, s.primary_counsellor_id),
       applications: count(apps, s._id), open_requests: count(reqs, s._id), documents_to_check: count(docs, s._id), created_at: (s as unknown as { createdAt: Date }).createdAt, can_open: seesAll(req) || String(s.primary_counsellor_id) === req.user!.id })),
-    agreement: signed ? { doc_code: signed.doc_code, version: signed.version, typed_name: signed.typed_name, signed_at: signed.signed_at, sha256: signed.pdf_sha256, ip: (signed.data as { ip?: string }).ip ?? null, details: (signed.data as { details?: unknown }).details } : null,
+    agreement: signed ? { doc_code: signed.doc_code, version: signed.version, constitution_version: (signed.data as { constitution_version?: string }).constitution_version ?? null, typed_name: signed.typed_name, signed_at: signed.signed_at, sha256: signed.pdf_sha256, ip: (signed.data as { ip?: string }).ip ?? null, details: (signed.data as { details?: unknown }).details } : null, new_version: due?.again ? due : null,
+    agreed: agreed ? { version: agreed.document_version, at: agreed.createdAt, ip: agreed.ip ?? null } : null,
     commissions: await A.commissionOut(commissions), totals: A.totals(commissions), can: { approve: isAdmin(req), commission: seesAll(req), chat: true, counsellor: seesAll(req) } });
 }));
 

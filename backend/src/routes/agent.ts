@@ -22,6 +22,7 @@ import * as CAT from '../services/catalogue';
 import * as CONSENT from '../services/consent';
 import * as INFO from '../services/infoForm';
 import * as SIGN from '../services/agentSign';
+import { documentPdf } from '../services/legalPdf';
 import * as A from '../services/agents';
 import { courseDetail, searchCourses, searchFilters } from '../services/courseSearch';
 import { agentMail, agentText } from '../services/agentNotify';
@@ -38,7 +39,7 @@ type Any = Record<string, any>;
 // White label: no answer may carry the company's name, its `LE-` code prefix or a storage address.
 const HIDE = new Set(['view_url', 'download_url', 'file_url']);
 const neutral = (body: unknown) => JSON.parse(JSON.stringify(body), (k, v) => (HIDE.has(k) ? undefined : typeof v === 'string' && !/^https?:/.test(v) ? agentText(v) : v));
-router.use((_req, res, next) => { const json = res.json.bind(res); res.json = (b: unknown) => json(b === undefined ? b : neutral(b)); next(); });
+router.use((_req, res, next) => { const json = res.json.bind(res); res.json = (b: unknown) => json(b === undefined || res.locals.legal ? b : neutral(b)); next(); }); // `legal`: a legal text is shown word for word
 
 const h = (fn: (req: AgentRequest, res: Response) => Promise<unknown>) => handle(async (req, res) => {
   try { await fn(req as AgentRequest, res); } catch (e) { if (e instanceof CodeError) throw new HttpError(e.status, e.message, { errors: { code: e.message } }); throw e; }
@@ -52,8 +53,8 @@ const studentName = (s: Any) => fullName(s as { first_name?: string });
 
 // ---------- me ----------
 async function meOut(a: IAgent) {
-  const [c, unread, news] = await Promise.all([a.counsellor_id ? User.findById(a.counsellor_id).select('name').lean() : null, A.chatUnread(a._id, 'agent'), Notification.countDocuments({ userId: a._id, read: false })]);
-  return { id: String(a._id), code: a.agent_code, name: a.signatory_name, company: a.company_name, email: a.email, signed: !!a.signed_at, signed_at: a.signed_at ?? null, details: SIGN.details(a), country_code: a.country_code, phone: a.phone, bank: !!a.bank,
+  const [c, unread, news, due] = await Promise.all([a.counsellor_id ? User.findById(a.counsellor_id).select('name').lean() : null, A.chatUnread(a._id, 'agent'), Notification.countDocuments({ userId: a._id, read: false }), SIGN.due(a)]);
+  return { id: String(a._id), code: a.agent_code, name: a.signatory_name, company: a.company_name, email: a.email, signed: !!a.signed_at, signed_at: a.signed_at ?? null, new_version: due?.again ? due : null, details: SIGN.details(a), country_code: a.country_code, phone: a.phone, bank: !!a.bank,
     counsellor: c ? { name: c.name } : null, unread_chat: unread, unread_news: news, idle_min: Number(await getSetting('portal_idle_min')) || 60 };
 }
 router.get('/me', h(async (req, res) => res.json(await meOut(req.agent))));
@@ -68,22 +69,26 @@ router.post('/password', h(async (req, res) => {
   res.json({ ok: true, token: agentToken(a) });
 }));
 
-// ---------- the Agent Constitution: read and signed once ----------
+// ---------- the Agent Declaration & Consent, which accepts the public Agent Constitution ----------
 const views = new Map<string, SIGN.Seen>(); // `${agent}:${hash}` -> first opened (server-side reading time)
 setInterval(() => { const t = Date.now(); for (const [k, v] of views) if (t - +v.at > 6 * 3600e3) views.delete(k); }, 3600e3).unref();
 const ua = (req: Request) => String(req.headers['user-agent'] ?? '').slice(0, 300);
 router.get('/agreement', h(async (req, res) => {
   const a = req.agent;
   const signed = await AgentSignedDocument.findOne({ agent_id: a._id }).sort({ signed_at: -1 }).lean();
-  if (signed) { res.json({ signed: true, doc_code: signed.doc_code, version: signed.version, signed_at: signed.signed_at, typed_name: signed.typed_name, sha256: signed.pdf_sha256, details: (signed.data as Any).details }); return; }
+  // ?sign=1: the text to sign, also for an agent who signed an older version
+  if (signed && !(req.query.sign === '1' && (await SIGN.due(a)))) {
+    res.json({ signed: true, doc_code: signed.doc_code, version: signed.version, constitution_version: (signed.data as Any).constitution_version ?? null, signed_at: signed.signed_at, typed_name: signed.typed_name, sha256: signed.pdf_sha256, details: (signed.data as Any).details }); return;
+  }
   const p = await SIGN.publicPack(a);
   const k = `${a._id}:${p.hash}`;
   if (!views.has(k)) views.set(k, { at: new Date(), ip: req.ip ?? null, user_agent: ua(req) || null });
+  res.locals.legal = true;
   res.json({ signed: false, ...p });
 }));
 router.put('/details', h(async (req, res) => {
   const a = req.agent;
-  if (a.signed_at) throw bad('Your details are part of the signed document. Please ask your counsellor to change them.');
+  if (!(await SIGN.due(a))) throw bad('Your details are part of the signed document. Please ask your counsellor to change them.');
   const d = A.readDetails(req.body ?? {}, true);
   a.set({ ...d, name: d.signatory_name }); await a.save();
   await A.agentAudit(req, a, 'Update', 'Agent', a._id, 'Details changed before signing');
@@ -91,7 +96,7 @@ router.put('/details', h(async (req, res) => {
 }));
 router.post('/agreement/code', h(async (req, res) => {
   hit(`agent-otp:${req.ip}`, 20, 864e5);
-  if (req.agent.signed_at) throw bad('You have already signed.');
+  if (!(await SIGN.due(req.agent))) throw bad('You have already signed.');
   res.json(await SIGN.sendCode(req.agent, req.ip));
 }));
 router.post('/agreement/sign', requireCloudinary, h(async (req, res) => {
@@ -99,21 +104,35 @@ router.post('/agreement/sign', requireCloudinary, h(async (req, res) => {
   hit(`agent-sign:${a._id}`, 10, 3600e3);
   const k = `${a._id}:${(await SIGN.pack(a)).hash}`;
   const seen = views.get(k);
-  const { row, pdf } = await SIGN.sign(req, a, req.body ?? {}, seen ? Math.round((Date.now() - +seen.at) / 1000) : 0, seen);
+  const first = !a.signed_at;
+  const { row, pdf, constitution } = await SIGN.sign(req, a, req.body ?? {}, seen ? Math.round((Date.now() - +seen.at) / 1000) : 0, seen);
   views.delete(k);
   await A.agentAudit(req, a, 'Create', 'AgentSignedDocument', row._id, row.doc_code);
-  await tell(a, 'agent', `${a.company_name} signed the Agent Constitution (${row.doc_code})`, `/agents/${a._id}?tab=agreement`);
-  const text = `Thank you. ${row.typed_name} signed the ${SIGN.DOC_NAME}, version ${row.version}, for ${a.company_name} on ${fmtDateTime(row.signed_at)} IST.\n\nDocument ID: ${row.doc_code}\nThe signed and locked PDF is attached. You can download it again at any time in the agent portal (Account).\n\nVernyr`;
-  await sendMailWithFile({ to: String(a.email), subject: `Your signed Agent Constitution (${row.doc_code})`, text,
-    attachments: [{ filename: `Vernyr-Agent-Constitution-${row.doc_code}.pdf`, content: pdf, contentType: 'application/pdf' }] }).catch((e) => console.error('[agent agreement mail]', e));
-  res.json({ ok: true, doc_code: row.doc_code, signed_at: row.signed_at, sha256: row.pdf_sha256 });
+  await tell(a, 'agent', `${a.company_name} signed the ${SIGN.DOC_NAME} (${row.doc_code})${first ? '. The account is active.' : ''}`, `/agents/${a._id}?tab=agreement`);
+  // the activation confirmation of Clause 1.7: Agent ID and the version signed
+  const text = `${first ? `Your Vernyr agent account is active from ${fmtDateTime(row.signed_at)} IST. You can now add students and send applications.` : `Thank you. The new version is signed on ${fmtDateTime(row.signed_at)} IST.`}
+
+Agent: ${a.company_name}
+Agent ID: ${SIGN.details(a).code}
+Signed: ${SIGN.DOC_NAME}, version ${row.version}
+Accepted: ${SIGN.BOOK_NAME}, version ${constitution.version}
+Signed by: ${row.typed_name}
+Document ID: ${row.doc_code}
+
+Both documents are attached. You can download them again at any time in the agent portal (Account).
+
+Vernyr`;
+  await sendMailWithFile({ to: String(a.email), subject: first ? `Your Vernyr agent account is active (${row.doc_code})` : `Your signed ${SIGN.DOC_NAME} (${row.doc_code})`, text,
+    attachments: [{ filename: `Vernyr-Agent-Declaration-${row.doc_code}.pdf`, content: pdf, contentType: 'application/pdf' }, { filename: `Vernyr-Agent-Constitution-v${constitution.version}.pdf`, content: await documentPdf(constitution, 'Vernyr'), contentType: 'application/pdf' }] })
+    .catch((e) => console.error('[agent agreement mail]', e));
+  res.json({ ok: true, first, doc_code: row.doc_code, signed_at: row.signed_at, sha256: row.pdf_sha256 });
 }));
 router.get('/agreement.pdf', h(async (req, res) => {
   const row = own(await AgentSignedDocument.findOne({ agent_id: req.agent._id }).sort({ signed_at: -1 }));
   const pdf = await SIGN.readLocked(row);
   await A.agentAudit(req, req.agent, 'Download', 'AgentSignedDocument', row._id, row.doc_code);
   res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Cache-Control', 'private, no-store');
-  res.setHeader('Content-Disposition', `attachment; filename="Vernyr-Agent-Constitution-${row.doc_code}.pdf"`);
+  res.setHeader('Content-Disposition', `attachment; filename="Vernyr-Agent-Declaration-${row.doc_code}.pdf"`);
   res.send(pdf);
 }));
 
@@ -170,6 +189,7 @@ router.get('/students', h(async (req, res) => {
 router.post('/students', h(async (req, res) => {
   const a = req.agent, b = req.body ?? {};
   hit(`agent-add:${a._id}`, 60, 3600e3);
+  if (await SIGN.due(a)) throw bad('There is a new version of the agreement. Please read and sign it first, then you can add new students.', { code: 'new_version' }); // Clause 17.1
   const errors: Record<string, string> = {};
   const email = String(b.email ?? '').trim().toLowerCase().slice(0, 120), phone = clean(String(b.phone ?? '').replace(/[^\d ]/g, ''), 20);
   if (!clean(b.first_name)) errors.first_name = 'First name is required';
@@ -306,7 +326,7 @@ router.get('/courses/:cid', h(async (req, res) => res.json(noShortlist(await cou
 const STATEMENTS = [
   'I take full responsibility for all documents of this student: those uploaded now and those added later. If a document is wrong, incomplete, changed or false, my company is responsible for it and for what follows from it, not Vernyr.',
   'Every document I uploaded for this student, and every document I add later for this application, is a true copy of the genuine original. I checked them: they are correct, complete and unchanged.',
-  'The student has seen the information in this application and has given consent that I share it with Vernyr, that Vernyr submits this application, and that Vernyr shares it with the university and, where needed, with visa authorities.',
+  'The student has seen the information in this application and has given consent that I share it with Vernyr, that Vernyr submits this application, and that Vernyr shares it with the university and, where needed, with visa authorities. If the student is under 18, a parent or lawful guardian has given this consent too. I keep the proof and give it within 2 working days when it is asked for.',
   'I understand that false documents or missing consent can lead to rejection, to the end of our agreement and to legal responsibility of my company.',
 ];
 type Opening = { id: string; intake_id?: unknown; label: string; deadline?: string | null; open: boolean };

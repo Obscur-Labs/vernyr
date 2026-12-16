@@ -12,6 +12,7 @@ import { notify, notifyAdmins } from '../services/tasks';
 import { agentMail } from '../services/agentNotify';
 import { agentAudit, byInvite, readDetails, readEmail } from '../services/agents';
 import { verify } from '../services/agentSign';
+import { record as recordConsent } from '../services/consent';
 
 /** Agent sign-in. Nobody signs up directly: request -> an Admin approves -> registration link by email -> email and password. */
 const router = Router();
@@ -45,7 +46,7 @@ router.post('/request', signupLimiter, h(async (req, res) => {
 router.get('/invite/:token', lookupLimiter, h(async (req, res) => {
   const a = await byInvite(req.params.token);
   if (!a || !a.inviteExpiresAt || a.inviteExpiresAt < new Date()) { res.json({ valid: false, can_ask: !!a, message: EXPIRED }); return; }
-  res.json({ valid: true, email: a.email, company_name: a.company_name, country_code: a.country_code, phone: a.phone ?? '', registration_no: a.registration_no ?? '', address: a.address ?? '', signatory_name: a.signatory_name ?? '' });
+  res.json({ valid: true, email: a.email, company_name: a.company_name, country_code: a.country_code, phone: a.phone ?? '', registration_no: a.registration_no ?? '', address: a.address ?? '', signatory_name: a.signatory_name ?? '', designation: a.designation ?? '' });
 }));
 router.post('/invite/:token/request-new', loginLimiter, h(async (req, res) => {
   const a = await byInvite(req.params.token);
@@ -59,6 +60,9 @@ router.post('/invite/:token/accept', loginLimiter, h(async (req, res) => {
   const d = readDetails(b, true);
   a.set({ ...d, name: d.signatory_name });
   checkPassword(b, a);
+  if (b.agree !== true) throw bad('Please read and agree to the Agent Constitution and the Privacy Policy', { errors: { agree: 'Please tick to agree' } });
+  // Clause 1.6(a): the exact versions agreed to at registration
+  for (const type of ['agent_agreement', 'web_privacy']) await recordConsent(req, { type, value: true, method: 'agent_registration', extra: { agent_id: String(a._id), company: a.company_name } });
   a.set({ password: String(b.password), status: 'Active', emailVerifiedAt: new Date(), passwordChangedAt: new Date(), lastLoginAt: new Date(), inviteTokenHash: undefined, inviteExpiresAt: undefined });
   await a.save();
   const line = `${a.company_name} completed the agent registration`;

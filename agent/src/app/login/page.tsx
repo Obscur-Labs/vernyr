@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { POST } from '@/le/api';
 import { AuthShell, Notice, PasswordField, PhoneLogo, msg, useEnter } from '@/le/auth';
+import { LegalLinks } from '@/le/Legal';
 
 export default function Login() {
   const enter = useEnter();
@@ -24,6 +25,7 @@ export default function Login() {
         <div className="row between" style={{ margin: '6px 0 16px' }}><span /><Link href="/forgot">Forgot password?</Link></div>
         <button className="btn primary block" type="submit" disabled={busy}>{busy ? 'Please wait...' : 'Login'}</button>
         <p style={{ marginTop: 16 }}>No account yet? <Link href="/request"><b>Request access</b></Link></p>
+        <LegalLinks />
       </form>
     </AuthShell>
   );

@@ -12,16 +12,16 @@ export default function Invite({ params }: { params: Promise<{ token: string }> 
   const { token } = use(params);
   const enter = useEnter();
   const [d, setD] = useState<Any | null>(null), [v, setV] = useState<Vals>({}), [p1, setP1] = useState(''), [p2, setP2] = useState('');
-  const [err, setErr] = useState<Record<string, string>>({}), [error, setError] = useState(''), [ok, setOk] = useState(''), [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<Record<string, string>>({}), [error, setError] = useState(''), [ok, setOk] = useState(''), [busy, setBusy] = useState(false), [agree, setAgree] = useState(false);
   const base = `/auth/invite/${encodeURIComponent(token)}`;
   useEffect(() => {
-    GET(base).then((r) => { setD(r); setV({ company_name: r.company_name, country_code: r.country_code || '+91', phone: r.phone, registration_no: r.registration_no, address: r.address, signatory_name: r.signatory_name }); })
+    GET(base).then((r) => { setD(r); setV({ company_name: r.company_name, country_code: r.country_code || '+91', phone: r.phone, registration_no: r.registration_no, address: r.address, signatory_name: r.signatory_name, designation: r.designation }); })
       .catch((e) => setD({ valid: false, message: msg(e) }));
   }, [base]);
   const ask = async () => { try { const r = await POST(`${base}/request-new`); setOk(r.message || 'Your request was sent. You get a new link by email.'); } catch (e) { setError(msg(e)); } };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr({}); setError('');
-    try { enter(await POST(`${base}/accept`, { ...v, password: p1, confirm: p2 })); } catch (er) { setErr(fieldErrors(er)); setError(msg(er)); setBusy(false); }
+    try { enter(await POST(`${base}/accept`, { ...v, password: p1, confirm: p2, agree })); } catch (er) { setErr(fieldErrors(er)); setError(msg(er)); setBusy(false); }
   };
   if (!d) return <AuthShell><div className="empty">Loading...</div></AuthShell>;
   if (!d.valid) return (
@@ -35,13 +35,15 @@ export default function Invite({ params }: { params: Promise<{ token: string }> 
       <form className="wide" onSubmit={submit} noValidate>
         <PhoneLogo />
         <h2>Register your company</h2>
-        <p className="muted" style={{ margin: '0 0 16px' }}>Your login email is <b>{d.email}</b>. These details are printed in the agreement you sign after the first login.</p>
+        <p className="muted" style={{ margin: '0 0 16px' }}>Your login email is <b>{d.email}</b>. These details are printed in the Agent Declaration & Consent that you sign in the next step.</p>
         <Notice error={error} />
         <FormGrid fields={DETAIL_FIELDS} vals={v} set={(k, x) => setV((s) => ({ ...s, [k]: x }))} errors={err} />
         <div style={{ height: 16 }} />
         <PasswordField id="p1" label="Password (at least 8 characters, with a letter and a number)" value={p1} onChange={setP1} error={err.password} />
         <PasswordField id="p2" label="Confirm password" value={p2} onChange={setP2} error={err.confirm} />
-        <button className="btn primary block" type="submit" disabled={busy}>{busy ? 'Please wait...' : 'Register and continue'}</button>
+        <label className={`consent${err.agree ? ' err' : ''}`}><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+          <span>I agree to the <a href="/constitution" target="_blank" rel="noopener">Agent Constitution</a> and to the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>. I can read and download both in full.</span></label>
+        <button className="btn primary block" type="submit" disabled={busy || !agree}>{busy ? 'Please wait...' : 'Register and continue'}</button>
       </form>
     </AuthShell>
   );

@@ -22,8 +22,8 @@ export async function agentAuth(req: AuthRequest, res: Response, next: NextFunct
     next();
   } catch (e) { next(e); }
 }
-/** Nothing but the agreement itself opens before the Agent Constitution is signed. Any signed version counts: it is signed once. */
+/** Nothing but the agreement itself opens before the first signature. A newer version only stops new students (`SIGN.due` in routes/agent.ts). */
 export function agentSigned(req: AuthRequest, res: Response, next: NextFunction) {
-  if (!(req as AgentRequest).agent.signed_at) { stop(res, 428, 'Please read and sign the Agent Constitution first.', { code: 'needs_signature' }); return; }
+  if (!(req as AgentRequest).agent.signed_at) { stop(res, 428, 'Please read and sign the Agent Declaration & Consent first.', { code: 'needs_signature' }); return; }
   next();
 }

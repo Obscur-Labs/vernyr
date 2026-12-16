@@ -13,7 +13,7 @@ function appendOnly<T>(schema: Schema<T>, what: string) {
 
 export const AGENT_STATUS = ['Requested', 'Invited', 'Active', 'Suspended', 'Rejected'] as const;
 export interface IAgent extends Document, Omit<AccountBase, 'password'> {
-  password?: string; agent_code?: string; status: (typeof AGENT_STATUS)[number]; company_name: string; country_code: string; registration_no?: string; address?: string; signatory_name?: string;
+  password?: string; agent_code?: string; status: (typeof AGENT_STATUS)[number]; company_name: string; country_code: string; registration_no?: string; address?: string; signatory_name?: string; designation?: string;
   city?: string; request_message?: string; requested_at?: Date; reject_reason?: string; suspend_reason?: string; counsellor_id?: Types.ObjectId; signed_at?: Date; lastLoginAt?: Date;
   inviteTokenHash?: string; inviteExpiresAt?: Date; inviteSentAt?: Date; approved_by?: Types.ObjectId; updatedAt: Date;
   /** Where the commission is paid. `data` is the encrypted record (services/agents.ts), only the last 4 digits are readable. */
@@ -22,7 +22,7 @@ export interface IAgent extends Document, Omit<AccountBase, 'password'> {
 const AgentSchema = new Schema<IAgent>({
   ...(accountFields as object), password: String,
   agent_code: { type: String, unique: true, sparse: true }, status: { type: String, enum: AGENT_STATUS, default: 'Requested', index: true }, company_name: { type: String, required: true, trim: true },
-  country_code: { type: String, default: '+91' }, registration_no: String, address: String, signatory_name: String, city: String, request_message: String, requested_at: Date, reject_reason: String,
+  country_code: { type: String, default: '+91' }, registration_no: String, address: String, signatory_name: String, designation: String, city: String, request_message: String, requested_at: Date, reject_reason: String,
   suspend_reason: String, counsellor_id: { ...ref('User'), index: true }, signed_at: Date, lastLoginAt: Date, inviteTokenHash: { type: String, index: true }, inviteExpiresAt: Date, inviteSentAt: Date, approved_by: ref('User'),
   bank: { type: new Schema({ data: String, last4: String, updated_at: Date, changed: Boolean }, { _id: false }), default: undefined },
 }, { timestamps: true });
@@ -30,7 +30,7 @@ applyAccountBehaviour(AgentSchema as unknown as Schema);
 const Agent = mongoose.model<IAgent>('Agent', AgentSchema);
 export default Agent;
 
-/** The signed Agent Constitution. One PDF, made at signing; the record is never changed. */
+/** The signed Agent Declaration & Consent. One PDF, made at signing; the record is never changed. `version` is the Declaration, `data.constitution_version` the Constitution accepted with it. */
 export interface IAgentSignedDocument extends Document {
   doc_code: string; agent_id: Types.ObjectId; version: string; content_hash: string; typed_name: string; file_key: string; pdf_sha256: string; signed_at: Date; data: Record<string, unknown>;
 }
@@ -63,7 +63,7 @@ export const AgentCommission = mongoose.model<IAgentCommission>('AgentCommission
   is_deleted: { type: Boolean, default: false }, created_by: ref('User'), updated_by: ref('User'),
 }, { timestamps: true }));
 
-/** Commission structure: one list for every agent. `percent` = % of the tuition fee, `fixed` = an amount. */
+/** Commission structure: one list for every agent. `percent` = % of the commission the institution pays (Agent Constitution, Clause 8.5), `fixed` = an amount. */
 export interface Rate { kind: 'percent' | 'fixed'; value: number; currency?: string }
 export interface ICommissionRate extends Document { university: string; country: string; bachelor?: Rate | null; master?: Rate | null; is_deleted: boolean; updated_by?: Types.ObjectId; updatedAt: Date }
 const rate = { type: new Schema<Rate>({ kind: { type: String, enum: ['percent', 'fixed'] }, value: Number, currency: String }, { _id: false }), default: null };

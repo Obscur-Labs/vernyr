@@ -11,7 +11,7 @@ import { TOKEN_KEY } from '@/lib/api';
 import { GET, POST } from './api';
 import { Icon } from './Icon';
 import { UiHost, toast } from './ui';
-import { ago, initials } from './format';
+import { ago, fmtDate, initials } from './format';
 import { logout, refreshMe, useMe, type Any } from './a';
 import { BackButton, BarTitle, useBackClose, usePhone, useTrail } from './phone';
 import { Gate } from './Gate';
@@ -51,7 +51,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const { me, loaded, load } = useMe();
-  const [navOpen, setNavOpen] = useState(false), [menu, setMenu] = useState(false);
+  const [navOpen, setNavOpen] = useState(false), [menu, setMenu] = useState(false), [signing, setSigning] = useState(false);
   const phone = usePhone();
   const used = useRef(Date.now());
   useTrail();
@@ -75,12 +75,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
     }, 30e3);
     return () => { clearInterval(tick); document.removeEventListener('click', act); document.removeEventListener('keydown', act); document.removeEventListener('scroll', act, { capture: true }); };
   }, [!!me, idle, load]); // eslint-disable-line react-hooks/exhaustive-deps
-  const signed = useCallback(() => { load(); }, [load]);
+  const signed = useCallback(() => { setSigning(false); load(); }, [load]);
 
   if (!me) return <div className="le-ui"><div className="boot">
     {loaded ? <div style={{ textAlign: 'center' }}><p>Could not load the agent portal.</p><button className="btn primary" onClick={() => load()}>Try again</button>{' '}<button className="btn" onClick={logout}>Log in again</button></div>
       : <>{/* eslint-disable-next-line @next/next/no-img-element */}<img className="phone-only" src="/brand/vernyr-icon.svg" alt="" width={84} height={84} />Loading...</>}<UiHost /></div></div>;
-  if (!me.signed) return <div className="le-ui"><Gate me={me} onDone={signed} /><UiHost /></div>;
+  if (!me.signed || signing) return <div className="le-ui"><Gate me={me} onDone={signed} onLater={me.signed ? () => setSigning(false) : undefined} /><UiHost /></div>;
 
   const on = (href: string) => path === href || path.startsWith(href + '/');
   const sub = phone && !TABS.some(([h]) => h === path);
@@ -110,7 +110,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <div className="sep" />
           <div className="small muted" style={{ padding: '4px 12px' }}>{me.code}<br />{me.counsellor ? `Your counsellor: ${me.counsellor.name}` : ''}</div>
         </nav>
-        <main className={`main${sub ? ' sub-page' : ''}`}><Suspense fallback={<div className="empty">Loading...</div>}>{children}</Suspense></main>
+        <main className={`main${sub ? ' sub-page' : ''}`}>
+          {me.new_version && path !== '/chat' ? <div className="warn-box row" style={{ marginBottom: 16 }}><span className="grow"><b>New version of your agreement.</b> Please read and sign it by {fmtDate(me.new_version.by)}. You can add new students again after you sign. Your present students are not affected.</span>
+            <button className="btn sm primary" onClick={() => setSigning(true)}>Read and sign</button></div> : null}
+          <Suspense fallback={<div className="empty">Loading...</div>}>{children}</Suspense></main>
         {phone ? <nav className="app-tabs">
           {TABS.map(([href, label, icon]) => <Link key={href} href={href} className={on(href) && !navOpen ? 'on' : ''} onClick={() => setNavOpen(false)} style={{ position: 'relative' }}><Icon name={icon} /><span>{label}</span>{href === '/chat' ? <Count n={me.unread_chat} /> : null}</Link>)}
           <button className={navOpen || !TABS.some(([h]) => on(h)) ? 'on' : ''} aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}><Icon name="menu" /><span>Menu</span></button>

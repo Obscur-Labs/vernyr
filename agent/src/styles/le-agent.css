@@ -21,6 +21,14 @@
 .le-ui .a-declare .consent { font-size: 14px; }
 @media (max-width: 1000px) { .le-ui .a-two { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 899px) { .le-ui .a-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+/* public legal texts */
+.le-ui.a-legal { min-height: 100vh; background: var(--white); }
+.le-ui.a-legal header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px max(20px, calc((100% - 860px) / 2)); background: var(--white); border-bottom: 1px solid var(--line); }
+.le-ui.a-legal header .grow { min-width: 0; font-size: 16px; }
+.le-ui.a-legal header select { flex: 1 1 100%; }
+.le-ui.a-legal main { max-width: 900px; margin: 0 auto; padding: 24px 20px 64px; }
+.le-ui.a-legal [id] { scroll-margin-top: 136px; }
+.le-ui .a-links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 20px; }
 /* chat: the students on the left, one thread on the right */
 .le-ui .a-chat { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; align-items: start; }
 .le-ui .a-threads { height: calc(100vh - var(--top) - 64px); min-height: 380px; overflow-y: auto; }

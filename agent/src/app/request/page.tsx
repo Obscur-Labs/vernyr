@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { POST } from '@/le/api';
 import { AuthShell, Notice, PhoneLogo, fieldErrors, msg } from '@/le/auth';
+import { LegalLinks } from '@/le/Legal';
 import { FormGrid, type Field, type Vals } from '@/le/form';
 
 const FIELDS: Field[] = [
@@ -38,6 +39,7 @@ export default function RequestAccess() {
           <FormGrid fields={FIELDS} vals={v} set={(k, x) => setV((s) => ({ ...s, [k]: x }))} errors={err} />
           <button className="btn primary block" type="submit" disabled={busy}>{busy ? 'Sending...' : 'Send request'}</button>
           <p style={{ marginTop: 14 }}>Already registered? <Link href="/login">Login</Link></p>
+          <LegalLinks />
         </form>
       )}
     </AuthShell>

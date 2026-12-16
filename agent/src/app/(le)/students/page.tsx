@@ -23,7 +23,7 @@ export default function Students() {
       { k: 'email', label: 'Email of the student', type: 'email', req: true, col: 3 }, { k: 'phone', label: 'Mobile number', type: 'phone', req: true, col: 3 },
       { k: 'city', label: 'City', col: 3 }, { k: 'country_id', label: 'Country to study in', type: 'select', opts: l.countries, col: 3 },
       { k: 'level', label: 'Level', type: 'select', opts: l.levels, col: 3 }, { k: 'intake_id', label: 'Intake', type: 'select', opts: l.intakes, col: 3 }, { k: 'course', label: 'Course of interest', col: 6, maxlength: 150 },
-      { k: 'consent', label: 'The student knows about this and has given me consent to share these details with Vernyr.', type: 'checkbox', col: 6 },
+      { k: 'consent', label: 'The student knows about this and has given me consent to share these details with Vernyr. If the student is under 18, a parent or lawful guardian has given consent too. I keep the proof.', type: 'checkbox', col: 6 },
     ];
     const r = await formModal<{ id: string }>({ title: 'Add student', fields, values: { country_code: '+91' }, saveLabel: 'Add student', save: (v) => POST('/students', v) });
     if (r) { toast('Student added. Now upload the documents.', 'ok'); router.push(`/students/${r.id}?tab=documents`); }

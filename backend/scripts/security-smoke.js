@@ -217,7 +217,7 @@ async function main() {
   const asked = await api('/api/agent/auth/request', { method: 'POST', body: JSON.stringify({ company_name: 'Ask Co', signatory_name: 'Ask Person', email: 'ask@example.com', country_code: '+91', phone: '9800000001' }) });
   const askLogin = await api('/api/agent/auth/login', { method: 'POST', body: JSON.stringify({ email: 'ask@example.com', password: 'Secret#12345' }) });
   check('an agent request does not open a login', asked.status === 200 && askLogin.status === 401, `${asked.status} / ${askLogin.status}`);
-  const agentBase = { country_code: '+91', phone: '9800000002', registration_no: 'R1', address: 'Street 1', password: 'Secret#12345', status: 'Active', emailVerifiedAt: verified };
+  const agentBase = { country_code: '+91', phone: '9800000002', registration_no: 'R1', address: 'Street 1', designation: 'Director', password: 'Secret#12345', status: 'Active', emailVerifiedAt: verified };
   const boss = await User.create({ name: 'Other', username: 'other.c', email: 'other.c@example.com', password: 'Secret#12345', role: 'counsellor', emailVerifiedAt: verified });
   const mkAgent = (n, x) => Agent.create({ ...agentBase, name: n, signatory_name: n, company_name: n + ' Co', email: n.toLowerCase() + '@agent.example.com', agent_code: 'LE-AG-' + n, counsellor_id: boss._id, ...x });
   const [ag1, ag2, ag3] = [await mkAgent('One', { signed_at: verified }), await mkAgent('Two', { signed_at: verified }), await mkAgent('Three')];
@@ -249,7 +249,7 @@ async function main() {
   const fakeType = await api('/api/agent/me', {}, jwt.sign({ aid: String(ag1._id) }, process.env.JWT_SECRET));
   check('a token without the agent type is refused', fakeType.status === 401, 'status ' + fakeType.status);
   const unsigned = []; for (const u of ['/students', '/dashboard', '/courses', '/commission', '/commission-structure', '/chat']) unsigned.push((await api('/api/agent' + u, {}, t3)).status);
-  check('nothing opens before the agent signs the Agent Constitution', unsigned.every((x) => x === 428), unsigned.join(' '));
+  check('nothing opens before the agent signs the Declaration & Consent', unsigned.every((x) => x === 428), unsigned.join(' '));
   // called directly: without file storage the route answers 503 before it looks at the code
   const SIGN = require(ROOT + '/src/services/agentSign');
   const signBody = { document_hash: (await SIGN.pack(ag3)).hash, scrolled_to_end: true, typed_name: 'Three' };
@@ -259,6 +259,11 @@ async function main() {
   for (const x of [{}, { otp_id: { $ne: null }, code: { $ne: null } }, { otp_id: sent.otp_id, code: 'abcdef' }, { otp_id: otherCode.otp_id, code: '000000' }])
     signTries.push(await SIGN.sign({ ip: '127.0.0.1', headers: {} }, ag3, { ...signBody, ...x }, 600).then(() => 'signed', (e) => e.constructor.name));
   check('the agreement cannot be signed without the right email code', signTries.every((x) => x === 'CodeError') && (await AgentSignedDocument.countDocuments({})) === 0, signTries.join(' '));
+  const legalOpen = [(await api('/api/legal/agent_agreement')).status, (await api('/api/legal/agent_consent')).status];
+  check('the Agent Constitution is public, the Declaration is not', legalOpen[0] === 200 && legalOpen[1] === 404, legalOpen.join(' '));
+  // ag1 has no signature for the current versions
+  const oldVersion = await a1('/students', { method: 'POST', body: JSON.stringify({ first_name: 'New', last_name: 'N', email: 'new1@example.com', country_code: '+91', phone: '9800000077', consent: true }) });
+  check('an agent with an older agreement cannot add a student', oldVersion.status === 400 && (await json(oldVersion)).code === 'new_version', 'status ' + oldVersion.status);
   const bankBody = { country: 'India', account_name: 'One Co', bank_name: 'Bank', account_no: '123456789012', account_no_again: '123456789012', ifsc: 'HDFC0001234' };
   const putBank = async (x) => (await a1('/bank', { method: 'PUT', body: JSON.stringify({ ...bankBody, ...x }) })).status;
   const bankNoPw = [await putBank({}), await putBank({ password: 'wrong' }), await putBank({ password: { $ne: null } })];

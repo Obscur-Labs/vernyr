@@ -11,7 +11,9 @@ import { showError } from './ui';
 export type Any = Record<string, any>;
 export interface AMe {
   id: string; code: string; name: string; company: string; email: string; signed: boolean; signed_at: string | null; country_code: string; phone: string;
-  details: { company: string; registration: string; address: string; email: string; phone: string; signatory: string; code: string };
+  details: { company: string; registration: string; address: string; email: string; phone: string; signatory: string; designation: string; code: string };
+  /** set when a newer version waits for the signature */
+  new_version: { version: string; constitution_version: string; by: string } | null;
   counsellor: { name: string } | null; bank: boolean; unread_chat: number; unread_news: number; idle_min: number;
 }
 interface State { me: AMe | null; loaded: boolean; load: () => Promise<void> }
@@ -61,6 +63,7 @@ export const COM_COL: Record<string, string> = { Pending: 'orange', Approved: 'b
 export const Kv = ({ k, children, full }: { k: string; children: React.ReactNode; full?: boolean }) => <div className={full ? 'full' : undefined}><div className="k">{k}</div><div className="v">{children || '-'}</div></div>;
 export const DETAIL_FIELDS = [
   { k: 'company_name', label: 'Company name', req: true, col: 6, maxlength: 150 }, { k: 'phone', label: 'Mobile number', type: 'phone' as const, req: true, col: 6 },
-  { k: 'registration_no', label: 'Company registration number', req: true, col: 6, maxlength: 80 }, { k: 'address', label: 'Address', type: 'textarea' as const, rows: 2, req: true, col: 6, maxlength: 400 },
-  { k: 'signatory_name', label: 'Authorised signatory (full name)', req: true, col: 6, maxlength: 100 },
+  { k: 'registration_no', label: 'Company registration number / GSTIN', req: true, col: 6, maxlength: 80 }, { k: 'address', label: 'Address', type: 'textarea' as const, rows: 2, req: true, col: 6, maxlength: 400 },
+  { k: 'signatory_name', label: 'Authorised person (full name)', req: true, col: 6, maxlength: 100 },
+  { k: 'designation', label: 'Designation', req: true, col: 6, maxlength: 80, placeholder: 'Example: Director, Partner or Proprietor' },
 ];

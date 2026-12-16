@@ -12,7 +12,7 @@ export default function Structure() {
   const [q, setQ] = useState(''), [country, setCountry] = useState('');
   return (
     <>
-      <div className="page-head"><div className="grow"><h1>Commission structure</h1><div className="sub">The commission for each university or institution.</div></div></div>
+      <div className="page-head"><div className="grow"><h1>Commission structure</h1><div className="sub">The commission for each university or institution. Only what is shown here is payable. A percentage is a share of the commission that Vernyr receives from the university.</div></div></div>
       <Loaded state={st}>{(all) => {
         const rows = all.filter((r) => (!country || r.country === country) && `${r.university} ${r.country}`.toLowerCase().includes(q.toLowerCase().trim()));
         return (

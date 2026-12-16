@@ -110,7 +110,7 @@ export function box(w: Writer, rows: [string, string | { bold: string }][], o: {
 export function markdown(w: Writer, md: string, opt: { checks?: Record<string, boolean>; levelShift?: number } = {}) {
   for (const b of parse(md)) {
     if (b.k === 'h') heading(w, b.text, b.level - (opt.levelShift ?? 0));
-    else if (b.k === 'p') { rich(w, b.text); w.y -= 4.5; }
+    else if (b.k === 'p') { rich(w, b.text, b.em ? { color: GREY } : {}); w.y -= 4.5; }
     else if (b.k === 'li') { rich(w, [{ t: '- ', b: false }, ...runsOf(b.text)], { indent: 12 + b.level * 12 }); w.y -= 2; }
     else if (b.k === 'check') { const on = opt.checks ? !!opt.checks[b.key ?? ''] : false; rich(w, [{ t: (on ? '[ X ]' : '[    ]') + ' ', b: true }, ...runsOf(b.text)], { indent: 4 }); w.y -= 5; }
     else { for (const [i, r] of b.rows.entries()) rich(w, r.map((c, j) => ({ t: (j ? '  |  ' : '') + plain(c), b: i === 0 }))); w.y -= 4; }
@@ -159,10 +159,10 @@ export function finishDoc(w: Writer, footer: string) {
   return w.doc;
 }
 /** The plain download of one website document (not signed). */
-export async function documentPdf(d: { title: string; version: string; body: string; body_hash: string }) {
-  const w = await create({ title: `${d.title} v${d.version}`, band: `${d.title}, version ${d.version}` });
+export async function documentPdf(d: { title: string; version: string; body: string; body_hash: string }, brand?: string) {
+  const w = await create({ title: `${d.title} v${d.version}`, band: `${d.title}, version ${d.version}`, brand });
   markdown(w, d.body);
-  return Buffer.from(await finishDoc(w, `${d.title}, version ${d.version} | SHA-256 ${String(d.body_hash).slice(0, 16)} | Euroverse Service LLP (La Europa Education), LLPIN ACY-5677`).save({ useObjectStreams: false }));
+  return Buffer.from(await finishDoc(w, `${d.title.replace(/ \(.*\)$/, '')}, version ${d.version} | SHA-256 ${String(d.body_hash).slice(0, 16)} | Euroverse Service LLP (La Europa Education), LLPIN ACY-5677`).save({ useObjectStreams: false }));
 }
 export { GREY };
 export const finish = async (w: Writer, footer: string) => Buffer.from(await finishDoc(w, footer).save({ useObjectStreams: false }));
