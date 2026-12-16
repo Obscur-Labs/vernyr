@@ -27,7 +27,7 @@ async function e39(x: Any, status: string, note: string | null | undefined, summ
   const admins = await P.usersOf(x.university_id, { roles: ['admin'] });
   const by = x.requested_by ? ((await (await import('../models/PortalAccount')).default.findById(x.requested_by).select('email').lean()) as Any) : null;
   const to = [by?.email, ...admins.map((y: Any) => y.email)].filter(Boolean);
-  await trigger('E39', { to, university_id: x.university_id, ctx: { change_summary: summary, change_status: status.toLowerCase(), reject_reason_block: note ? `<p>${status === 'Rejected' ? 'Reason' : 'Note from La Europa'}: ${esc(note)}</p>` : '' }, link: '/courses' });
+  await trigger('E39', { to, university_id: x.university_id, ctx: { change_summary: summary, change_status: status.toLowerCase(), reject_reason_block: note ? `<p>${status === 'Rejected' ? 'Reason' : 'Note from Vernyr'}: ${esc(note)}</p>` : '' }, link: '/courses' });
   await P.unotify([x.requested_by, ...admins.map((y: Any) => y._id)], `${summary}: ${status.toLowerCase()}${note ? ' - ' + note : ''}`, x.entity === 'scholarship' ? '/intakes' : x.entity === 'profile' ? '/profile' : '/courses');
 }
 const merge = (payload: Any, edits?: Any | null) => ({ ...payload, ...(edits || {}) });

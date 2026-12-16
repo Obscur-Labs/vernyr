@@ -48,7 +48,7 @@ export default function Login() {
     <AuthShell>
       <form onSubmit={submit} noValidate>
         <h2>Partner login</h2>
-        <p className="muted" style={{ margin: '0 0 16px' }}>For university staff invited by La Europa Education.</p>
+        <p className="muted" style={{ margin: '0 0 16px' }}>For university staff invited by Vernyr.</p>
         <Notice error={error} />
         <div className="f"><label htmlFor="em">Work email</label><input id="em" type="email" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></div>
         <PasswordField id="pw1" label="Password" value={password} onChange={setPassword} auto="current-password" />

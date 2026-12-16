@@ -90,9 +90,9 @@ async function pendingActions(req: UniRequest) {
   const late = newOnes.filter((x: Any) => workingDaysSince(x.submitted_at || x.createdAt) > nAck);
   if (acting && newOnes.length) out.push({ key: 'new', label: `${newOnes.length} new application(s) not acknowledged${late.length ? ` (${late.length} for more than ${nAck} working days)` : ''}`, red: late.length > 0, link: '/applications?status=New' });
   const reqs = await UniDocRequest.countDocuments({ uapp_id: { $in: ids }, status: { $in: ['Open', 'Partly fulfilled'] } });
-  if (reqs) out.push({ key: 'docreq', label: `${reqs} document request(s) waiting for La Europa`, link: '/applications?docreq=1' });
+  if (reqs) out.push({ key: 'docreq', label: `${reqs} document request(s) waiting for Vernyr`, link: '/applications?docreq=1' });
   const answered = await UniDocRequest.countDocuments({ uapp_id: { $in: ids }, status: 'Fulfilled', opened_by_uni_at: null });
-  if (acting && answered) out.push({ key: 'docsent', label: `La Europa sent documents for ${answered} application(s): please review`, link: '/applications?answered=1' });
+  if (acting && answered) out.push({ key: 'docsent', label: `Vernyr sent documents for ${answered} application(s): please review`, link: '/applications?answered=1' });
   const wk = new Date(Date.now() + 7 * 864e5);
   const iv = rows.filter((x: Any) => x.status === 'Interview scheduled' && x.interview_at && new Date(x.interview_at) >= new Date() && new Date(x.interview_at) <= wk);
   if (acting && iv.length) out.push({ key: 'interviews', label: `${iv.length} interview(s) this week`, link: '/applications?status=Interview%20scheduled' });
@@ -103,10 +103,10 @@ async function pendingActions(req: UniRequest) {
   const follow = await OfferLetter.countDocuments({ uapp_id: { $in: ids }, document_id: null });
   if (acting && follow) out.push({ key: 'letters', label: `${follow} offer letter(s) still to upload`, red: true, link: '/applications' });
   const threads = await UniMessage.distinct('uapp_id', { university_id: req.su.universityId, sender_type: 'staff', seen_by_uni_at: null, deleted_at: null });
-  if (threads.length) out.push({ key: 'msgs', label: `Unread messages from La Europa in ${threads.length} thread(s)`, link: '/messages' });
+  if (threads.length) out.push({ key: 'msgs', label: `Unread messages from Vernyr in ${threads.length} thread(s)`, link: '/messages' });
   if (acting) {
     const pc = (await CourseChangeRequest.countDocuments({ university_id: req.su.universityId, status: 'Pending approval', is_deleted: false })) + (await UniProfileRequest.countDocuments({ university_id: req.su.universityId, status: 'Pending' }));
-    if (pc) out.push({ key: 'changes', label: `${pc} change(s) waiting for La Europa approval`, link: '/courses?pending=1' });
+    if (pc) out.push({ key: 'changes', label: `${pc} change(s) waiting for Vernyr approval`, link: '/courses?pending=1' });
   }
   if (req.su.finance || req.su.uniRole === 'admin') {
     const inv = await CommissionInvoice.countDocuments({ university_id: req.su.universityId, status: { $in: ['Invoiced', 'Partially paid', 'Overdue'] }, kind: 'invoice' });

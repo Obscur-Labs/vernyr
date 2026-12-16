@@ -76,6 +76,6 @@ export async function linkOnConvert(req: AuthRequest, leadId: Types.ObjectId, st
     if (t) { t.set({ student_id: studentId, title: t.title.replace('Register student first: ', 'Review ') }); await t.save(); }
   }
   const s = await Student.findById(studentId).select('student_code').lean();
-  await studentNotify(su._id, `You are now registered with La Europa. Your student ID is ${s?.student_code}.`, '/home');
+  await studentNotify(su._id, `You are now registered with Vernyr. Your student ID is ${s?.student_code}.`, '/home');
   await timeline({ student_id: studentId, type: 'profile', description: 'Portal account linked to the new student file (drafts, saved courses, requests and chat moved)', user_id: req.user!.id });
 }

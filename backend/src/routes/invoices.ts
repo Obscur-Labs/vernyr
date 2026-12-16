@@ -17,7 +17,7 @@ import { env } from '../config/env';
 /** Student service-fee GST invoices and receipts (legacy/server/svcinvoice.js): 18% GST, CGST + SGST in Gujarat, IGST elsewhere; one number series per financial year. */
 
 export const KINDS = {
-  service: { label: 'La Europa service fee (Service A / B / C)', gst: true, prefix: 'LE-SF', counter: 'SINV', doc: 'Tax Invoice', payment_for: 'La Europa service fee', note: undefined as string | undefined },
+  service: { label: 'Vernyr service fee (Service A / B / C)', gst: true, prefix: 'LE-SF', counter: 'SINV', doc: 'Tax Invoice', payment_for: 'La Europa service fee', note: undefined as string | undefined },
   uni_app_fee: { label: 'University application fee (no GST)', gst: false, prefix: 'LE-AF', counter: 'AFEE', doc: 'Payment Request', payment_for: 'Application fee',
     note: 'No GST is charged: this is the university application fee, collected on behalf of the university and paid to it at actual cost (pure agent, Rule 33 of the CGST Rules 2017). It is not a La Europa service fee.' },
 };

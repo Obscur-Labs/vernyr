@@ -25,7 +25,7 @@ const router = Router();
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 const GENERIC = 'Invalid email or password';
 const LOCKED = 'Too many attempts. Your account is locked for 30 minutes. You can reset your password.';
-const EXPIRED = 'This link has expired. Please ask La Europa to resend it.';
+const EXPIRED = 'This link has expired. Please ask Vernyr to resend it.';
 const codeErr = (fn: (req: AuthRequest, res: Response) => Promise<void>) => async (req: AuthRequest, res: Response) => {
   try { await fn(req, res); } catch (e) { if (e instanceof CodeError) throw new HttpError(e.status, e.message, { errors: { code: e.message } }); throw e; }
 };
@@ -46,7 +46,7 @@ export async function setPassword(su: IPortalAccount, pw: string) {
 }
 export const sendCode = async (su: IPortalAccount, purpose: 'login' | 'invite' | 'reset', subject: string) => {
   const otp = await issueCode({ accountId: su._id as never, email: String(su.email), purpose, app: 'partner',
-    mail: { subject, text: (c) => `Your La Europa partner portal code is ${c}.\n\nIt is valid for 10 minutes. Do not share this code with anyone.` } });
+    mail: { subject, text: (c) => `Your Vernyr partner portal code is ${c}.\n\nIt is valid for 10 minutes. Do not share this code with anyone.` } });
   return { code_id: otp, masked: maskEmail(String(su.email)) };
 };
 const ua = (req: AuthRequest) => String(req.headers['user-agent'] || '').slice(0, 300);
@@ -64,7 +64,7 @@ async function finishLogin(req: AuthRequest, res: Response, su: IPortalAccount, 
   su.failedLogins = 0; su.lockedUntil = undefined; su.lastLoginAt = new Date(); su.flags = { ...(su.flags ?? {}), last_ua: ua(req) };
   await su.save();
   // new device alert (SE6)
-  if (firstDevice) await sendSecurity({ to: String(su.email), subject: 'New login to your La Europa partner portal account', text: `There was a new login to your La Europa partner portal account on ${new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata' })} IST from ${ua(req).slice(0, 80)}.\nIf this was not you, reset your password now and tell La Europa.` }).catch(() => {});
+  if (firstDevice) await sendSecurity({ to: String(su.email), subject: 'New login to your Vernyr partner portal account', text: `There was a new login to your Vernyr partner portal account on ${new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata' })} IST from ${ua(req).slice(0, 80)}.\nIf this was not you, reset your password now and tell Vernyr.` }).catch(() => {});
   (req as any).auditAccountId = su._id;
   await P.uaudit(req as never, 'Login', 'UniversityUser', su._id, how, null, null, su.universityId);
   res.json({ token: uniToken(su), user: await meOut(su) });
@@ -98,7 +98,7 @@ router.post('/login', loginLimiter, handle(async (req, res) => {
       await P.notifyUni(su.universityId, { roles: ['admin'] }, `Account locked after 5 wrong passwords: ${su.name}`, '/users');
       const u = await University.findById(su.universityId).lean();
       await notifyAdmins('university', `University user locked out: ${su.name} (${P.uniName(u)})`, '/admin/university');
-      await sendSecurity({ to: String(su.email), subject: 'Your La Europa partner portal account was locked', text: `There were 5 wrong passwords on your La Europa partner portal account, so it is locked for 30 minutes.\nIf this was not you, reset your password and tell La Europa.` }).catch(() => {});
+      await sendSecurity({ to: String(su.email), subject: 'Your Vernyr partner portal account was locked', text: `There were 5 wrong passwords on your Vernyr partner portal account, so it is locked for 30 minutes.\nIf this was not you, reset your password and tell Vernyr.` }).catch(() => {});
       throw new HttpError(423, LOCKED);
     }
     await fail();
@@ -106,14 +106,14 @@ router.post('/login', loginLimiter, handle(async (req, res) => {
   const u = await University.findById(su!.universityId);
   if (su!.status === 'Invited') throw bad('Please finish setting up your account from the invite link in your email.');
   if (su!.status !== 'Active' || !su!.isActive) await fail();
-  if (!u || ['Suspended', 'Closed', 'Draft'].includes(String(u.portal_status))) throw new HttpError(403, 'Your access is paused. Please contact La Europa.');
+  if (!u || ['Suspended', 'Closed', 'Draft'].includes(String(u.portal_status))) throw new HttpError(403, 'Your access is paused. Please contact Vernyr.');
   if (!ipAllowed(u, req.ip)) throw new HttpError(403, 'Access from this network is not allowed for your institution.');
   await UniLoginAttempt.create({ ident: key, success: true, ip: req.ip });
   // no 2FA (La Europa decision, Nov 2026): only a first login without a verified email gets a one-time email code
   if (!su!.emailVerifiedAt) {
     (req as any).auditAccountId = su!._id;
     await P.uaudit(req as never, 'Login', 'UniversityUser', su!._id, 'Password OK, first-login email code sent', null, null, su!.universityId);
-    res.json({ need_2fa: true, method: 'email', first_login: true, ...(await sendCode(su!, 'login', 'Your La Europa partner portal verification code')) });
+    res.json({ need_2fa: true, method: 'email', first_login: true, ...(await sendCode(su!, 'login', 'Your Vernyr partner portal verification code')) });
     return;
   }
   await finishLogin(req, res, su!, 'Login with password');
@@ -138,11 +138,11 @@ router.get('/invite/:token', handle(async (req, res) => {
 router.post('/invite/:token/request-new', loginLimiter, handle(async (req, res) => {
   const su = await PortalAccount.findOne({ role: 'university', inviteTokenHash: sha(String(req.params.token)) }).lean();
   if (su) { const u = await University.findById(su.universityId).lean(); if (u?.partner_manager_id) await notify(u.partner_manager_id, 'university', `${su.name} (${P.uniName(u)}) asked for a new partner portal invite link`, '/admin/university'); }
-  res.json({ message: 'La Europa has been told and will send you a new link.' });
+  res.json({ message: 'Vernyr has been told and will send you a new link.' });
 }));
 router.post('/invite/:token/start', loginLimiter, handle(codeErr(async (req, res) => {
   const su = await byInvite(req.params.token); if (!su) throw bad(EXPIRED);
-  res.json(await sendCode(su, 'invite', 'Your La Europa partner portal code'));
+  res.json(await sendCode(su, 'invite', 'Your Vernyr partner portal code'));
 })));
 router.post('/invite/:token/accept', loginLimiter, handle(codeErr(async (req, res) => {
   const su = await byInvite(req.params.token); if (!su) throw bad(EXPIRED);
@@ -172,7 +172,7 @@ router.post('/forgot', signupLimiter, handle(codeErr(async (req, res) => {
   const msg = 'If this email is registered, we have emailed a 6-digit code. It is valid for 10 minutes.';
   const su = await PortalAccount.findOne({ role: 'university', email: String(req.body?.email || '').trim().toLowerCase(), status: 'Active' });
   if (!su) { res.json({ message: msg, code_id: crypto.randomBytes(12).toString('hex') }); return; }
-  const s = await sendCode(su, 'reset', 'Your La Europa partner portal password reset code');
+  const s = await sendCode(su, 'reset', 'Your Vernyr partner portal password reset code');
   res.json({ message: msg, code_id: s.code_id });
 })));
 router.post('/reset', loginLimiter, handle(codeErr(async (req, res) => {
@@ -187,7 +187,7 @@ router.post('/reset', loginLimiter, handle(codeErr(async (req, res) => {
   await notReused(su, b.password);
   su.emailVerifiedAt ??= new Date(); su.lockedUntil = undefined; su.failedLogins = 0;
   await setPassword(su, String(b.password));
-  await sendSecurity({ to: String(su.email), subject: 'Your La Europa partner portal password was changed', text: `Your partner portal password was changed.\nIf this was not you, contact La Europa immediately.` }).catch(() => {});
+  await sendSecurity({ to: String(su.email), subject: 'Your Vernyr partner portal password was changed', text: `Your partner portal password was changed.\nIf this was not you, contact Vernyr immediately.` }).catch(() => {});
   (req as any).auditAccountId = su._id;
   await P.uaudit(req as never, 'Password reset', 'UniversityUser', su._id, null, null, null, su.universityId);
   res.json({ message: 'Your password has been changed. Please log in.' });

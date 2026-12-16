@@ -52,8 +52,8 @@ async function who(su: IPortalAccount) {
   return { name: st ? [st.first_name, st.middle_name, st.last_name].filter(Boolean).join(' ') : ld ? [ld.first_name, ld.last_name].filter(Boolean).join(' ') : su.email ?? '', code: st?.student_code ?? ld?.lead_code ?? '-' };
 }
 const mailFor = (pack: Pack, forGuardian: boolean) => ({
-  subject: forGuardian ? "Code to sign your child's La Europa Student Declaration & Consent" : 'Your code to sign the La Europa Student Declaration & Consent',
-  text: (code: string) => `Your one-time code to sign the ${CONSENT.SIGNED_NAME}, ${CONSENT.signedVersion(versionsOf(pack))}, electronically is ${code}.\n\nIt is valid for 10 minutes. Entering this code together with the typed full name is your electronic signature${forGuardian ? ' as the parent or guardian' : ''}.\nIf you did not ask for this code, ignore this email and tell La Europa.`,
+  subject: forGuardian ? "Code to sign your child's Student Declaration & Consent" : 'Your code to sign the Student Declaration & Consent',
+  text: (code: string) => `Your one-time code to sign the ${CONSENT.SIGNED_NAME}, ${CONSENT.signedVersion(versionsOf(pack))}, electronically is ${code}.\n\nIt is valid for 10 minutes. Entering this code together with the typed full name is your electronic signature${forGuardian ? ' as the parent or guardian' : ''}.\nIf you did not ask for this code, ignore this email and tell Vernyr.`,
 });
 
 /** Step 1: the code, by email only. */
@@ -190,10 +190,10 @@ export async function readLocked(row: ISignedDocument) {
   const d = (row.data ?? {}) as Rec & { url?: string; resource_type?: string; seal?: string };
   const url = d.url ? signedFileUrl(d.url, row.file_key, (d.resource_type ?? 'raw') as never) : null;
   const r = url ? await fetch(url).catch(() => null) : null;
-  if (!r?.ok) throw new HttpError(410, 'The signed file is missing from storage. Please contact La Europa (the record itself is kept).');
+  if (!r?.ok) throw new HttpError(410, 'The signed file is missing from storage. Please contact Vernyr (the record itself is kept).');
   const bytes = Buffer.from(await r.arrayBuffer());
-  if (sha(bytes) !== row.pdf_sha256) throw new HttpError(409, 'Integrity check failed: the stored signed file does not match its fingerprint. La Europa has been told.');
-  if (d.seal && sealOf({ ...d, pdf_sha256: row.pdf_sha256! }) !== d.seal) throw new HttpError(409, 'Integrity check failed: the signed record was changed after signing. La Europa has been told.');
+  if (sha(bytes) !== row.pdf_sha256) throw new HttpError(409, 'Integrity check failed: the stored signed file does not match its fingerprint. Vernyr has been told.');
+  if (d.seal && sealOf({ ...d, pdf_sha256: row.pdf_sha256! }) !== d.seal) throw new HttpError(409, 'Integrity check failed: the signed record was changed after signing. Vernyr has been told.');
   return bytes;
 }
 

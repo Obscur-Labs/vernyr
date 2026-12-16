@@ -89,7 +89,7 @@ router.get('/walkin-qr/card.:format', handle(async (req, res) => {
   const url = walkinUrl();
   const qr = await QRCode.toBuffer(url, { errorCorrectionLevel: 'M', margin: 1, width: 900, color: { dark: '#0B1020', light: '#FFFFFF' } });
   if (req.params.format === 'png') {
-    res.setHeader('Content-Type', 'image/png'); res.setHeader('Content-Disposition', 'attachment; filename="La-Europa-walk-in-QR.png"'); res.send(qr); return;
+    res.setHeader('Content-Type', 'image/png'); res.setHeader('Content-Disposition', 'attachment; filename="Vernyr-walk-in-QR.png"'); res.send(qr); return;
   }
   if (req.params.format !== 'pdf') throw new HttpError(404, 'Not found');
   const pdf = await PDFDocument.create();
@@ -98,14 +98,14 @@ router.get('/walkin-qr/card.:format', handle(async (req, res) => {
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const ink = rgb(0.043, 0.063, 0.125), indigo = rgb(0.357, 0.337, 0.914);
   const centre = (text: string, y: number, size: number, f = font, color = ink) => page.drawText(text, { x: (595.28 - f.widthOfTextAtSize(text, size)) / 2, y, size, font: f, color });
-  centre('Welcome to La Europa Education', 760, 26, bold);
+  centre('Welcome to Vernyr', 760, 26, bold);
   centre('Scan to create your student account and start your study abroad file', 728, 13, font, indigo);
   const img = await pdf.embedPng(qr);
   page.drawImage(img, { x: (595.28 - 380) / 2, y: 300, width: 380, height: 380 });
   centre('Scan with your phone camera', 250, 15, bold);
   centre('Your counsellor will contact you right away', 226, 12);
   centre(url, 90, 8);
-  res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Content-Disposition', 'attachment; filename="La-Europa-walk-in-QR-A4-standee.pdf"');
+  res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Content-Disposition', 'attachment; filename="Vernyr-walk-in-QR-A4-standee.pdf"');
   res.send(Buffer.from(await pdf.save()));
 }));
 

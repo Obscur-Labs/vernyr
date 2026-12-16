@@ -35,7 +35,7 @@ export async function out(m: IChatMessage, viewer: Viewer, openPath: (attId: str
   const u = m.sender_type === 'staff' && m.sender_user_id ? await User.findById(m.sender_user_id).select('name role').lean() : null;
   return {
     id: String(m._id), sender_type: m.sender_type, mine, sender_id: m.sender_user_id ? String(m.sender_user_id) : null,
-    sender_name: m.sender_type === 'student' ? 'Student' : m.sender_type === 'system' ? 'La Europa' : u?.name ?? 'La Europa', sender_role: u?.role ?? null,
+    sender_name: m.sender_type === 'student' ? 'Student' : m.sender_type === 'system' ? 'Vernyr' : u?.name ?? 'Vernyr', sender_role: u?.role ?? null,
     body: m.deleted_at ? null : m.body ?? null, deleted: !!m.deleted_at, edited: !!m.edited_at, sent_at: m.sent_at, delivered_at: m.delivered_at ?? null, read_at: m.read_at ?? null,
     context: await contextCard(m.context_type, m.context_id),
     attachments: m.deleted_at ? [] : m.attachments.map((a) => ({ id: String(a._id), name: a.original_name, mime: a.mime_type, size: a.size_bytes, url: openPath(String(a._id)), saved: !!a.saved_document_id })),

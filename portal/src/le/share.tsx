@@ -19,7 +19,7 @@ export async function showLegal(type: string) {
 export function saveFile(f: File) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 export async function shareCard(promo?: string) {
   const b = await blob(`/referrals/card.png${promo ? '?promo=' + encodeURIComponent(promo) : ''}`).catch(() => { throw new Error(t('Could not make the card')); });
-  return new File([b], `La-Europa-referral${promo ? '-' + promo : ''}.png`, { type: 'image/png' });
+  return new File([b], `Vernyr-referral${promo ? '-' + promo : ''}.png`, { type: 'image/png' });
 }
 /** share the whole card (image) and link; falls back to WhatsApp text */
 export async function share(link: string, text: string, promo?: string) {

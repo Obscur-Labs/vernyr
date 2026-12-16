@@ -141,7 +141,7 @@ export function Offers({ focus }: { focus?: string }) {
   const list = all.filter((p) => (!pick || !(p.countries || []).length || p.countries.some((c: Any) => c.id === pick)) && (!kind || p.kind === kind));
   return (
     <>
-      <div className="p-head"><h1>{t('Offers')}</h1><div className="sub">{t('News and offers from La Europa Education. Your referral code')}: <b className="mono">{d.referral_code || ''}</b></div></div>
+      <div className="p-head"><h1>{t('Offers')}</h1><div className="sub">{t('News and offers from Vernyr. Your referral code')}: <b className="mono">{d.referral_code || ''}</b></div></div>
       {d.rows.length ? <div className="o-filter"><label className="small">{t('Country')}</label>
         <select className="input" value={pick} onChange={(e) => { setPick(e.target.value); try { localStorage.setItem('le_offer_country', e.target.value); } catch { /* storage blocked */ } }}><option value="">{t('All countries')}</option>{countries.map(([cid, n]) => <option key={cid} value={cid}>{n}</option>)}</select>
         <div className="o-kinds">{KINDS.filter(([k]) => !k || d.rows.some((p: Any) => p.kind === k)).map(([k, l]) => <button key={k} className={`o-kind ${k === kind ? 'on' : ''}`} onClick={() => setKind(k)}>{l}</button>)}</div></div> : null}
@@ -161,7 +161,7 @@ function TakeVoucher({ i, close, done }: { i: Any; close: () => void; done: () =
   };
   return (
     <Modal title={i.title} close={close} foot={<><button className="btn" onClick={close}>{t('Cancel')}</button><button className="btn primary" disabled={busy} onClick={go}>{t('Request voucher')}</button></>}>
-      <p style={{ marginTop: 0 }}>{t('{a} will be taken from your wallet. La Europa checks the request and issues your voucher; if it is not approved, the money comes back.', { a: inr(i.value) })}</p>
+      <p style={{ marginTop: 0 }}>{t('{a} will be taken from your wallet. Vernyr checks the request and issues your voucher; if it is not approved, the money comes back.', { a: inr(i.value) })}</p>
       {i.terms ? <div className="small promo-terms">{i.terms}</div> : null}<p className="small o-note">{i.note}</p>
       <label className="consent"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} /> <span>{t('I accept the terms of this voucher and of {c}.', { c: i.company })}</span></label>
     </Modal>
@@ -176,7 +176,7 @@ export function Wallet() {
   const cancel = async (id: string) => { if (!(await confirmBox(t('Cancel this request? The money goes back to your wallet.')))) return; try { await POST(`/wallet/requests/${id}/cancel`); load(); } catch (e) { showError(e); } };
   return (
     <>
-      <div className="p-head"><h1>{t('My wallet')}</h1><div className="sub">{t('Refer friends to La Europa. When a friend enrols at the university, money is added here.')}</div></div>
+      <div className="p-head"><h1>{t('My wallet')}</h1><div className="sub">{t('Refer friends to Vernyr. When a friend enrols at the university, money is added here.')}</div></div>
       <div className="w-top">
         <div className="p-card w-bal"><div className="bd"><small>{t('Wallet balance')}</small><div className="w-amt">{inr(d.balance)}</div>
           <div className="o-bar" style={{ marginTop: 12 }}><i style={{ width: `${pct}%` }} /></div>
@@ -191,7 +191,7 @@ export function Wallet() {
         <div key={r.id} className="p-card"><div className="bd w-req">
           <div className="grow"><b>{r.item}</b><div className="small muted">{r.company} · {inr(r.amount)} · {fmtD(r.created_at)}</div>
             {r.voucher ? <div className="small" style={{ marginTop: 4 }}>{t('Voucher code')} <b className="mono">{r.voucher.voucher_code}</b> · {t('valid until')} {fmtD(r.voucher.valid_until)} · <span className={`badge ${r.voucher.status === 'Issued' ? 'green' : r.voucher.status === 'Redeemed' ? 'blue' : 'red'}`}>{t(r.voucher.status)}</span></div>
-              : <><span className={`badge ${RQ[r.status]}`}>{t(r.status === 'Requested' ? 'Waiting for La Europa' : r.status)}</span>{r.reason ? <> <span className="small muted">{r.reason}</span></> : null}</>}</div>
+              : <><span className={`badge ${RQ[r.status]}`}>{t(r.status === 'Requested' ? 'Waiting for Vernyr' : r.status)}</span>{r.reason ? <> <span className="small muted">{r.reason}</span></> : null}</>}</div>
           {r.voucher ? <button className="btn primary sm" onClick={() => voucherPdf(r.voucher.id, r.voucher.voucher_code)}>{t('Download voucher')}</button> : r.status === 'Requested' ? <button className="btn sm" onClick={() => cancel(r.id)}>{t('Cancel')}</button> : null}
         </div></div>
       ))}</div></> : null}
@@ -241,7 +241,7 @@ export function University() {
   return (
     <>
       <div className="p-head"><h1>{t('From your university')}</h1></div>
-      <div className="p-banner info" style={{ marginBottom: 12 }}><span className="grow">{t('Offer letters, invoices, agreements and messages that your university sent you. Your La Europa counsellor sees them too and will help you.')}</span></div>
+      <div className="p-banner info" style={{ marginBottom: 12 }}><span className="grow">{t('Offer letters, invoices, agreements and messages that your university sent you. Your Vernyr counsellor sees them too and will help you.')}</span></div>
       {d.groups.length ? d.groups.map((g: Any) => (
         <div key={g.uapp_id} className="p-card" style={{ marginBottom: 14 }}><div className="hd"><h2>{g.university}</h2><span className="grow" /><span className="small muted">{g.course || ''} · {g.intake || ''}</span></div><div className="bd flush">
           {g.items.map((x: Any) => (
@@ -284,13 +284,13 @@ export function Install() {
   const steps = isIOS() ? [t('Open this page in Safari.'), t('Tap the Share button (square with an arrow).'), t('Tap "Add to Home Screen", then "Add".')]
     : isAndroid() ? [t('Tap "Install app" below, or open the Chrome menu (⋮).'), t('Choose "Install app" or "Add to Home screen".'), t('Open it from your home screen.')]
       : [t('Use Google Chrome or Microsoft Edge.'), t('Click "Install app" below, or the install icon at the right end of the address bar.'), t('The app opens in its own window and gets an icon on your desktop / Start menu.')];
-  const go = async () => { const r = await promptInstall(); if (r === 'accepted') toast(t('Installed. Open La Europa from your home screen.'), 'ok'); tick((n) => n + 1); };
+  const go = async () => { const r = await promptInstall(); if (r === 'accepted') toast(t('Installed. Open Vernyr from your home screen.'), 'ok'); tick((n) => n + 1); };
   return (
     <>
       <div className="p-head"><h1>{t('Install the app')}</h1></div>
       <div className="p-card"><div className="bd">
         {isInstalled() ? <div className="ok-box">{t('The app is installed on this device. Open it from your desktop, Start menu or home screen.')}</div> : <>
-          <p>{t('Install')} <b>La Europa Student</b> {t('as an app on this computer or phone. You keep the same login and data; updates arrive by themselves.')}</p>
+          <p>{t('Install')} <b>Vernyr Student</b> {t('as an app on this computer or phone. You keep the same login and data; updates arrive by themselves.')}</p>
           <ol className="install-steps">{steps.map((s) => <li key={s}>{s}</li>)}</ol>
           <button className="btn primary" disabled={!can} onClick={go}>{t('Install app')}</button>
           {can ? null : <p className="small muted" style={{ marginTop: 8 }}>{isIOS() ? t('On iPhone / iPad use Safari: Share > Add to Home Screen.') : t('If the button stays grey, use the install icon in the address bar or the browser menu (Install / Add to Home screen).')}</p>}

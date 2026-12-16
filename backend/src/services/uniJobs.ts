@@ -98,7 +98,7 @@ export async function uniDaily() {
     const iv = ivIds.length ? await Application.countDocuments({ _id: { $in: ivIds }, interview_at: { $lte: wk } }) : 0;
     const docs = await UniDocRequest.countDocuments({ university_id: u._id, status: 'Fulfilled', opened_by_uni_at: null });
     if (!newN && !iv && !docs) continue;
-    const items = [newN && `${newN} new application(s) not yet acknowledged`, iv && `${iv} interview(s) this week`, docs && `${docs} set(s) of documents received from La Europa`].filter(Boolean) as string[];
+    const items = [newN && `${newN} new application(s) not yet acknowledged`, iv && `${iv} interview(s) this week`, docs && `${docs} set(s) of documents received from Vernyr`].filter(Boolean) as string[];
     await trigger('E41', { to: emails(await P.usersOf(u._id, { roles: ['admin', 'officer'], alert: 'applications' })), university_id: u._id, ctx: { pending_summary: ul(items) }, link: '/dashboard' });
   }
   // staff: university messages waiting more than 1 working day

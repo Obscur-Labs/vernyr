@@ -41,7 +41,7 @@ export const daysLeftTxt = (d?: number | null) => (d === null || d === undefined
 export const dlClass = (d?: number | null) => (d === null || d === undefined ? '' : d < 0 ? 'muted' : d <= 7 ? 'days-red' : d <= 15 ? 'days-orange' : '');
 const PST: Record<string, string> = { Pending: 'grey', Uploaded: 'blue', Verified: 'green', Rejected: 'red' };
 export const PStatus = ({ s }: { s: string }) => <span className={`badge ${PST[s] || ''}`}>{t(s)}</span>;
-export const LockedCard = ({ text }: { text?: string }) => <div className="p-card"><div className="lock-card"><div className="ic">🔒</div>{t(text || 'Available after your registration with La Europa')}</div></div>;
+export const LockedCard = ({ text }: { text?: string }) => <div className="p-card"><div className="lock-card"><div className="ic">🔒</div>{t(text || 'Available after your registration with Vernyr')}</div></div>;
 export const idemKey = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
 export const local = (h?: string | null) => String(h ?? '').replace(/^#/, '') || '/notifications';
 

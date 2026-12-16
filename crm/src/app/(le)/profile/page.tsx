@@ -34,7 +34,7 @@ export default function Profile() {
   const load = async () => {
     const m = await GET('/me');
     setMe(m);
-    setV({ ...m, signature_html: m.signature_html || `<b>${m.name}</b><br>${m.designation || ''}<br>La Europa Education<br>Phone: ${m.mobile || ''}` });
+    setV({ ...m, signature_html: m.signature_html || `<b>${m.name}</b><br>${m.designation || ''}<br>Vernyr<br>Phone: ${m.mobile || ''}` });
     setNe(m.notify_email || {});
   };
   useEffect(() => { load().then(() => { if (location.search.includes('pw=1')) pwRef.current?.scrollIntoView(); }).catch(showError); }, []);

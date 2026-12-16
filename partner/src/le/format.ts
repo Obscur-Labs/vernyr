@@ -50,3 +50,5 @@ export const store = {
 };
 /** a server path such as /api/logos/:id, made absolute against the API (the CRM is served from another origin) */
 export const apiSrc = (u?: string | null) => (u && u.startsWith('/api/') ? apiOrigin + u : u || '');
+/** Stored values and old notices still carry the company name; screens show the product. */
+export const vn = (s?: string | null) => String(s ?? '').replace(/(trading as )?La Europa(?: Education)?/g, (m: string, legal?: string) => (legal ? m : 'Vernyr'));

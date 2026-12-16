@@ -96,7 +96,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <button className="btn primary" onClick={() => setAttempt((n) => n + 1)}>Try again</button>{' '}
             <button className="btn" onClick={logout}>Log in again</button>
           </div>
-        ) : <>{/* eslint-disable-next-line @next/next/no-img-element */}<img className="phone-only" src="/brand/vernyr-icon.svg" alt="" width={84} height={84} />Loading La Europa CRM...</>}
+        ) : <>{/* eslint-disable-next-line @next/next/no-img-element */}<img className="phone-only" src="/brand/vernyr-icon.svg" alt="" width={84} height={84} />Loading Vernyr CRM...</>}
       </div></div>
     );
   }
@@ -113,7 +113,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           {sub ? <><BackButton parent={parentOf(path)} /><BarTitle /></> : <Link className="logo" href="/dashboard">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img className="mark" src="/brand/vernyr-icon.svg" alt="" width={34} height={34} />
-            <span className="txt">La Europa <b>CRM</b></span>
+            <span className="txt">Vernyr <b>CRM</b></span>
           </Link>}
           {sub ? null : <GlobalSearch />}
           <div className="top-actions">

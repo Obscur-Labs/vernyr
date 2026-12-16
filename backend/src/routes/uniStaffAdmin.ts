@@ -99,9 +99,9 @@ router.post('/admin/uni-courses/:id/direct', h(async (req, res) => {
   if (Object.keys(v.errors).length) throw bad('Please fix the highlighted fields', { errors: v.errors });
   const p = payloadOf(req.body, v);
   const x = await CourseChangeRequest.create({ university_id: c.university_id, course_id: c._id, entity: 'course', change_type: 'Edit course (by La Europa)', payload: p, old: await courseOut(c), status: 'Pending approval', created_by: req.user!.id });
-  await AP.approveCourse(x._id, { id: req.user!.id }, null, { note: 'Edited by La Europa' });
+  await AP.approveCourse(x._id, { id: req.user!.id }, null, { note: 'Edited by Vernyr' });
   await Course.updateOne({ _id: c._id }, { change_source: 'la_europa' });
-  await P.notifyUni(c.university_id, { roles: ['admin'] }, `La Europa edited the course ${p.name}`, '/courses');
+  await P.notifyUni(c.university_id, { roles: ['admin'] }, `Vernyr edited the course ${p.name}`, '/courses');
   await audit(req, 'Update', 'Course', c._id, `Edited on behalf of the university: ${p.name}`); res.json({ ok: true });
 }));
 
@@ -146,7 +146,7 @@ router.post('/admin/uni-announcements/:id/:action', h(async (req, res) => {
   if (act === 'reply') {
     const body = clean(b.body, 5000); if (!body) throw fieldErr('body', 'Write the reply');
     await UniMessage.create({ university_id: a.university_id, sender_type: 'staff', sender_user_id: req.user!.id, body: `Re: ${a.title}\n${body}`, sent_at: new Date() });
-    await P.notifyUni(a.university_id, {}, 'La Europa replied to your announcement', '/messages');
+    await P.notifyUni(a.university_id, {}, 'Vernyr replied to your announcement', '/messages');
   }
   await a.save();
   await audit(req, 'Update', 'UniversityAnnouncement', a._id, act); res.json({ ok: true });
@@ -157,7 +157,7 @@ router.post('/admin/uni-notices', h(async (req, res) => {
   if (!clean(b.title)) throw fieldErr('title', 'Title is required');
   const uid = b.university_id && oid(b.university_id) ? oid(b.university_id) : null;
   const n = await UniNotice.create({ university_id: uid ?? undefined, title: clean(b.title, 150), body: clean(b.body, 2000), active_until: b.active_until || undefined, created_by: req.user!.id });
-  for (const u of uid ? [uid] : await University.distinct('_id', { portal_status: 'Active' })) await P.notifyUni(u, {}, `Notice from La Europa: ${clean(b.title, 150)}`, '/announcements');
+  for (const u of uid ? [uid] : await University.distinct('_id', { portal_status: 'Active' })) await P.notifyUni(u, {}, `Notice from Vernyr: ${clean(b.title, 150)}`, '/announcements');
   await audit(req, 'Create', 'PartnerNotice', n._id, b.title); res.json({ ok: true });
 }));
 
@@ -369,7 +369,7 @@ router.post('/admin/commission/queries/:qid/:action', h(async (req, res) => {
   else q.set({ status: 'Closed', closed_at: new Date(), closed_by: req.user!.id });
   await q.save();
   if (act === 'close' && !(await InvoiceQuery.exists({ invoice_id: q.invoice_id, status: 'Open' }))) await CommissionInvoice.updateOne({ _id: q.invoice_id }, { query_open: false });
-  await P.notifyUni(q.university_id, { finance: true }, `La Europa ${act === 'reply' ? 'replied to' : 'closed'} your invoice query`, '/finance');
+  await P.notifyUni(q.university_id, { finance: true }, `Vernyr ${act === 'reply' ? 'replied to' : 'closed'} your invoice query`, '/finance');
   res.json({ ok: true });
 }));
 /** S52 reports, per currency, no conversion */
@@ -426,7 +426,7 @@ router.get('/admin/commission/reports/:type', h(async (req, res) => {
   if (!q.format) { res.json(data); return; }
   await audit(req, 'Export', 'CommissionReport', null, `${type} ${q.format}`);
   if (q.format === 'xlsx') { await xlsxOut(res, type, data.columns, data.rows); return; }
-  const buf = await tablePdf({ title: `La Europa: ${type.replace(/_/g, ' ')}`, sub: `Generated on ${fmtDateTime(new Date())} IST. Totals per currency, no conversion.`, columns: data.columns, rows: data.rows });
+  const buf = await tablePdf({ title: `Vernyr: ${type.replace(/_/g, ' ')}`, sub: `Generated on ${fmtDateTime(new Date())} IST. Totals per currency, no conversion.`, columns: data.columns, rows: data.rows });
   res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Content-Disposition', `attachment; filename="${type}.pdf"`); res.end(buf);
 }));
 
@@ -435,7 +435,7 @@ router.get('/admin/commission/reports/:type', h(async (req, res) => {
 // =====================================================================================
 export const UNI_SETTINGS: Record<string, string> = { uni_portal_enabled: '1', uni_idle_min: '30', uni_remember_device: '1', uni_invite_days: '7', uni_review_reminder_days: '1', uni_review_admin_days: '2', uni_always_review_rejections: '1', uni_ack_email: '1',
   uni_auto_approve_minor: '0', uni_small_numbers: '1', uni_download_alert: '50', uni_access_months: '12', uni_ack_days: '3', uni_agreement_warn_days: '60', uni_agreement_reminders: '60,30,7', uni_invoice_reminders: '7,0,7',
-  uni_bulk_max_rows: '1000', uni_max_file_mb: '10', uni_sending_address: '', uni_display_name: 'La Europa Education Partner Team', uni_noreply_address: '', partner_portal_url: '', uni_email_footer: '',
+  uni_bulk_max_rows: '1000', uni_max_file_mb: '10', uni_sending_address: '', uni_display_name: 'Vernyr Partner Team', uni_noreply_address: '', partner_portal_url: '', uni_email_footer: '',
   uni_officers_edit_contacts: '0', invoice_prefix: 'LE-INV', credit_note_prefix: 'LE-CN', invoice_tax_ids: '', invoice_bank_details: '', show_uni_social: '0' };
 router.get('/admin/uni-settings', h(async (req, res) => {
   adminOnly(req);

@@ -30,7 +30,7 @@ function Signup() {
   const [otp, setOtp] = useState<{ id: string; masked: string } | null>(null);
 
   useEffect(() => { api.get('/auth/config').then(({ data }) => setCfg(data)).catch(() => {}); }, []);
-  useEffect(() => { setError(age === 'child' ? 'Students under 13 cannot create an account. Please ask your parent to contact La Europa.' : ''); }, [age]);
+  useEffect(() => { setError(age === 'child' ? 'Students under 13 cannot create an account. Please ask your parent to contact Vernyr.' : ''); }, [age]);
 
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setV((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value }));
@@ -56,7 +56,7 @@ function Signup() {
   return (
     <AuthShell>
       <form onSubmit={submit} noValidate>
-        {walkin ? <div className="p-banner info" style={{ marginBottom: 14 }}><span className="grow">Welcome to La Europa Education! Create your account here: a counsellor will see your details right away.</span></div> : null}
+        {walkin ? <div className="p-banner info" style={{ marginBottom: 14 }}><span className="grow">Welcome to Vernyr! Create your account here: a counsellor will see your details right away.</span></div> : null}
         <h2>Create your account</h2>
         <p className="muted" style={{ margin: '0 0 14px' }}>It takes less than a minute. We will email you a code to verify your account.</p>
         <Notice error={error} />

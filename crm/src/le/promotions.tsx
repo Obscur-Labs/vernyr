@@ -84,7 +84,7 @@ function PromoForm({ p, d, close, done }: { p: Any | null; d: Any; close: () => 
         {k === 'partner' ? <>
           <div className="f c4"><label>Partner&apos;s link (https)</label><input className="input" maxLength={500} placeholder="https://partner.example/la-europa-offer" value={v.partner_link} onChange={set('partner_link')} /></div>
           <div className="f c2"><label>Partner&apos;s code</label><input className="input mono" maxLength={60} placeholder="e.g. LAEUROPA10" value={v.partner_code} onChange={set('partner_code')} /></div>
-          <div className="f c6 small muted" style={{ marginTop: -6 }}>The company gave a direct link or a code (fixed or made for La Europa). Students use it directly with the company; La Europa does nothing more. Add one or both.</div>
+          <div className="f c6 small muted" style={{ marginTop: -6 }}>The company gave a direct link or a code (fixed or made for Vernyr). Students use it directly with the company; Vernyr does nothing more. Add one or both.</div>
         </> : null}
         <div className="f c3"><label>Starts on {k !== 'offer' ? <span className="req">*</span> : null}</label><input type="date" className="input" disabled={locked} value={v.starts_on} onChange={set('starts_on')} /></div>
         <div className="f c3"><label>Ends on {k !== 'offer' ? <span className="req">*</span> : null}</label><input type="date" className="input" value={v.ends_on} onChange={set('ends_on')} /></div>

@@ -26,7 +26,7 @@ export function uniAuth(req: AuthRequest, res: Response, next: NextFunction) {
       const u = su.universityId ? await University.findById(su.universityId) : null;
       if (!u) { stop(res, 401, 'Please log in'); return; }
       if (!preview) {
-        if (u.portal_status !== 'Active') { stop(res, 401, 'Your access is paused. Please contact La Europa.'); return; }
+        if (u.portal_status !== 'Active') { stop(res, 401, 'Your access is paused. Please contact Vernyr.'); return; }
         if ((await getSetting('uni_portal_enabled')) === '0') { stop(res, 503, 'The partner portal is temporarily unavailable.'); return; }
         if (!ipAllowed(u, req.ip)) { stop(res, 403, 'Access from this network is not allowed for your institution.'); return; }
       }

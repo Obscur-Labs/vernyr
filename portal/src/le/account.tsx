@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import http from '@/lib/api';
 import { ApiError, GET, POST, PUT } from './api';
-import { ago, fmtDate, fmtDT } from './format';
+import { ago, fmtDate, fmtDT, vn } from './format';
 import { FormGrid, Options, formModal, type Field, type Vals } from './form';
 import { Modal, confirmBox, openOverlay, showError, toast } from './ui';
 import { local, refreshMe, t, usePMe, type Any } from './p';
@@ -94,7 +94,7 @@ function DeleteRequest({ close, done }: { close: () => void; done: () => void })
   const [reason, setReason] = useState(''), [pw, setPw] = useState('');
   return (
     <Modal title={t('Request account deletion')} close={close} foot={<><button className="btn" onClick={close}>{t('Cancel')}</button><button className="btn danger solid" onClick={async () => { try { await POST('/account/delete-request', { reason, password: pw }); close(); await refreshMe(); done(); } catch (e) { showError(e); } }}>{t('Send request')}</button></>}>
-      <p className="small">{t('Your request will be reviewed by La Europa. Some records may need to be kept for legal and accounting reasons, and applications already submitted to universities cannot be undone.')}</p>
+      <p className="small">{t('Your request will be reviewed by Vernyr. Some records may need to be kept for legal and accounting reasons, and applications already submitted to universities cannot be undone.')}</p>
       <div className="f"><label>{t('Reason (optional)')}</label><textarea className="input" rows={2} style={{ height: 'auto', padding: 8 }} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
       <div className="f" style={{ marginTop: 8 }}><label>{t('Password')}</label><input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
     </Modal>
@@ -126,7 +126,7 @@ export function Settings() {
   const dl = async (id: string) => {
     const pass = await confirmBox(t('Enter your password to download your data.'), { reason: true, reasonLabel: t('Password'), ok: t('Download'), cancel: t('Cancel') });
     if (!pass) return;
-    try { const r = await http.post(`/portal/account/data-export/${id}/download`, { password: pass }, { responseType: 'blob' }); saveFile(new File([r.data as Blob], 'la-europa-my-data.zip')); }
+    try { const r = await http.post(`/portal/account/data-export/${id}/download`, { password: pass }, { responseType: 'blob' }); saveFile(new File([r.data as Blob], 'vernyr-my-data.zip')); }
     catch (e) { let m = t('Could not download the file'); try { m = JSON.parse(await ((e as Any).response?.data as Blob).text()).error ?? m; } catch { /* not JSON */ } toast(m, 'err'); }
   };
   const seen = new Set<string>();
@@ -158,12 +158,12 @@ export function Settings() {
           <p style={{ marginTop: 0 }}>{t('See what you accepted and when, read the exact documents, and use your privacy rights (access, correction, deletion, withdraw consent, complaint).')}</p>
           <p><button className="btn sm primary" onClick={downloadConsent}>⬇ {t('Download my signed consent (PDF)')}</button></p>
           {signed.map((c: Any) => <div key={c.consent_type}>{t(c.title)} v{c.document_version || ''}: <b>{t('accepted')}</b> · {fmtDT(c.created_at)}</div>)}</div></div>
-        <div className="p-card"><div className="hd"><h2>{t('My data')}</h2></div><div className="bd"><p className="small">{t('Download a copy of your profile, applications, payments, tasks, chat and documents. Internal La Europa notes are not included.')}</p>
+        <div className="p-card"><div className="hd"><h2>{t('My data')}</h2></div><div className="bd"><p className="small">{t('Download a copy of your profile, applications, payments, tasks, chat and documents. Internal Vernyr notes are not included.')}</p>
           <button className="btn" onClick={exportData}>{t('Download my data')}</button>
           {d.exports.map((x: Any) => <div key={x.id} className="rowx" style={{ padding: '6px 0' }}><span className="grow small">{fmtDT(x.created_at)}: {t(x.status)}</span>{x.status === 'Ready' ? <button className="btn xs primary" onClick={() => dl(x.id)}>{t('Download')}</button> : null}</div>)}</div></div>
         <div className="p-card"><div className="hd"><h2>{t('Delete my account')}</h2></div><div className="bd">{me.pending_deletion
-          ? <div className="p-banner warn"><span className="grow">{t('Your request is being reviewed by La Europa.')}</span><button className="btn sm" onClick={async () => { await POST('/account/delete-request/cancel').catch(showError); await refreshMe(); load(); }}>{t('Cancel request')}</button></div>
-          : <><p className="small">{t('Your request will be reviewed by La Europa. Some records may need to be kept for legal and accounting reasons, and applications already submitted to universities cannot be undone.')}</p>
+          ? <div className="p-banner warn"><span className="grow">{t('Your request is being reviewed by Vernyr.')}</span><button className="btn sm" onClick={async () => { await POST('/account/delete-request/cancel').catch(showError); await refreshMe(); load(); }}>{t('Cancel request')}</button></div>
+          : <><p className="small">{t('Your request will be reviewed by Vernyr. Some records may need to be kept for legal and accounting reasons, and applications already submitted to universities cannot be undone.')}</p>
             <button className="btn danger" onClick={() => openOverlay((close) => <DeleteRequest close={close} done={load} />)}>{t('Request account deletion')}</button></>}</div></div>
       </div></div>
     </>
@@ -179,7 +179,7 @@ export function Notifications() {
     <>
       <div className="p-head"><h1>{t('Notifications')}</h1><span className="grow" /><button className="btn sm" onClick={async () => { await POST('/notifications/read', { all: true }).catch(showError); load(); }}>{t('Mark all read')}</button></div>
       <div className="p-card"><div className="bd flush">{!rows ? <Loading /> : rows.length ? rows.map((n) => (
-        <Link key={n.id} className={`notif ${n.is_read ? '' : 'unread'}`} href={local(n.link)} onClick={() => { POST('/notifications/read', { ids: [n.id] }).catch(() => {}); }}>{n.title}<div className="when">{fmtDT(n.created_at)}</div></Link>
+        <Link key={n.id} className={`notif ${n.is_read ? '' : 'unread'}`} href={local(n.link)} onClick={() => { POST('/notifications/read', { ids: [n.id] }).catch(() => {}); }}>{vn(n.title)}<div className="when">{fmtDT(n.created_at)}</div></Link>
       )) : <div className="empty-p">{t('No notifications yet')}</div>}</div></div>
     </>
   );
@@ -197,7 +197,7 @@ export function Referral() {
   if (!d.enabled) return <div className="empty-p">{t('Referrals are not available right now.')}</div>;
   const send = async () => { setErr({}); try { const r = await POST('/referrals', { ...v, consent }); toast(t(r.message), 'ok'); setV({ country_code: '+91' }); setConsent(false); load(); } catch (e) { errs(setErr)(e); } };
   const card = async (ext: string) => {
-    try { const b = ext === 'png' ? await shareCard() : new File([await (await import('./api')).blob('/referrals/card.pdf')], ''); saveFile(new File([b], `La-Europa-referral-${d.code}.${ext}`)); } catch (e) { showError(e); }
+    try { const b = ext === 'png' ? await shareCard() : new File([await (await import('./api')).blob('/referrals/card.pdf')], ''); saveFile(new File([b], `Vernyr-referral-${d.code}.${ext}`)); } catch (e) { showError(e); }
   };
   return (
     <>
@@ -212,7 +212,7 @@ export function Referral() {
             <div className="ref-code mono">{d.code}</div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={d.qr} alt={t('QR code of my referral link')} style={{ width: 180, height: 180, margin: '10px auto', display: 'block', border: '1px solid var(--line)', borderRadius: 16, padding: 8, background: '#fff' }} />
-            <div className="row" style={{ gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}><button className="btn primary sm" onClick={() => share(d.link, `${t('Study abroad with La Europa Education. Sign up with my referral code')} ${d.code}`)}>{t('Share')}</button>
+            <div className="row" style={{ gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}><button className="btn primary sm" onClick={() => share(d.link, `${t('Study abroad with Vernyr. Sign up with my referral code')} ${d.code}`)}>{t('Share')}</button>
               <button className="btn sm" onClick={() => card('png')}>{t('Download card')}</button><button className="btn sm" onClick={() => card('pdf')}>{t('Print (A4)')}</button></div>
             <div className="row" style={{ marginTop: 12 }}><input className="input grow" readOnly value={d.link} onFocus={(e) => e.target.select()} /><button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(d.link); toast(t('Copied'), 'ok'); } catch { /* clipboard blocked */ } }}>{t('Copy')}</button></div>
             <p className="small muted" style={{ margin: '8px 0 0' }}>{t('Your friend signs up with this link or code. See the Offers page for rewards.')} <Link href="/offers">{t('Offers')}</Link></p></div></div>
@@ -229,14 +229,14 @@ export function Referral() {
 // ---------- Privacy & my data (GDPR, India DPDP Act, US CCPA/CPRA) ----------
 const PR_STATUS: Record<string, string> = { Open: 'orange', 'In progress': 'blue', Completed: 'green', Rejected: 'red', Withdrawn: 'grey' };
 const RIGHTS: [string, string, string][] = [
-  ['access', 'See and download my data', 'Get a copy of everything La Europa holds about you.'],
+  ['access', 'See and download my data', 'Get a copy of everything Vernyr holds about you.'],
   ['correction', 'Correct my data', 'Something is wrong or out of date.'],
   ['erasure', 'Delete my data', 'Ask us to delete your account and data (some records must be kept by law).'],
   ['withdraw_consent', 'Withdraw a consent', 'Stop marketing, or withdraw consent for other processing.'],
   ['restriction', 'Restrict use of my data', 'Pause the use of your data while a problem is checked.'],
   ['objection', 'Object to processing', 'Object to a use of your data based on our legitimate interests.'],
   ['portability', 'Move my data', 'Get your data in a machine-readable format for another service.'],
-  ['opt_out_sale', 'Do not sell or share my data (US)', 'La Europa never sells data. Record your opt-out anyway.'],
+  ['opt_out_sale', 'Do not sell or share my data (US)', 'Vernyr never sells data. Record your opt-out anyway.'],
   ['limit_sensitive', 'Limit use of sensitive data (US)', 'Use passport and financial data only for the service.'],
   ['grievance', 'Raise a grievance / complaint', 'Not happy with how your data was handled? Tell our Grievance Officer.']];
 function RightRequest({ type, label, close, done }: { type: string; label: string; close: () => void; done: () => void }) {
@@ -253,7 +253,7 @@ function RightRequest({ type, label, close, done }: { type: string; label: strin
         <Options list={[['marketing', t('Newsletters and offers (stops now)')], ['communication', t('Service messages about my application')], ['other', t('Something else (explain below)')]]} /></select></div> : null}
       <div className={`f${err.details ? ' err' : ''}`}><label>{t('Details')}{['correction', 'objection', 'restriction', 'grievance'].includes(type) ? <span className="req">*</span> : null}</label>
         <textarea className="input" rows={4} style={{ height: 'auto', padding: 8 }} value={v.details} onChange={(e) => setV({ ...v, details: e.target.value })} /><div className="msg">{err.details ?? ''}</div></div>
-      {type === 'withdraw_consent' ? <p className="small muted">{t('Withdrawing consent for service messages may mean La Europa cannot continue your applications. Your counsellor will explain the options.')}</p> : null}
+      {type === 'withdraw_consent' ? <p className="small muted">{t('Withdrawing consent for service messages may mean Vernyr cannot continue your applications. Your counsellor will explain the options.')}</p> : null}
     </Modal>
   );
 }
@@ -266,12 +266,12 @@ export function Privacy() {
   const { p, consents } = d, c = p.contacts;
   const right = async (type: string, label: string) => {
     if (type === 'access' || type === 'portability') {
-      if (await confirmBox(t('You can download a full copy of your data straight away in Settings > My data. Do you also want to send a formal request to La Europa?'), { ok: t('Send request'), cancel: t('Go to Settings') })) {
+      if (await confirmBox(t('You can download a full copy of your data straight away in Settings > My data. Do you also want to send a formal request to Vernyr?'), { ok: t('Send request'), cancel: t('Go to Settings') })) {
         try { const r = await POST('/privacy/requests', { type, details: '' }); toast(t(r.message), 'ok'); load(); } catch (e) { showError(e); }
       } else router.push('/settings');
       return;
     }
-    if (type === 'erasure') { if (await confirmBox(t('Deleting your account is done from Settings > Delete my account, so La Europa can check what must be kept by law. Go there now?'), { ok: t('Go to Settings'), cancel: t('Cancel') })) router.push('/settings'); return; }
+    if (type === 'erasure') { if (await confirmBox(t('Deleting your account is done from Settings > Delete my account, so Vernyr can check what must be kept by law. Go there now?'), { ok: t('Go to Settings'), cancel: t('Cancel') })) router.push('/settings'); return; }
     openOverlay((close) => <RightRequest type={type} label={label} close={close} done={load} />);
   };
   const readDoc = async (id: string) => {
@@ -285,7 +285,7 @@ export function Privacy() {
     <>
       <div className="p-head"><h1>{t('Privacy & my data')}</h1><span className="grow" /><button className="btn primary" onClick={downloadConsent}>⬇ {t('Download my signed consent (PDF)')}</button></div>
       <ShareConsents all onChange={load} />
-      <div className="p-banner info" style={{ marginBottom: 12 }}><span className="grow">{t('La Europa applies the same high privacy standard to every student, wherever you live: EU / UK GDPR, India DPDP Act 2023, US state privacy laws (CCPA / CPRA) and similar laws. We never sell your data.')}</span></div>
+      <div className="p-banner info" style={{ marginBottom: 12 }}><span className="grow">{t('Vernyr applies the same high privacy standard to every student, wherever you live: EU / UK GDPR, India DPDP Act 2023, US state privacy laws (CCPA / CPRA) and similar laws. We never sell your data.')}</span></div>
       <div className="p-grid two"><div className="p-grid">
         <div className="p-card"><div className="hd"><h2>{t('Your rights')}</h2></div><div className="bd flush">{RIGHTS.map(([k, l, s]) => (
           <button key={k} className="rowx right-btn" onClick={() => right(k, l)}><div className="grow" style={{ textAlign: 'left' }}><div className="t">{t(l)}</div><div className="s">{t(s)}</div></div><span className="muted">›</span></button>))}</div></div>
@@ -302,7 +302,7 @@ export function Privacy() {
         {p.shared_with ? <div className="p-card"><div className="hd"><h2>{t('Who my data was shared with')}</h2></div><div className="bd small">
           <p className="muted" style={{ marginTop: 0 }}>{t('Under the DPDP Act you can know who received your data. We share only what each step needs.')}</p>
           {p.shared_with.universities.length ? <><b>{t('Universities')}</b><ul style={{ margin: '4px 0 10px', paddingLeft: 18 }}>{p.shared_with.universities.map((u: Any, i: number) => <li key={i}>{u.name}{u.country ? ` (${u.country})` : ''}: {t(u.what)}</li>)}</ul></> : <div style={{ marginBottom: 8 }}>{t('No university yet.')}</div>}
-          {p.shared_with.processors.length ? <><b>{t('Service providers working for La Europa')}</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{p.shared_with.processors.map((x: Any, i: number) => <li key={i}>{x.name}{x.what ? `: ${x.what}` : ''}{x.location ? ` (${x.location})` : ''}</li>)}</ul></> : null}
+          {p.shared_with.processors.length ? <><b>{t('Service providers working for Vernyr')}</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{p.shared_with.processors.map((x: Any, i: number) => <li key={i}>{x.name}{x.what ? `: ${x.what}` : ''}{x.location ? ` (${x.location})` : ''}</li>)}</ul></> : null}
         </div></div> : null}
         <div className="p-card"><div className="hd"><h2>{t('Nominee (India DPDP Act)')}</h2></div><div className="bd"><p className="small" style={{ marginTop: 0 }}>{t('Name a person who can use your data rights if you die or cannot act yourself.')}</p>
           {p.nomination ? <div className="rowx" style={{ padding: '0 0 8px' }}><div className="grow"><div className="t">{p.nomination.nominee_name} {p.nomination.relation ? `(${p.nomination.relation})` : ''}</div><div className="s">{p.nomination.nominee_email}</div></div>

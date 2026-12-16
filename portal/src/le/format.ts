@@ -47,3 +47,5 @@ export const store = {
   get<T>(k: string, d: T): T { try { const v = localStorage.getItem('le:' + k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } },
   set(k: string, v: unknown) { try { localStorage.setItem('le:' + k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
+/** Stored values and old notices still carry the company name; screens show the product. */
+export const vn = (s?: string | null) => String(s ?? '').replace(/(trading as )?La Europa(?: Education)?/g, (m: string, legal?: string) => (legal ? m : 'Vernyr'));

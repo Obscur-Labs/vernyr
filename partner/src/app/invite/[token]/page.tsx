@@ -43,7 +43,7 @@ export default function Invite({ params }: { params: Promise<{ token: string }> 
   return (
     <AuthShell>
       <form onSubmit={submit} noValidate>
-        <h2>Welcome to the La Europa partner portal</h2>
+        <h2>Welcome to the Vernyr partner portal</h2>
         <p className="muted" style={{ margin: '0 0 14px' }}><b>{d.university}</b> · {d.email}</p>
         <Notice error={error} />
         <p className="small">For your security we will email a code to <b>{d.email}</b> in a separate security email.</p>

@@ -6,7 +6,7 @@ import Student from '../models/Student';
 import { getSetting } from '../models/Audit';
 import { Application } from '../models/Work';
 import { CommissionInvoice, UniversityApplication } from '../models/Partner';
-import { page, esc } from './emailTheme';
+import { page, esc, vernyr } from './emailTheme';
 import { HARD_CC, htmlToText } from './email';
 import { env } from '../config/env';
 
@@ -15,28 +15,28 @@ import { env } from '../config/env';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = Record<string, any>;
 export const T: Record<string, [string, string, string, string]> = {
-  E31: ['University', 'Application submitted to the university portal', 'New application from La Europa Education: {course} ({intake})',
-    '<p>La Europa Education has submitted a new application to {university_name}.</p><p>Application: <b>{application_code}</b><br>Student: {student_name}<br>Course: {course} ({level}){campus}<br>Intake: {intake}<br>Submitted on: {submitted_date}</p><p>The student\'s academic summary and the documents shared by La Europa are available in the partner portal.</p>'],
-  E32: ['University', 'La Europa sent requested documents', 'Documents received from La Europa: {application_code}',
-    '<p>La Europa has shared the documents you requested for application {application_code} ({student_name}, {course}):</p>{documents_list}<p>Please review them in the partner portal.</p>'],
-  E33: ['University', 'Unread La Europa message (15 minutes)', 'New message from La Europa Education',
-    '<p>You have {unread_count} new message(s) from La Europa Education about application {application_code}. Please log in to the partner portal to read and reply.</p>'],
-  E34: ['University', 'Offer acceptance confirmed by La Europa', 'Offer accepted: {student_name}, {course}',
-    '<p>The student {student_name} has accepted your offer for {course} ({intake}). La Europa Education confirms the acceptance on the student\'s behalf.</p><p>Next step: please share the deposit / tuition payment details in the portal if not already shared, and mark the deposit when received.</p>'],
-  E35: ['University', 'Commission invoice / credit note issued', 'Invoice {invoice_number} from La Europa Education',
+  E31: ['University', 'Application submitted to the university portal', 'New application from Vernyr: {course} ({intake})',
+    '<p>Vernyr has submitted a new application to {university_name}.</p><p>Application: <b>{application_code}</b><br>Student: {student_name}<br>Course: {course} ({level}){campus}<br>Intake: {intake}<br>Submitted on: {submitted_date}</p><p>The student\'s academic summary and the documents shared by Vernyr are available in the partner portal.</p>'],
+  E32: ['University', 'Vernyr sent requested documents', 'Documents received from Vernyr: {application_code}',
+    '<p>Vernyr has shared the documents you requested for application {application_code} ({student_name}, {course}):</p>{documents_list}<p>Please review them in the partner portal.</p>'],
+  E33: ['University', 'Unread Vernyr message (15 minutes)', 'New message from Vernyr',
+    '<p>You have {unread_count} new message(s) from Vernyr about application {application_code}. Please log in to the partner portal to read and reply.</p>'],
+  E34: ['University', 'Offer acceptance confirmed by Vernyr', 'Offer accepted: {student_name}, {course}',
+    '<p>The student {student_name} has accepted your offer for {course} ({intake}). Vernyr confirms the acceptance on the student\'s behalf.</p><p>Next step: please share the deposit / tuition payment details in the portal if not already shared, and mark the deposit when received.</p>'],
+  E35: ['University', 'Commission invoice / credit note issued', 'Invoice {invoice_number} from Vernyr',
     '<p>Please find invoice {invoice_number} dated {invoice_date} from Euroverse Service LLP, trading as La Europa Education.</p><p>Total: <b>{invoice_total} {currency}</b><br>Due date: {due_date}</p><p>The invoice PDF and line details are available in the partner portal (Commission and Invoices). When you pay, please upload the payment proof in the portal.</p>'],
   E36: ['University', 'Invoice payment reminder', 'Payment reminder: invoice {invoice_number}',
     '<p>This is a reminder that invoice {invoice_number} for {invoice_total} {currency} is due on {due_date}. Balance: {balance} {currency}.</p><p>If you have already paid, please upload the payment proof in the partner portal. If you have a question, please raise a query on the invoice.</p>'],
   E37: ['University', 'Commission payment confirmed', 'Payment received: invoice {invoice_number}',
     '<p>Thank you. We have received {amount} {currency} on {payment_date} for invoice {invoice_number}. Balance: {balance} {currency}.</p>'],
-  E38: ['University', 'Portal invite to a university user', 'Your La Europa partner portal account',
-    '<p>La Europa Education has created a partner portal account for you at {university_name}.</p><p><a href="{invite_link}" style="background:#5B56E9;color:#fff;padding:12px 22px;border-radius:999px;text-decoration:none;display:inline-block">Set up my account</a></p><p>For your security, we will send a verification code to your email when you open the link. The link is valid for 7 days.</p>'],
+  E38: ['University', 'Portal invite to a university user', 'Your Vernyr partner portal account',
+    '<p>Vernyr has created a partner portal account for you at {university_name}.</p><p><a href="{invite_link}" style="background:#5B56E9;color:#fff;padding:12px 22px;border-radius:999px;text-decoration:none;display:inline-block">Set up my account</a></p><p>For your security, we will send a verification code to your email when you open the link. The link is valid for 7 days.</p>'],
   E39: ['University', 'Change request approved / rejected', 'Update on your change request: {change_summary}',
-    '<p>Your change request "{change_summary}" has been <b>{change_status}</b> by La Europa Education.</p>{reject_reason_block}<p>Approved changes are now visible to students in La Europa\'s course search.</p>'],
-  E40: ['University', 'Application withdrawn by La Europa', 'Application withdrawn: {application_code}',
-    '<p>La Europa Education has withdrawn application {application_code} ({student_name}, {course}, {intake}).</p><p>Reason: {withdraw_reason_for_university}</p><p>No further action is needed on this application.</p>'],
-  E41: ['University', 'Daily pending actions digest', 'Your pending La Europa applications',
-    '<p>Here is a summary of La Europa applications waiting for your action:</p>{pending_summary}'],
+    '<p>Your change request "{change_summary}" has been <b>{change_status}</b> by Vernyr.</p>{reject_reason_block}<p>Approved changes are now visible to students in Vernyr\'s course search.</p>'],
+  E40: ['University', 'Application withdrawn by Vernyr', 'Application withdrawn: {application_code}',
+    '<p>Vernyr has withdrawn application {application_code} ({student_name}, {course}, {intake}).</p><p>Reason: {withdraw_reason_for_university}</p><p>No further action is needed on this application.</p>'],
+  E41: ['University', 'Daily pending actions digest', 'Your pending Vernyr applications',
+    '<p>Here is a summary of Vernyr applications waiting for your action:</p>{pending_summary}'],
   E44: ['Staff', 'University requested more documents', 'Documents requested by {university_name}',
     '<p>{university_name} has requested more documents for {student_name} ({student_id}), application {application_code}:</p>{documents_list}<p>Message from the university: {university_message}</p><p>Needed by: {due_date}</p><p>Please share them from the University tab of the application, or request them from the student.</p>'],
   E45: ['Staff', 'University decision received', '{university_name}: {decision} for {student_name}',
@@ -93,20 +93,20 @@ export async function trigger(code: string, opts: TriggerOpts) {
     if (c) Object.assign(ctx, { la_europa_contact_name: c.name, la_europa_contact_email: c.email, la_europa_contact_phone: c.mobile || '' });
   }
   if (!ctx.la_europa_contact_name && u?.partner_manager_id) { const c = await contactOf(u.partner_manager_id); if (c) Object.assign(ctx, { la_europa_contact_name: c.name, la_europa_contact_email: c.email, la_europa_contact_phone: c.mobile || '' }); }
-  const title = render(code, tpl.update_title, ctx);
-  const body = render(code, tpl.body_html, { ...ctx, update_title: title });
+  const title = render(code, vernyr(tpl.update_title), ctx);
+  const body = render(code, vernyr(tpl.body_html), { ...ctx, update_title: title });
   const staff = T[code]?.[0] === 'Staff';
   let subject: string, kind: string;
   if (staff) { kind = 'staff'; subject = `[University portal] ${title}${ctx.student_name ? ` | ${ctx.student_name}${ctx.student_id ? ' (' + ctx.student_id + ')' : ''}` : ''}`; }
-  else if (FIN.has(code) && opts.invoice_id) { kind = 'invoice'; const inv = (await CommissionInvoice.findById(opts.invoice_id).select('invoice_no').lean()) as Any; subject = `La Europa Education | Invoice ${inv?.invoice_no ?? ''} | ${ctx.university_name}`; }
-  else if (opts.uapp_id && ['E31', 'E32', 'E33', 'E34', 'E40'].includes(code)) { kind = 'application'; subject = `La Europa Education | ${ctx.application_code} | ${ctx.student_name} | ${ctx.course} (${ctx.intake})`; }
-  else { kind = 'partner'; subject = `La Europa Education | Partner updates | ${ctx.university_name}`; }
-  const footer = (await getSetting('uni_email_footer')) || 'This email is about applications submitted by La Europa Education. Please do not forward it outside your admissions team. Replies to this address are not read; please use the partner portal.';
-  const contact = ctx.la_europa_contact_name ? `<br><span style="color:#5B6478">Your La Europa contact: ${esc(ctx.la_europa_contact_name)} | ${esc(ctx.la_europa_contact_email)}${ctx.la_europa_contact_phone ? ' | ' + esc(ctx.la_europa_contact_phone) : ''}</span>` : '';
+  else if (FIN.has(code) && opts.invoice_id) { kind = 'invoice'; const inv = (await CommissionInvoice.findById(opts.invoice_id).select('invoice_no').lean()) as Any; subject = `Vernyr | Invoice ${inv?.invoice_no ?? ''} | ${ctx.university_name}`; }
+  else if (opts.uapp_id && ['E31', 'E32', 'E33', 'E34', 'E40'].includes(code)) { kind = 'application'; subject = `Vernyr | ${ctx.application_code} | ${ctx.student_name} | ${ctx.course} (${ctx.intake})`; }
+  else { kind = 'partner'; subject = `Vernyr | Partner updates | ${ctx.university_name}`; }
+  const footer = vernyr(await getSetting('uni_email_footer')) || 'This email is about applications submitted by Vernyr. Please do not forward it outside your admissions team. Replies to this address are not read; please use the partner portal.';
+  const contact = ctx.la_europa_contact_name ? `<br><span style="color:#5B6478">Your Vernyr contact: ${esc(ctx.la_europa_contact_name)} | ${esc(ctx.la_europa_contact_email)}${ctx.la_europa_contact_phone ? ' | ' + esc(ctx.la_europa_contact_phone) : ''}</span>` : '';
   const html = page({ title, tag: staff ? undefined : 'Partner portal', preheader: title, greeting: `Dear ${esc(opts.user_name || (staff ? 'team' : 'colleague'))},`, body,
     cta: { url: ctx.portal_link, label: `Open in the ${staff ? 'CRM' : 'partner portal'}` },
-    signature: staff ? '' : `<p style="margin:0">Kind regards,<br><b>La Europa Education Partner Team</b><br><span style="color:#5B6478">Euroverse Service LLP, trading as La Europa Education</span>${contact}</p>`,
-    footer: staff ? '' : `${esc(footer)}<br>Please reply in the La Europa partner portal: ${esc(await portalLink())}` });
+    signature: staff ? '' : `<p style="margin:0">Kind regards,<br><b>Vernyr Partner Team</b>${contact}</p>`,
+    footer: staff ? '' : `${esc(footer)}<br>Please reply in the Vernyr partner portal: ${esc(await portalLink())}` });
   const log = await EmailLog.create({ trigger_code: code, channel: 'email', recipient_type: staff ? 'staff' : 'university', university_id: opts.university_id || undefined, uapp_id: opts.uapp_id || undefined,
     invoice_id: opts.invoice_id || undefined, thread_kind: kind, parts: [], to_addr: to.join(', '), cc_addr: HARD_CC, triggered_by: opts.by || undefined, status: 'Queued', attempts: 0,
     subject, body_html: html, body_text: htmlToText(html), update_title: title, queued_at: new Date(), scheduled_at: new Date(), next_attempt_at: new Date() });
@@ -134,7 +134,7 @@ export async function threadInfo(log: IEmailLog) {
 }
 export async function fromAddr(log: IEmailLog) {
   const base = (await getSetting('sending_address')) || env.mail.from.match(/<([^>]+)>/)?.[1] || env.mail.from;
-  if (log.recipient_type === 'staff') return `"La Europa CRM" <${base}>`;
-  const name = String((await getSetting('uni_display_name')) || 'La Europa Education Partner Team').replace(/"/g, '');
+  if (log.recipient_type === 'staff') return `"Vernyr CRM" <${base}>`;
+  const name = vernyr((await getSetting('uni_display_name')) || 'Vernyr Partner Team').replace(/"/g, '');
   return `"${name}" <${(await getSetting('uni_sending_address')) || base}>`;
 }

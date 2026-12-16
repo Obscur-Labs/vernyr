@@ -21,7 +21,7 @@ export function portalAuth(req: AuthRequest, res: Response, next: NextFunction) 
       // "View as student": a short token minted by staff, strictly read only
       const claims = jwt.decode(req.headers.authorization!.split(' ')[1]) as { pv?: string } | null;
       const preview = !!claims?.pv;
-      if (su.status === 'Locked' && !preview) { stop(res, 401, su.lockReason ? `Your account is locked: ${su.lockReason}` : 'Your account is locked. Please contact La Europa.'); return; }
+      if (su.status === 'Locked' && !preview) { stop(res, 401, su.lockReason ? `Your account is locked: ${su.lockReason}` : 'Your account is locked. Please contact Vernyr.'); return; }
       if ((await getSetting('portal_enabled')) === '0' && !preview) { stop(res, 503, 'The student portal is temporarily unavailable.'); return; }
       const r = req as PortalRequest;
       r.su = su; r.preview = preview; r.previewBy = claims?.pv; r.c = await loadCtx(su);

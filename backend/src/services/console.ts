@@ -87,7 +87,7 @@ export const LIST: Reg[] = [
   N('discount_limit_inr', 'Default discount limit for counsellors (INR)', 'finance', 10000, 0, 1000000, 'CD 9.4'), N('payment_edit_hours', 'Payment edit window (hours)', 'finance', 48, 1, 720, 'CD 9.4'),
   N('audit_years', 'Keep audit log (years, minimum 3)', 'privacy', 3, 3, 20, 'CD 14.5'), N('retention_notifications_days', 'In-app notifications (days)', 'privacy', 180, 30, 3650, 'Admin 14.4'),
   N('retention_deleted_days', 'Deleted student accounts kept (days)', 'privacy', 30, 0, 3650, 'SD 15.5'), N('privacy_sla_days', 'Privacy request SLA (days)', 'privacy', 30, 1, 90, 'Admin 14.2'),
-  T('login_rule', 'Login rule, all portals (fixed): no 2FA; email code only on the first login; forgot password by email code', 'security', 'On', 'La Europa Nov 2026', { fixed: true }),
+  T('login_rule', 'Login rule, all portals (fixed): no 2FA; email code only on the first login; forgot password by email code', 'security', 'On', 'Vernyr Nov 2026', { fixed: true }),
   N('lockout_attempts', 'Lockout after wrong attempts', 'security', 5, 3, 10, 'CD 2'), N('lockout_minutes', 'Lockout minutes', 'security', 15, 5, 60, 'CD 2'),
   B('new_device_alert', 'New device login alert', 'security', 1, 'SD 2'),
 ];
@@ -95,7 +95,7 @@ export const BY = Object.fromEntries(LIST.map((s) => [s.key, s]));
 export const FIXED: [string, string][] = [
   ['Every email to a student, university user or staff is sent with CC laeuropaapplication@gmail.com. Only security emails (codes, reset links) go without CC (AD-D1).', 'CD 13.1, SD 14.2, UD 12.2'],
   ["All emails about one student stay in that student's single thread (fixed subject and threading headers).", 'CD 13.4'],
-  ['A student\'s "Apply Now" goes to La Europa\'s backend, never to a university.', 'SD 7'],
+  ['A student\'s "Apply Now" goes to Vernyr\'s backend, never to a university.', 'SD 7'],
   ['Fee cells never contain the words non-EU, foreign or international. Course links point to the university\'s own programme page.', 'SD 5, UD 4'],
   ['No upstream partner, aggregator or application channel name is shown to students or universities.', 'UD 1.9'],
   ['Marital status and budget are never shared with universities.', 'UD 1.9'],

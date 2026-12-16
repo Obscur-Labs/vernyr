@@ -9,7 +9,7 @@ import { TOKEN_KEY } from '@/lib/api';
 import { GET, POST, apiSrc } from './api';
 import { Icon } from './Icon';
 import { UiHost, toast } from './ui';
-import { ago, initials } from './format';
+import { ago, initials, vn } from './format';
 import { isAdmin, isFinance, logout, useMe, type Any } from './u';
 
 /** The client's partner portal shell (legacy/public/university/js/main.js): top bar with the university, search, messages, bell; sidebar; idle logout. */
@@ -64,7 +64,7 @@ function Bell({ unread, onChange }: { unread?: number; onChange: () => void }) {
           <div className="list">
             {!rows ? <div className="empty">Loading...</div> : rows.length ? rows.slice(0, 20).map((n) => (
               <Link key={n.id} className={`notif ${n.is_read ? '' : 'unread'}`} href={n.link || '/notifications'} onClick={() => { setOpen(false); POST('/notifications/read', { ids: [n.id] }).then(onChange).catch(() => {}); }}>
-                {n.title}<div className="when">{ago(n.created_at)}</div>
+                {vn(n.title)}<div className="when">{ago(n.created_at)}</div>
               </Link>
             )) : <div className="empty">No notifications</div>}
           </div>
@@ -109,15 +109,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const active = NAV.find(([, href]) => path === href || path.startsWith(href + '/'))?.[0] ?? (path === '/bulk' ? 'courses' : '');
   return (
     <div className="le-ui uni in-app">
-      {me.preview ? <div className="preview-bar">La Europa view as university: read only. Every preview is logged.</div> : null}
-      {(me.notices ?? []).map((n: Any) => <div key={n.id ?? n.title} className="notice-bar"><b>Notice from La Europa:</b> {n.title}{n.body ? ' - ' + n.body : ''}</div>)}
+      {me.preview ? <div className="preview-bar">Vernyr view as university: read only. Every preview is logged.</div> : null}
+      {(me.notices ?? []).map((n: Any) => <div key={n.id ?? n.title} className="notice-bar"><b>Notice from Vernyr:</b> {n.title}{n.body ? ' - ' + n.body : ''}</div>)}
       <div className={`shell${navOpen ? ' nav-open' : ''}`}>
         <header className="topbar">
           <button className="icon-btn burger" aria-label="Menu" onClick={() => setNavOpen(!navOpen)}><Icon name="menu" /></button>
           <Link className="logo uni-logo-top" href="/dashboard">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={apiSrc(u.logo)} alt="" />
-            <span className="txt">{u.name}<small>Powered by La Europa Education</small></span>
+            <span className="txt">{u.name}<small>Powered by Vernyr</small></span>
           </Link>
           <Search />
           <div className="top-actions">
@@ -137,7 +137,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <nav className="side">
           {NAV.filter((n) => n[4]()).map(([key, href, label, icon]) => <Link key={key} href={href} className={active === key ? 'on' : ''}><Icon name={icon} /><span>{label}</span></Link>)}
           <div className="sep" />
-          <div className="small muted" style={{ padding: '4px 12px' }}>{me.role_label}{me.finance && me.role !== 'admin' ? ' + Finance' : ''}<br />La Europa Partner Portal</div>
+          <div className="small muted" style={{ padding: '4px 12px' }}>{me.role_label}{me.finance && me.role !== 'admin' ? ' + Finance' : ''}<br />Vernyr Partner Portal</div>
         </nav>
         <main className="main"><Suspense fallback={<div className="empty">Loading...</div>}>{children}</Suspense></main>
       </div>

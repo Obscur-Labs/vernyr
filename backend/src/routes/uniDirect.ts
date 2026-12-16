@@ -39,9 +39,9 @@ export async function fanOut(ua: Any, item: Any, uni: Any) {
   const su = await suOf(s);
   if (su) await studentNotify(su._id, `${uniLabel(uni)} ${what}`, '/university');
   const course = (a.course_id && ((await Course.findById(a.course_id).select('name').lean()) as Any)?.name) || a.course_name_text || 'your course';
-  if (s.email) await sendSecurity({ to: s.email, subject: `${uniLabel(uni)} ${what}`, text: `Hello ${s.first_name},\n\n${uniLabel(uni)} ${what} about your application (${course}).\nOpen your La Europa student portal to see it: ${env.portalUrl}/university\n\nLa Europa Education`, student_id: s._id }).catch(() => {});
-  for (const x of await P.handlers(a)) await notify(x, 'university', `${uniLabel(uni)} ${what.replace('you', s.first_name)} (${a.application_code}): copy for La Europa`, `/students/${s._id}/applications`);
-  await timeline({ student_id: s._id, type: 'university', description: `${uniLabel(uni)} ${what.replace('you', 'the student')}${item.title ? ': ' + item.title : ''} (direct to the student, copy for La Europa)` });
+  if (s.email) await sendSecurity({ to: s.email, subject: `${uniLabel(uni)} ${what}`, text: `Hello ${s.first_name},\n\n${uniLabel(uni)} ${what} about your application (${course}).\nOpen your Vernyr student portal to see it: ${env.portalUrl}/university\n\nVernyr`, student_id: s._id }).catch(() => {});
+  for (const x of await P.handlers(a)) await notify(x, 'university', `${uniLabel(uni)} ${what.replace('you', s.first_name)} (${a.application_code}): copy for Vernyr`, `/students/${s._id}/applications`);
+  await timeline({ student_id: s._id, type: 'university', description: `${uniLabel(uni)} ${what.replace('you', 'the student')}${item.title ? ': ' + item.title : ''} (direct to the student, copy for Vernyr)` });
 }
 export async function addItem(req: { su?: Any } | null, ua: Any, o: Any) {
   const { a, s } = await ctxOf(ua);
@@ -179,7 +179,7 @@ portal.post('/university-items/reply/:uappId', ph(async (req, res) => {
   await addItem(null, ua, { kind: 'message', body, sender_type: 'student' });
   const u = await University.findById(ua.university_id).lean();
   await P.notifyUni(ua.university_id, { roles: ['admin', 'officer'] }, `New message from ${fullName(s)} (${a.application_code})`, `/applications/${ua._id}`);
-  for (const id of await P.handlers(a)) await notify(id, 'university', `${fullName(s)} replied to ${uniLabel(u)} (${a.application_code}): copy for La Europa`, `/students/${s._id}/applications`);
+  for (const id of await P.handlers(a)) await notify(id, 'university', `${fullName(s)} replied to ${uniLabel(u)} (${a.application_code}): copy for Vernyr`, `/students/${s._id}/applications`);
   res.json({ ok: true });
 }));
 

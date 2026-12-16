@@ -43,7 +43,7 @@ export default function Page({ params }: { params: Promise<{ token: string }> })
     <AuthShell>
       <form onSubmit={activate} noValidate>
         <h2>Welcome{info.first_name ? `, ${info.first_name}` : ''}!</h2>
-        <p className="muted" style={{ margin: '0 0 16px' }}>Your La Europa student portal is ready. For your safety we will email a code to <b>{info.masked || 'your email'}</b> (in a separate security email).</p>
+        <p className="muted" style={{ margin: '0 0 16px' }}>Your Vernyr student portal is ready. For your safety we will email a code to <b>{info.masked || 'your email'}</b> (in a separate security email).</p>
         <Notice error={error} ok={ok} />
         <button className="btn primary block" type="button" disabled={busy} onClick={send}>{otpId ? 'Email the code again' : 'Email my code'}</button>
         {otpId ? <div style={{ marginTop: 14 }}>

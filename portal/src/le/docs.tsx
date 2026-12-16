@@ -76,12 +76,12 @@ const sendTo = (url: string, extra: Record<string, unknown> = {}) => async (p: P
   if (p.note) fd.append('note', p.note);
   p.files.forEach((f) => fd.append('files', f));
   const r = await SEND('post', url, fd);
-  toast(t(r?.message || 'Uploaded. La Europa will check it soon.'), 'ok');
+  toast(t(r?.message || 'Uploaded. Vernyr will check it soon.'), 'ok');
 };
 
 /** upload for one checklist item: { type_id | typeName, name, title?, help?, askTitle? } */
 export async function uploadDialog(item: Any, initial: File[] = []) {
-  if (usePMe.getState().me?.account_type !== 'student') { toast(t('Available after your registration with La Europa'), 'err'); return false; }
+  if (usePMe.getState().me?.account_type !== 'student') { toast(t('Available after your registration with Vernyr'), 'err'); return false; }
   const typeId = item.type_id || (item.typeName ? await resolveType(item.typeName) : undefined);
   const others = !item.type_id && !typeId;
   const othersId = await resolveType('Others');
@@ -175,10 +175,10 @@ export function DocumentsPage({ initialTab }: { initialTab?: string }) {
       <div className="chips-x">{tabs.map(([k, l]) => <span key={k} className={`chip ${tab === k ? '' : 'off'}`} onClick={() => { ssSet('lep:dtab', k); setTab(k); }}>{l}</span>)}</div>
       <div className="p-card"><div className="bd flush">{tab === 'shared'
         ? (d.shared.length ? d.shared.map((x: Any) => (
-          <div key={x.id} className="doc-item"><div className="grow"><b>{x.name}</b> {x.is_new ? <span className="badge red">{t('New')}</span> : null}<div className="small muted">{t('From La Europa')} · {fmtDate(x.uploaded_at)}</div></div>
+          <div key={x.id} className="doc-item"><div className="grow"><b>{x.name}</b> {x.is_new ? <span className="badge red">{t('New')}</span> : null}<div className="small muted">{t('From Vernyr')} · {fmtDate(x.uploaded_at)}</div></div>
             <div className="acts"><a className="btn xs" href={x.view_url} target="_blank" rel="noopener noreferrer" onClick={seen(x.id)}>{t('View')}</a><a className="btn xs" href={x.download_url} onClick={seen(x.id)}>{t('Download')}</a>
               {/draft/i.test(x.name) ? <button className="btn xs" onClick={() => openChatWith('document', x.id, x.name)}>{t('Send feedback')}</button> : null}</div></div>
-        )) : <div className="empty-p">{t('Documents shared by La Europa will appear here.')}</div>)
+        )) : <div className="empty-p">{t('Documents shared by Vernyr will appear here.')}</div>)
         : <>{items.filter(filt).length ? items.filter(filt).map((i: Any) => <Row key={i.type_id} i={i} />) : <div className="empty-p">{t('Nothing here')}</div>}
           {tab === 'all' && d.others.length ? <><div style={{ padding: '10px 15px', background: 'var(--panel-2)' }}><h4>{t('Other documents')}</h4></div>
             {d.others.map((x: Any) => <Row key={x.id} i={{ type_id: x.type_id, name: x.name, required: 'No', status: x.status, status_label: x.status_label, reason: x.reason, doc: x }} />)}</> : null}</>}</div></div>

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { GET, POST, PUT, SEND, ApiError, download, openFrom } from './api';
-import { ago, fmtDT, fmtDate, money, qs } from './format';
+import { ago, fmtDT, fmtDate, money, qs, vn } from './format';
 import { FormGrid, formModal, toFormData, Options, type Field, type Vals } from './form';
 import { Modal, confirmBox, openOverlay, showError, toast } from './ui';
 import { Page, refreshMe, signIn, useGo, useLoad, useMe, useQ, type Any } from './u';
@@ -33,7 +33,7 @@ export function Reports() {
       <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr>{d.columns.map((c: string) => <th key={c}>{c}</th>)}</tr></thead><tbody>
         {d.rows.length ? d.rows.map((row: unknown[], i: number) => <tr key={i}>{row.map((c, j) => <td key={j}>{String(c ?? '')}</td>)}</tr>) : <tr><td colSpan={d.columns.length} className="empty">No data</td></tr>}
       </tbody></table></div></div>
-      <p className="small muted">Only applications La Europa submitted to you. Counts below 5 in location reports show as &quot;fewer than 5&quot; to protect students.</p>
+      <p className="small muted">Only applications Vernyr submitted to you. Counts below 5 in location reports show as &quot;fewer than 5&quot; to protect students.</p>
     </>); }}</Page>;
 }
 
@@ -76,12 +76,12 @@ function InvoiceDetail({ i, queries, preview, close, done }: { i: Any; queries: 
     { k: 'reference', label: 'Bank reference / transaction ID', req: true, col: 2 }, { k: 'proof', label: 'Proof (PDF / JPG / PNG)', type: 'file', accept: '.pdf,.jpg,.jpeg,.png', col: 3 }, { k: 'note', label: 'Note', col: 3 }];
   const submitPay = async () => {
     setErrors({});
-    try { const r = await SEND('post', `/finance/invoices/${i.id}/payments`, toFormData(pay)); if (r.warning) toast(r.warning); toast('Payment proof sent. La Europa will confirm it.', 'ok'); close(); done(); }
+    try { const r = await SEND('post', `/finance/invoices/${i.id}/payments`, toFormData(pay)); if (r.warning) toast(r.warning); toast('Payment proof sent. Vernyr will confirm it.', 'ok'); close(); done(); }
     catch (e) { if (e instanceof ApiError && e.data.errors) setErrors(e.data.errors); showError(e); }
   };
   const query = async () => {
     const open0 = queries.find((x) => x.status === 'Open');
-    try { await POST(`/finance/invoices/${i.id}/queries`, { body, commission_id: line || null, query_id: open0?.id }); toast('Query sent to La Europa', 'ok'); close(); done(); } catch (e) { showError(e); }
+    try { await POST(`/finance/invoices/${i.id}/queries`, { body, commission_id: line || null, query_id: open0?.id }); toast('Query sent to Vernyr', 'ok'); close(); done(); } catch (e) { showError(e); }
   };
   return (
     <Modal title={`${i.invoice_no}: ${i.status}`} size="lg" close={close}>
@@ -97,7 +97,7 @@ function InvoiceDetail({ i, queries, preview, close, done }: { i: Any; queries: 
         <div className="row" style={{ gap: 6, marginTop: 6 }}>
           <select className="input" style={{ width: 220 }} value={line} onChange={(e) => setLine(e.target.value)}><option value="">Whole invoice</option><Options list={i.lines.map((l: Any) => [l.id, l.student_name])} /></select>
           <input className="input grow" placeholder="For example: Student not enrolled" value={body} onChange={(e) => setBody(e.target.value)} /><button className="btn sm" onClick={query}>Raise query</button></div>
-        <p className="small muted">A query pauses payment reminders until La Europa closes it.</p></>}
+        <p className="small muted">A query pauses payment reminders until Vernyr closes it.</p></>}
     </Modal>
   );
 }
@@ -159,7 +159,7 @@ export function Account() {
           <FormGrid fields={[{ k: 'name', label: 'Full name', req: true, col: 6 }, { k: 'designation', label: 'Designation', col: 3 }, { k: 'phone', label: 'Phone', col: 3 }]} vals={p} set={(k, x) => setProf({ ...p, [k]: x })} />
           <div className="small muted">{me.email} · {me.role_label} · {me.university.name}</div><div className="form-actions"><button className="btn primary" onClick={saveProfile}>Save</button></div></div></div>
         <div className="card"><div className="hd"><h2>Email alerts</h2></div><div className="bd">
-          {[['applications', 'New applications'], ['messages', 'Messages from La Europa'], ['deadlines', 'Deadlines and reminders'], ['finance', 'Finance (invoices)']].map(([k, l]) => (
+          {[['applications', 'New applications'], ['messages', 'Messages from Vernyr'], ['deadlines', 'Deadlines and reminders'], ['finance', 'Finance (invoices)']].map(([k, l]) => (
             <label key={k} className="row" style={{ gap: 8, padding: '4px 0' }}><input type="checkbox" disabled={locked(k)} checked={locked(k) || al.includes(k)}
               onChange={(e) => setAlerts(e.target.checked ? [...al, k] : al.filter((x: string) => x !== k))} /> {l}</label>))}
           {me.main_contact ? <p className="small muted">As main contact you always receive new-application and invoice emails.</p> : null}
@@ -184,7 +184,7 @@ export function Notifications() {
     return (<>
       <div className="page-head"><h1>Notifications</h1><span className="grow" /><button className="btn sm" onClick={async () => { await POST('/notifications/read', { all: true }); st.reload(); }}>Mark all read</button></div>
       <div className="card"><div className="bd flush">{d.rows.length ? d.rows.map((n: Any) => (
-        <Link key={n.id} className={`notif ${n.is_read ? '' : 'unread'}`} href={n.link || '/notifications'} onClick={() => { POST('/notifications/read', { ids: [n.id] }).catch(() => {}); }}>{n.title}<div className="when">{fmtDT(n.created_at)}</div></Link>))
+        <Link key={n.id} className={`notif ${n.is_read ? '' : 'unread'}`} href={n.link || '/notifications'} onClick={() => { POST('/notifications/read', { ids: [n.id] }).catch(() => {}); }}>{vn(n.title)}<div className="when">{fmtDT(n.created_at)}</div></Link>))
         : <div className="empty">No notifications</div>}</div></div>
     </>); }}</Page>;
 }

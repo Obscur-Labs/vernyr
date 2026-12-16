@@ -15,7 +15,7 @@ const fileUrl = (u: string) => GET(u.replace(/^\/api\/portal/, '')).then((r) => 
 const openFile = (u: string) => { const w = window.open('', '_blank'); fileUrl(u).then((x) => { if (w) w.location.href = x; }).catch((e) => { w?.close(); showError(e); }); };
 
 function Linkify({ s }: { s: string }) {
-  const leave = async (e: React.MouseEvent<HTMLAnchorElement>) => { e.preventDefault(); const href = e.currentTarget.href; if (await confirmBox(t('You are leaving La Europa portal. Continue?'), { ok: t('Continue') })) window.open(href, '_blank', 'noopener,noreferrer'); };
+  const leave = async (e: React.MouseEvent<HTMLAnchorElement>) => { e.preventDefault(); const href = e.currentTarget.href; if (await confirmBox(t('You are leaving Vernyr portal. Continue?'), { ok: t('Continue') })) window.open(href, '_blank', 'noopener,noreferrer'); };
   return <>{s.split(/(https?:\/\/[^\s<]+)/g).map((p, i) => (i % 2 ? <a key={i} href={p} target="_blank" rel="noopener noreferrer" onClick={leave}>{p}</a> : p))}</>;
 }
 function Thumb({ a }: { a: Any }) {
@@ -88,7 +88,7 @@ export default function Page() {
       <div className="chat-hd">{!d ? null : cc ? <>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <span className="avatar">{photo ? <img src={photo} alt="" /> : initials(cc.name)}</span><div className="grow"><b>{cc.name}</b><div className="small"><span className={`online ${d.online ? '' : 'off'}`}><i />{d.online ? t('Online') : t('Replies during office hours')}</span></div></div>
-      </> : <div className="grow"><b>La Europa Education</b><div className="small muted">{t('A counsellor will reply soon')}</div></div>}</div>
+      </> : <div className="grow"><b>Vernyr</b><div className="small muted">{t('A counsellor will reply soon')}</div></div>}</div>
       {d && !d.online ? <div className="p-banner warn" style={{ borderRadius: 0, margin: 0 }}>{t('Our team is offline now. We reply during office hours:')} {d.office_hours_text}. {t('For urgent visa appointment issues, call your counsellor.')}</div> : null}
       <div className="row" style={{ padding: '6px 10px', borderBottom: '1px solid var(--line)' }}><input className="input" placeholder={t('Search in this conversation')} style={{ height: 32 }} value={find} onChange={(e) => setFind(e.target.value)} /></div>
       <div className="chat-body" ref={body}>{!d ? <div className="empty-p">{t('Loading...')}</div> : nodes.length ? nodes : <div className="empty-p">{t('Say hello to your counsellor!')}</div>}</div>

@@ -22,7 +22,7 @@ function Requests() {
   useEffect(() => { loadCounts(); }, []);
   return (
     <>
-      <div className="page-head"><div><h1>Student Requests</h1><div className="sub">Apply Now requests from the student portal. La Europa reviews and applies on the student&apos;s behalf: nothing is sent to universities automatically.</div></div></div>
+      <div className="page-head"><div><h1>Student Requests</h1><div className="sub">Apply Now requests from the student portal. Vernyr reviews and applies on the student&apos;s behalf: nothing is sent to universities automatically.</div></div></div>
       {counts ? (
         <div className="stats" style={{ marginBottom: 14 }}>
           <div className="stat"><div className="lbl">New Apply Now requests</div><div className="val">{counts.requests}</div></div>

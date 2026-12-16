@@ -59,7 +59,7 @@ export function ics(a: IAppointment, counsellorName: string) {
   const f = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const esc = (s: unknown) => String(s ?? '').replace(/\\/g, '\\\\').replace(/[,;]/g, (c) => '\\' + c).replace(/\r?\n/g, '\\n');
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//La Europa Education//Vernyr//EN', 'METHOD:PUBLISH', 'BEGIN:VEVENT', `UID:${a._id}@vernyr`, `DTSTAMP:${f(new Date())}`,
-    `DTSTART:${f(a.start_at)}`, `DTEND:${f(a.end_at)}`, `SUMMARY:${esc(`Meeting with ${counsellorName} (La Europa Education)`)}`,
+    `DTSTART:${f(a.start_at)}`, `DTEND:${f(a.end_at)}`, `SUMMARY:${esc(`Meeting with ${counsellorName} (Vernyr)`)}`,
     `DESCRIPTION:${esc(`${MODES[a.mode]}. Reason: ${a.reason}${a.meeting_link ? `\nJoin: ${a.meeting_link}` : ''}`)}`, `LOCATION:${esc(a.mode === 'online' ? a.meeting_link : a.location)}`,
     'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
 }
@@ -86,7 +86,7 @@ export async function tellStudent(a: IAppointment, title: string, text: string) 
   if (!su?.email) return;
   const cName = (await User.findById(a.counsellor_id).select('name').lean())?.name ?? 'your counsellor';
   await sendSecurity({ to: su.email, subject: title, student_id: a.student_id, lead_id: a.lead_id,
-    text: `${text}\n\nMeeting ${a.code}: ${MODES[a.mode]}, ${when(a.start_at)}.\nReason you gave: ${a.reason}\n\nSee all your meetings in the La Europa student portal (Appointments).`,
+    text: `${text}\n\nMeeting ${a.code}: ${MODES[a.mode]}, ${when(a.start_at)}.\nReason you gave: ${a.reason}\n\nSee all your meetings in the Vernyr student portal (Appointments).`,
     attachments: a.status === 'Confirmed' ? [{ filename: `meeting-${a.code}.ics`, content: ics(a, cName), contentType: 'text/calendar' }] : undefined }).catch(() => {});
 }
 export const timelineFor = (a: IAppointment, description: string, userId?: string) =>

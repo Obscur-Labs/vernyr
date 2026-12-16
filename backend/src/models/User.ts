@@ -16,7 +16,7 @@ export type UserRole = 'admin' | 'counsellor' | 'manager' | 'student' | 'univers
 export const STAFF_ROLES: StaffRole[] = ['admin', 'counsellor', 'manager'];
 
 /** Every staff member, Admins included, signs in with a username. */
-export const EMAIL_LOGIN_ROLES: UserRole[] = []; // every staff member signs in with a username (La Europa decision)
+export const EMAIL_LOGIN_ROLES: UserRole[] = []; // every staff member signs in with a username (Vernyr decision)
 export const usesEmailLogin = (role: UserRole) => EMAIL_LOGIN_ROLES.includes(role);
 
 export { USERNAME_RE, blankToUndefined };

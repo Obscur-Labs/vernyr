@@ -101,21 +101,21 @@ router.get('/applications/export.xlsx', h(async (req, res) => {
 // ---------- application detail (6.4) ----------
 async function timelineOf(ua: Any) {
   const N = await names();
-  const ev: Any[] = [{ at: ua.submitted_at, text: 'Submitted by La Europa' }];
+  const ev: Any[] = [{ at: ua.submitted_at, text: 'Submitted by Vernyr' }];
   for (const x of (await UniAction.find({ uapp_id: ua._id }).sort({ createdAt: 1 }).lean()) as Any[]) {
-    const who = x.by_account_id ? (await PortalAccount.findById(x.by_account_id).select('name').lean())?.name : 'La Europa';
+    const who = x.by_account_id ? (await PortalAccount.findById(x.by_account_id).select('name').lean())?.name : 'Vernyr';
     ev.push({ at: x.createdAt, text: `${A.DECISION_LABEL[x.type] || x.type}${x.to_status && x.to_status !== x.from_status ? ` (status: ${x.to_status})` : ''}`, by: who, received: ['Applied', 'Applied without notifying', 'Info'].includes(x.processing) || !!x.processed_at });
   }
   const types = new Map((await MasterItem.find({ type: 'document_type' }).select('name').lean()).map((t: Any) => [String(t._id), t.name]));
   for (const s of (await UniDocShare.find({ uapp_id: ua._id }).sort({ shared_at: 1 }).lean()) as Any[]) {
     const d = (await StudentDocument.findById(s.document_id).select('document_type_id title').lean()) as Any;
     const name = d?.title || types.get(String(d?.document_type_id)) || 'Document';
-    ev.push({ at: s.shared_at, text: `Document shared by La Europa: ${name}` });
-    if (s.revoked_at) ev.push({ at: s.revoked_at, text: `Document removed by La Europa: ${name}` });
+    ev.push({ at: s.shared_at, text: `Document shared by Vernyr: ${name}` });
+    if (s.revoked_at) ev.push({ at: s.revoked_at, text: `Document removed by Vernyr: ${name}` });
   }
-  for (const q of (await UniDocRequest.find({ uapp_id: ua._id }).lean()) as Any[]) { ev.push({ at: q.createdAt, text: 'Documents requested from La Europa' }); if (q.answered_at) ev.push({ at: q.answered_at, text: `La Europa answered the document request (${q.status})` }); }
+  for (const q of (await UniDocRequest.find({ uapp_id: ua._id }).lean()) as Any[]) { ev.push({ at: q.createdAt, text: 'Documents requested from Vernyr' }); if (q.answered_at) ev.push({ at: q.answered_at, text: `Vernyr answered the document request (${q.status})` }); }
   const m = await UniMessage.countDocuments({ uapp_id: ua._id, deleted_at: null }); if (m) ev.push({ at: new Date(), text: `${m} message(s) in the thread`, info: true });
-  if (ua.withdrawn_at) ev.push({ at: ua.withdrawn_at, text: 'Withdrawn by La Europa' });
+  if (ua.withdrawn_at) ev.push({ at: ua.withdrawn_at, text: 'Withdrawn by Vernyr' });
   void N;
   return ev.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 }
@@ -153,7 +153,7 @@ router.get('/applications/:id', h(async (req, res) => {
   const v = await P.appView(ua, { detail: true });
   await UniDocRequest.updateMany({ uapp_id: ua._id, status: 'Fulfilled', opened_by_uni_at: null }, { opened_by_uni_at: new Date() });
   res.json({ ...v, timeline: await timelineOf(ua), allowed: allowedActions(req, ua), requests: await requestsOf(ua._id), unread: await unreadFor(ua._id),
-    contact_note: req.uni.share_contact ? null : 'Student contact details are managed by La Europa. Please message La Europa for anything you need from the student.',
+    contact_note: req.uni.share_contact ? null : 'Student contact details are managed by Vernyr. Please message Vernyr for anything you need from the student.',
     received: ((await UniAction.find({ uapp_id: ua._id }).sort({ createdAt: -1 }).limit(20).lean()) as Any[]).map((x) => ({ id: String(x._id), type: x.type, created_at: x.createdAt, label: A.DECISION_LABEL[x.type], received: !['Pending review', 'Held'].includes(x.processing) })),
     reject_reasons: REJECT_REASONS,
     courses: ((await Course.find({ university_id: req.su.universityId, is_deleted: false, uni_status: { $ne: 'Inactive' } }).select('name level').lean()) as Any[]).map((c) => ({ id: String(c._id), name: c.name, level: c.level })) });
@@ -209,7 +209,7 @@ const ACT: Record<string, Def> = {
   doc_request: { roles: ['admin', 'officer'], to: () => 'Documents requested', check: (ua) => !['Offer accepted', 'Deposit received', 'Enrolled', 'Rejected', 'Withdrawn'].includes(ua.status), async run(req, ua, b) {
     const items = (Array.isArray(b.items) ? b.items : []).filter((i: Any) => i && (i.document_type_id || clean(i.title)));
     if (!items.length) throw fieldErr('items', 'Add at least one document');
-    if (!clean(b.message)) throw fieldErr('message', 'Message to La Europa is required');
+    if (!clean(b.message)) throw fieldErr('message', 'Message to Vernyr is required');
     if (b.needed_by && !futureDate(b.needed_by)) throw fieldErr('needed_by', 'Must be a future date');
     const types = new Map((await MasterItem.find({ type: 'document_type' }).select('name').lean()).map((t: Any) => [String(t._id), t.name]));
     const q = await UniDocRequest.create({ uapp_id: ua._id, university_id: ua.university_id, message: clean(b.message, 2000), needed_by: b.needed_by || undefined, pause: b.pause !== false, status: 'Open', prev_status: ua.status, created_by: req.su._id,
@@ -257,7 +257,7 @@ const ACT: Record<string, Def> = {
     return { reason: b.reason, details: clean(b.details, 1000), share_reason: b.share_reason === true || b.share_reason === 'true', suggest_course_id: sc ? String(sc._id) : null, suggest_course: sc?.name ?? null };
   } },
   waitlist: { roles: ['admin', 'officer'], to: () => 'Waitlisted', async run(_req, ua, b) {
-    if (!clean(b.note)) throw fieldErr('note', 'Reason / note to La Europa is required');
+    if (!clean(b.note)) throw fieldErr('note', 'Reason / note to Vernyr is required');
     if (b.expected_decision && !futureDate(b.expected_decision)) throw fieldErr('expected_decision', 'Must be a future date');
     await UniversityApplication.updateOne({ _id: ua._id }, { expected_decision: b.expected_decision || null });
     return { note: clean(b.note, 1000), expected_decision: b.expected_decision || null, position: num(b.position) };
@@ -312,12 +312,12 @@ router.post('/applications/:id/actions/:type', upload.single('file'), h(async (r
   if (!def) throw P.NotFound();
   const ua = (await loadUA(req, req.params.id)).toObject() as Any;
   if (!def.roles.includes(String(req.su.uniRole))) throw new HttpError(403, 'Your role does not allow this action.');
-  if (ua.status === 'Withdrawn') throw bad(`Withdrawn by La Europa on ${fmtDate(ua.withdrawn_at)}. This application is read-only.`);
+  if (ua.status === 'Withdrawn') throw bad(`Withdrawn by Vernyr on ${fmtDate(ua.withdrawn_at)}. This application is read-only.`);
   if (await accessEnded(ua, req.uni)) throw bad('Access period ended for this application.');
   // optimistic locking (6.7)
   if (req.body?.version !== undefined && Number(req.body.version) !== Number(ua.version)) {
     const last = (await UniAction.findOne({ uapp_id: ua._id }).sort({ createdAt: -1 }).lean()) as Any;
-    const who = last ? (last.by_account_id ? (await PortalAccount.findById(last.by_account_id).select('name').lean())?.name : 'La Europa') : 'someone';
+    const who = last ? (last.by_account_id ? (await PortalAccount.findById(last.by_account_id).select('name').lean())?.name : 'Vernyr') : 'someone';
     throw new HttpError(409, `This application was updated by ${who} a moment ago. Please refresh.`);
   }
   const b: Any = { ...req.body };

@@ -41,7 +41,7 @@ type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 type PH = (req: PortalRequest, res: Response) => Promise<unknown>;
 const h = (fn: PH) => handle(async (req, res) => { try { await fn(req as PortalRequest, res); } catch (e) { if (e instanceof CodeError) throw new HttpError(e.status, e.message); throw e; } });
 const own = <T>(row: T): NonNullable<T> => { if (!row) throw notFound('Not found'); return row as NonNullable<T>; };
-const needStudent = (c: Ctx) => { if (!c.student) throw bad('Available after your registration with La Europa.', { locked: true }); return c.student; };
+const needStudent = (c: Ctx) => { if (!c.student) throw bad('Available after your registration with Vernyr.', { locked: true }); return c.student; };
 const writable = (c: Ctx) => { if (c.readOnly) throw bad('Your file is currently inactive. Contact your counsellor to restart.'); };
 const leadIds = (c: Ctx) => [c.lead?._id, c.student?.lead_id].filter(Boolean);
 const hits = new Map<string, number[]>();
@@ -157,10 +157,10 @@ router.post('/consent/sign', h(async (req, res) => {
   if (req.c.student) await studentTimeline(req.c.student._id, null, 'profile', line); else if (req.c.lead) await studentTimeline(null, req.c.lead._id, 'lead', line);
   // a copy by email to the student, and to the guardian for a student under 18
   const att = [{ filename: `La-Europa-Signed-Consent-${rec.doc_code}.pdf`, content: out.pdf, contentType: 'application/pdf' }];
-  const body = `Thank you. You signed the La Europa ${CONSENT.SIGNED_NAME}, ${CONSENT.signedVersion(ver)}, on ${fmtDateTime(rec.signed_at)} IST.\n\nDocument ID: ${rec.doc_code}\nThe signed and locked PDF is attached. You can download it again at any time in the student portal (Account).`;
-  if (req.su.email) await sendSecurity({ to: req.su.email, subject: `Your signed La Europa Student Declaration & Consent (${rec.doc_code})`, text: body, student_id: req.su.studentId, lead_id: req.su.leadId, attachments: att }).catch(() => {});
+  const body = `Thank you. You signed the ${CONSENT.SIGNED_NAME}, ${CONSENT.signedVersion(ver)}, on ${fmtDateTime(rec.signed_at)} IST.\n\nDocument ID: ${rec.doc_code}\nThe signed and locked PDF is attached. You can download it again at any time in the student portal (Account).`;
+  if (req.su.email) await sendSecurity({ to: req.su.email, subject: `Your signed Student Declaration & Consent (${rec.doc_code})`, text: body, student_id: req.su.studentId, lead_id: req.su.leadId, attachments: att }).catch(() => {});
   const g = ver.guardian as { email?: string; name?: string } | null;
-  if (g?.email) await sendSecurity({ to: g.email, subject: `Signed La Europa Student Declaration & Consent (${rec.doc_code})`, text: body.replace('Thank you. You signed', `Thank you. You and ${rec.typed_name} signed`), student_id: req.su.studentId, lead_id: req.su.leadId, attachments: att }).catch(() => {});
+  if (g?.email) await sendSecurity({ to: g.email, subject: `Signed Student Declaration & Consent (${rec.doc_code})`, text: body.replace('Thank you. You signed', `Thank you. You and ${rec.typed_name} signed`), student_id: req.su.studentId, lead_id: req.su.leadId, attachments: att }).catch(() => {});
   res.json({ ok: true, doc_code: rec.doc_code, signed_at: rec.signed_at, pdf_sha256: rec.pdf_sha256, pages: ver.pdf_pages, missing: await CONSENT.missing(req.su._id) });
 }));
 router.get('/consent/certificate.pdf', h(async (req, res) => {
@@ -255,8 +255,8 @@ router.post('/profile/change-requests/:id/cancel', h(async (req, res) => {
 
 // ---------- applications: one flow (application stages, visa stages, enrolment) ----------
 const STAGE_TEXT: Record<string, (a: IApplication) => string> = {
-  documents_pending: () => 'We need a few documents to apply.', ready_to_apply: () => 'All your documents are ready. La Europa is preparing your application.',
-  applied: (a) => `La Europa submitted your application on ${fmtDate(a.applied_date)}. Universities usually take a few weeks to respond.`, under_review: () => 'The university is reviewing your application.',
+  documents_pending: () => 'We need a few documents to apply.', ready_to_apply: () => 'All your documents are ready. Vernyr is preparing your application.',
+  applied: (a) => `Vernyr submitted your application on ${fmtDate(a.applied_date)}. Universities usually take a few weeks to respond.`, under_review: () => 'The university is reviewing your application.',
   interview: (a) => `Interview / test on ${a.interview_at ? fmtDateTime(a.interview_at) : '-'}. Mode / link: ${a.interview_link || 'your counsellor will share it'}.`,
   conditional_offer: () => 'Congratulations! You have a conditional offer.', unconditional_offer: () => 'Congratulations! You have an unconditional offer.',
   rejected: () => 'The university has not accepted this application. Your counsellor will discuss other options with you.', offer_accepted: () => 'Your acceptance has been recorded. Next step is the tuition fee / deposit.',
@@ -567,9 +567,9 @@ router.post('/application-requests', h(async (req, res) => {
   await portalAudit(req, 'Create', 'ApplicationRequest', q._id, code);
   const cname = c.counsellorId ? (await User.findById(c.counsellorId).select('name').lean())?.name : 'your counsellor';
   res.json({ id: String(q._id), request_code: code, promo_code: promo?.code ?? null,
-    message: `Thank you! Your request for ${course.name} at ${uni.name} (${ci.label}) has been sent to La Europa. Your counsellor ${cname} will review it and apply on your behalf. You will be updated here and by email.${promo ? ` Promotion code ${promo.code} is saved with it: "${promo.title}".` : ''}` });
+    message: `Thank you! Your request for ${course.name} at ${uni.name} (${ci.label}) has been sent to Vernyr. Your counsellor ${cname} will review it and apply on your behalf. You will be updated here and by email.${promo ? ` Promotion code ${promo.code} is saved with it: "${promo.title}".` : ''}` });
 }));
-const REQ_LABEL: Record<string, string> = { 'Requested by student': 'Sent to La Europa', 'In review': 'La Europa is reviewing', 'Info needed': 'Your counsellor needs more information', Accepted: 'Accepted: application started',
+const REQ_LABEL: Record<string, string> = { 'Requested by student': 'Sent to Vernyr', 'In review': 'Vernyr is reviewing', 'Info needed': 'Your counsellor needs more information', Accepted: 'Accepted: application started',
   Declined: 'Not taken forward', 'Cancelled by student': 'Cancelled', Expired: 'Deadline passed: counsellor will advise' };
 const reqOut = (q: IApplicationRequest, N: Names) => ({ id: String(q._id), code: q.request_code, course_id: q.course_id ?? null, course: q.course_name || N.name(q.course_id), university: N.name(q.university_id),
   country: N.name(q.country_id), level: q.level, intake: N.name(q.intake_id), deadline: q.deadline ?? null, status: q.status, status_label: REQ_LABEL[q.status] ?? q.status, requested_at: q.createdAt,

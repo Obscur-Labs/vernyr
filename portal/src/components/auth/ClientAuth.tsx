@@ -21,16 +21,16 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img className="mark-full" src="/brand/vernyr-logo-white.svg" alt="Vernyr" width={97} height={72} />
             <span className="logo-sep" />
-            La Europa <b>Education</b>
+            Student <b>Portal</b>
           </div>
           <div>
             <h1>Your study abroad journey, <b>in one place</b>.</h1>
-            <p>See your applications, upload documents, find courses and chat with your counsellor. La Europa applies to universities on your behalf.</p>
+            <p>See your applications, upload documents, find courses and chat with your counsellor. Vernyr applies to universities on your behalf.</p>
             <div className="flow">
               {['Profile', 'Shortlist', 'Apply', 'Offer', 'Fee', 'Visa', 'Enrolled'].map((s) => <span key={s}>{s}</span>)}
             </div>
           </div>
-          <div className="small" style={{ opacity: 0.7 }}>Euroverse Service LLP, trading as La Europa Education</div>
+          <div />
         </div>
         <div className="box">
           {/* eslint-disable-next-line @next/next/no-img-element */}<img className="phone-only" src="/brand/vernyr-icon.svg" alt="" width={72} height={72} />{children}

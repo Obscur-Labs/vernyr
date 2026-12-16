@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { GET, POST, SEND, ApiError, apiSrc, download, openFrom } from './api';
-import { fmtDT, fmtDate, money, qs } from './format';
+import { fmtDT, fmtDate, money, qs, vn } from './format';
 import { FormGrid, formModal, toFormData, Options, type Field, type Vals } from './form';
 import { Modal, confirmBox, openOverlay, showError, toast } from './ui';
 import { Page, useGo, useLoad, useQ, useMe, type Any } from './u';
@@ -55,7 +55,7 @@ export function Profile() {
     const canContacts = d.can_edit_contacts && !me?.preview;
     return (<>
       <div className="page-head"><h1>University profile</h1><span className="grow" />{d.can_edit ? <button className="btn primary" onClick={() => editProfile(P, st.reload)}>Edit profile</button> : null}</div>
-      {d.pending ? <div className="banner warn">Changes waiting for La Europa approval (sent {fmtDate(d.pending.created_at)}). Students keep seeing the current profile. <a href="#" onClick={(e) => { e.preventDefault(); showPending(); }}>View pending changes</a>{d.can_edit ? <> · <a href="#" onClick={withdraw}>Withdraw</a></> : null}</div> : null}
+      {d.pending ? <div className="banner warn">Changes waiting for Vernyr approval (sent {fmtDate(d.pending.created_at)}). Students keep seeing the current profile. <a href="#" onClick={(e) => { e.preventDefault(); showPending(); }}>View pending changes</a>{d.can_edit ? <> · <a href="#" onClick={withdraw}>Withdraw</a></> : null}</div> : null}
       {d.last_decision?.status === 'Rejected' ? <div className="banner err">Last change request was rejected: {d.last_decision.review_note || ''}</div> : null}
       <div className="grid two">
         <div className="card"><div className="bd">
@@ -76,7 +76,7 @@ export function Profile() {
             {d.contacts.length ? d.contacts.map((c: Any) => <div key={c._id} className="rowx"><div className="grow"><b>{c.department}</b> {c.is_primary ? <span className="badge green">Primary</span> : null}
               <div className="small">{c.name}{c.designation ? ', ' + c.designation : ''} · {c.email}{c.phone ? ' · ' + c.phone : ''}</div></div>{canContacts ? <button className="btn xs" onClick={() => contact(c)}>Edit</button> : null}</div>)
               : <div className="empty">No contacts yet. The Finance / Accounts contact receives invoices.</div>}</div>
-            <div className="bd small muted">Contact changes go live at once (La Europa is informed). Profile and campus changes need La Europa approval.</div></div>
+            <div className="bd small muted">Contact changes go live at once (Vernyr is informed). Profile and campus changes need Vernyr approval.</div></div>
         </div>
       </div>
     </>); }}</Page>;
@@ -118,10 +118,10 @@ export function Courses() {
   const setQ = (p: Record<string, unknown>) => go('/courses' + qs({ ...q, ...p }));
   return <Page state={st}>{() => { const d = st.data as Any; const o = d.options;
     return (<>
-      <div className="page-head"><h1>Courses</h1><span className="muted small">{d.rows.length} course(s) · one catalogue shared with La Europa&apos;s course search</span><span className="grow" />
+      <div className="page-head"><h1>Courses</h1><span className="muted small">{d.rows.length} course(s) · one catalogue shared with Vernyr&apos;s course search</span><span className="grow" />
         {d.can_propose ? <><Link className="btn primary" href="/courses/new">+ Add course</Link><Link className="btn" href="/bulk">Bulk upload</Link></> : null}
         <button className="btn" onClick={() => download('/courses-template.xlsx?data=1', 'my-courses.xlsx').catch(showError)}>Download all courses (Excel)</button></div>
-      <div className="banner">Every change is approved by La Europa before students see it. Fees show the amount only: words like non-EU, international or foreign are not allowed.</div>
+      <div className="banner">Every change is approved by Vernyr before students see it. Fees show the amount only: words like non-EU, international or foreign are not allowed.</div>
       <form className="filters" onSubmit={(e) => { e.preventDefault(); setQ({ q: search }); }}>
         <input type="search" placeholder="Course name or code" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select value={q.level || ''} onChange={(e) => setQ({ level: e.target.value })}><option value="">All levels</option><Options list={o.levels} /></select>
@@ -145,8 +145,8 @@ export function Courses() {
             <td className="nowrap">{c.pending ? <><a href="#" className="small" onClick={async (e) => { e.preventDefault(); try { diffModal(await GET('/courses/requests/' + c.pending.id)); } catch (er) { showError(er); } }}>View change</a> </> : null}
               {d.can_propose ? <Link className="btn xs" href={`/courses/${c.id}`}>Edit</Link> : null}</td></tr>)) : <tr><td colSpan={11} className="empty">No courses yet</td></tr>}
       </tbody></table></div></div>
-      <div className="card" style={{ marginTop: 12 }}><div className="hd"><h2>Recent change requests</h2></div><div className="table-wrap"><table className="tbl"><thead><tr><th>Sent</th><th>Change</th><th>Course</th><th>Status</th><th>La Europa note</th></tr></thead><tbody>
-        {d.requests.length ? d.requests.slice(0, 20).map((x: Any) => <tr key={x.id}><td className="small">{fmtDate(x.created_at)}</td><td>{x.change_type}{x.urgent ? <> <span className="badge red">Urgent</span></> : null}</td><td>{x.course || ''}</td>
+      <div className="card" style={{ marginTop: 12 }}><div className="hd"><h2>Recent change requests</h2></div><div className="table-wrap"><table className="tbl"><thead><tr><th>Sent</th><th>Change</th><th>Course</th><th>Status</th><th>Vernyr note</th></tr></thead><tbody>
+        {d.requests.length ? d.requests.slice(0, 20).map((x: Any) => <tr key={x.id}><td className="small">{fmtDate(x.created_at)}</td><td>{vn(x.change_type)}{x.urgent ? <> <span className="badge red">Urgent</span></> : null}</td><td>{x.course || ''}</td>
           <td><span className={`badge ${/Approved/.test(x.status) ? 'green' : x.status === 'Rejected' ? 'red' : 'orange'}`}>{x.status}</span></td><td className="small">{x.review_note || ''}</td></tr>) : <tr><td colSpan={5} className="empty">None</td></tr>}
       </tbody></table></div></div>
     </>); }}</Page>;
@@ -156,7 +156,7 @@ function diffModal(x: Any) {
   const keys = Object.keys(x.payload).filter((k) => !['english', 'intakes'].includes(k));
   const old = x.old || {};
   openOverlay((close) => (
-    <Modal title={`${x.change_type}: ${x.status}`} size="lg" close={close}><table className="tbl"><thead><tr><th>Field</th><th>Current</th><th>Requested</th></tr></thead><tbody>
+    <Modal title={`${vn(x.change_type)}: ${x.status}`} size="lg" close={close}><table className="tbl"><thead><tr><th>Field</th><th>Current</th><th>Requested</th></tr></thead><tbody>
       {keys.map((k) => { const ov = old[k] ?? old.academic?.[k]; const ch = JSON.stringify(ov ?? null) !== JSON.stringify(x.payload[k] ?? null);
         return <tr key={k} className={ch ? 'row-info' : ''}><td>{k}</td><td className="small">{show(ov)}</td><td className="small">{ch ? <b>{show(x.payload[k])}</b> : show(x.payload[k])}</td></tr>; })}
       <tr><td>intakes</td><td className="small">{(old.intakes || []).map((i: Any) => `${i.label}: ${i.deadline} ${i.status}`).join('; ')}</td><td className="small">{(x.payload.intakes || []).map((i: Any) => `${i.month}/${i.year}: ${i.deadline} ${i.status}`).join('; ')}</td></tr>
@@ -208,8 +208,8 @@ export function CourseForm({ id }: { id: string | null }) {
         {errors.intakes ? <div className="msg" style={{ color: 'var(--error)' }}>{errors.intakes}</div> : null}</> },
       { k: 'university_course_code', label: 'Your course code', maxlength: 50, help: 'Used to match rows in bulk upload.', col: 3 },
       { k: 'entrance_test', label: 'Entrance test', type: 'select', opts: ['None', 'GMAT', 'GRE', 'SAT', 'University test', 'Other'], noBlank: true, col: 3 },
-      { k: 'min_work_months', label: 'Minimum work experience (months)', type: 'number', min: 0, col: 3 }, { k: 'seats_for_le', label: 'Seats for La Europa students', type: 'number', min: 0, help: 'Internal, never shown to students.', col: 3 },
-      { k: 'description', label: 'Short description', type: 'textarea', rows: 4, maxlength: 1500, col: 6 }, { k: 'note_for_le', label: 'Note for La Europa', type: 'textarea', rows: 2, maxlength: 1000, help: 'Visible to La Europa staff only.', col: 6 }];
+      { k: 'min_work_months', label: 'Minimum work experience (months)', type: 'number', min: 0, col: 3 }, { k: 'seats_for_le', label: 'Seats for Vernyr students', type: 'number', min: 0, help: 'Internal, never shown to students.', col: 3 },
+      { k: 'description', label: 'Short description', type: 'textarea', rows: 4, maxlength: 1500, col: 6 }, { k: 'note_for_le', label: 'Note for Vernyr', type: 'textarea', rows: 2, maxlength: 1000, help: 'Visible to Vernyr staff only.', col: 6 }];
     const submit = async (draft: boolean) => {
       setBusy(true); setErr(''); setErrors({});
       const b: Vals = { ...v, id: c?.id, draft, english: asRows(v.english).filter((e) => e.min_overall !== '' && e.min_overall !== undefined && e.min_overall !== null) };
@@ -220,7 +220,7 @@ export function CourseForm({ id }: { id: string | null }) {
     return (<>
       <div className="page-head"><Link className="btn ghost sm" href="/courses">← Courses</Link><h1>{c ? 'Edit course' : 'Add course'}</h1>{c?.pending ? <span className="badge orange">A change is already pending: your edits update it</span> : null}</div>
       <form className="card" noValidate onSubmit={(e) => e.preventDefault()}><div className="bd">
-        <h2>Shown in La Europa course search</h2><FormGrid fields={f1} vals={v} set={set} errors={errors} />
+        <h2>Shown in Vernyr course search</h2><FormGrid fields={f1} vals={v} set={set} errors={errors} />
         <h2 style={{ marginTop: 18 }}>Course details</h2><FormGrid fields={f2} vals={v} set={set} errors={errors} />
         {err ? <div className="err-box" style={{ marginTop: 10 }}>{err}</div> : null}
         <div className="form-actions"><button type="button" className="btn" disabled={busy} onClick={() => submit(true)}>Save as draft</button><button type="button" className="btn primary" disabled={busy} onClick={() => submit(false)}>Submit for approval</button></div>
@@ -238,7 +238,7 @@ export function Bulk() {
     <div className="page-head"><Link className="btn ghost sm" href="/courses">← Courses</Link><h1>Bulk course upload</h1></div>
     <div className="card"><div className="bd">
       <ol className="small"><li>Download the template (sheets Courses, Intakes, English and Help with allowed values), or download your current courses to edit.</li><li>Fill it in. Max 1000 course rows and 5 MB.</li>
-        <li>Upload and check the preview: New, Update, No change, Error.</li><li>Submit valid rows for La Europa approval. Error rows are not submitted.</li></ol>
+        <li>Upload and check the preview: New, Update, No change, Error.</li><li>Submit valid rows for Vernyr approval. Error rows are not submitted.</li></ol>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <button className="btn" onClick={() => download('/courses-template.xlsx', 'course-upload-template.xlsx').catch(showError)}>Download template</button>
         <button className="btn" onClick={() => download('/courses-template.xlsx?data=1', 'my-courses.xlsx').catch(showError)}>Download my courses</button>
@@ -248,7 +248,7 @@ export function Bulk() {
         {r ? <>
           <div className="row" style={{ gap: 6, marginBottom: 8 }}>{Object.entries(r.counts as Record<string, number>).map(([k, n]) => <span key={k} className={`badge ${k === 'Error' ? 'red' : k === 'New' ? 'green' : k === 'Update' ? 'blue' : 'grey'}`}>{k}: {n}</span>)}<span className="grow" />
             {r.counts.Error ? <button className="btn sm" onClick={() => download('/courses/bulk-errors.xlsx', 'upload-errors.xlsx', { rows: r.rows }).catch(showError)}>Download error rows</button> : null}
-            <button className="btn sm primary" disabled={!((r.counts.New || 0) + (r.counts.Update || 0))} onClick={async () => { try { const x = await send('submit'); toast(`Submitted ${(x.counts.New || 0) + (x.counts.Update || 0)} change(s) for La Europa approval`, 'ok'); go('/courses'); } catch (e) { showError(e); } }}>Submit for approval</button></div>
+            <button className="btn sm primary" disabled={!((r.counts.New || 0) + (r.counts.Update || 0))} onClick={async () => { try { const x = await send('submit'); toast(`Submitted ${(x.counts.New || 0) + (x.counts.Update || 0)} change(s) for Vernyr approval`, 'ok'); go('/courses'); } catch (e) { showError(e); } }}>Submit for approval</button></div>
           <div className="table-wrap" style={{ maxHeight: 420, overflow: 'auto' }}><table className="tbl"><thead><tr><th>Row</th><th>Course</th><th>Result</th><th>Reason / warning</th></tr></thead><tbody>
             {r.rows.map((x: Any, i: number) => <tr key={i} className={x.status === 'Error' ? 'row-danger' : ''}><td>{x.row}</td><td>{x.course}</td><td>{x.status}</td><td className="small">{x.reason || (x.warnings || []).join(' ')}</td></tr>)}</tbody></table></div>
         </> : null}
@@ -281,7 +281,7 @@ export function Intakes() {
           { k: 'scope', label: 'Applies to', req: true, type: 'select', opts: [['all', 'All courses'], ['levels', 'Selected levels'], ['courses', 'Selected courses']], noBlank: true, col: 2 },
           { k: 'levels', label: 'Levels', type: 'multi', opts: LEVELS, col: 4 }, { k: 'courses', label: 'Courses', type: 'multi', opts: s.courses.map((c: Any) => [c.id, `${c.name} (${c.level})`]), col: 6 },
           { k: 'deadline', label: 'Scholarship deadline', type: 'date', col: 2 }, { k: 'valid_until', label: 'Valid until', type: 'date', col: 2 },
-          { k: 'how_apply', label: 'How the student applies', req: true, type: 'select', opts: s.how_apply, help: 'Students always apply through La Europa.', col: 2 }, { k: 'link', label: 'Official link', col: 6 }],
+          { k: 'how_apply', label: 'How the student applies', req: true, type: 'select', opts: s.how_apply.map((h: string) => [h, vn(h)] as [string, string]), help: 'Students always apply through Vernyr.', col: 2 }, { k: 'link', label: 'Official link', col: 6 }],
         save: async (b) => { const r = await POST('/scholarships', { ...b, id: x?._id }); toast(r.message, 'ok'); st.reload(); return true; } }); };
     return (<>
       <div className="page-head"><h1>Intakes, deadlines and scholarships</h1></div>
@@ -292,7 +292,7 @@ export function Intakes() {
               <td>{r.course}</td><td>{r.level}</td><td>{r.intake}</td><td className="small">{fmtDate(r.open_date)}</td><td><b>{fmtDate(r.deadline)}</b></td>
               <td><span className={`badge ${r.status === 'Open' ? 'green' : 'grey'}`}>{r.status}</span></td><td>{r.pending ? <span className="badge orange">Pending change</span> : null}</td></tr>); })
             : <tr><td colSpan={8} className="empty">No intakes yet</td></tr>}</tbody></table></div>
-        <div className="bd small muted">Moving a deadline earlier or closing an intake is urgent for La Europa. After approval, counsellors of affected students are told and the course search shows the new deadline.</div></div>
+        <div className="bd small muted">Moving a deadline earlier or closing an intake is urgent for Vernyr. After approval, counsellors of affected students are told and the course search shows the new deadline.</div></div>
       <div className="card" style={{ marginTop: 14 }}><div className="hd"><h2>Scholarships</h2><span className="grow" />{s.can_propose ? <button className="btn sm primary" onClick={() => sch(null)}>+ Add scholarship</button> : null}</div>
         <div className="table-wrap"><table className="tbl"><thead><tr><th>ID</th><th>Name</th><th>Benefit</th><th>Applies to</th><th>Deadline</th><th>Status</th><th /></tr></thead><tbody>
           {s.rows.length ? s.rows.map((x: Any) => <tr key={x._id}><td className="small">{x.code}</td><td><b>{x.name}</b></td>
@@ -309,20 +309,20 @@ export function Intakes() {
 export function Announcements() {
   const st = useLoad(() => GET('/announcements'), []);
   return <Page state={st}>{() => { const d = st.data as Any;
-    const post = () => formModal({ title: 'New announcement', size: 'lg', saveLabel: 'Post to La Europa', values: { type: d.types[0], related: [] },
+    const post = () => formModal({ title: 'New announcement', size: 'lg', saveLabel: 'Post to Vernyr', values: { type: d.types[0], related: [] },
       fields: [{ k: 'type', label: 'Type', req: true, type: 'select', opts: d.types, noBlank: true, col: 3 }, { k: 'valid_until', label: 'Valid until', type: 'date', col: 3 },
         { k: 'title', label: 'Title', req: true, maxlength: 150, col: 6 }, { k: 'body', label: 'Message', req: true, type: 'textarea', rows: 5, maxlength: 5000, help: 'Fee amounts only, no category words.', col: 6 },
         { k: 'related', label: 'Related courses', type: 'multi', opts: d.courses.map((c: Any) => [c.id, c.name]), col: 6 },
         { k: 'files', label: 'Attachments (up to 5, 10 MB each)', type: 'file', multiple: true, accept: '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xlsx,.csv', col: 4 }, { k: 'important', label: 'Important', type: 'checkbox', col: 2 }],
-      save: async (x) => { await SEND('post', '/announcements', toFormData({ ...x, important: !!x.important, related: JSON.stringify(x.related || []) })); toast('Posted to La Europa', 'ok'); st.reload(); return true; } });
+      save: async (x) => { await SEND('post', '/announcements', toFormData({ ...x, important: !!x.important, related: JSON.stringify(x.related || []) })); toast('Posted to Vernyr', 'ok'); st.reload(); return true; } });
     return (<>
-      <div className="page-head"><h1>Announcements to La Europa</h1><span className="grow" />{d.can_post ? <button className="btn primary" onClick={post}>+ New announcement</button> : null}</div>
-      <div className="banner">Announcements go to La Europa only, never directly to students. A deadline or fee in an announcement does not change the course search: use Courses or Intakes for that.</div>
-      {d.notices.length ? <div className="card" style={{ marginBottom: 12 }}><div className="hd"><h2>Notices from La Europa</h2></div><div className="bd">
+      <div className="page-head"><h1>Announcements to Vernyr</h1><span className="grow" />{d.can_post ? <button className="btn primary" onClick={post}>+ New announcement</button> : null}</div>
+      <div className="banner">Announcements go to Vernyr only, never directly to students. A deadline or fee in an announcement does not change the course search: use Courses or Intakes for that.</div>
+      {d.notices.length ? <div className="card" style={{ marginBottom: 12 }}><div className="hd"><h2>Notices from Vernyr</h2></div><div className="bd">
         {d.notices.map((n: Any) => <div key={n._id} className="rowx"><b>{n.title}</b><div className="small">{n.body || ''}</div><div className="small muted">{fmtDT(n.createdAt)}</div></div>)}</div></div> : null}
       <div className="card"><div className="bd flush">{d.rows.length ? d.rows.map((a: Any) => (
         <div key={a.id} className="rowx">
-          <div className="row between"><b>{a.important ? '❗ ' : ''}{a.title}</b><span className={`badge ${a.status === 'Handled' ? 'green' : a.status === 'Seen by La Europa' ? 'blue' : 'grey'}`}>{a.status}</span></div>
+          <div className="row between"><b>{a.important ? '❗ ' : ''}{a.title}</b><span className={`badge ${a.status === 'Handled' ? 'green' : a.status === 'Seen by La Europa' ? 'blue' : 'grey'}`}>{vn(a.status)}</span></div>
           <div className="small muted">{a.type} · {fmtDT(a.createdAt)}{a.valid_until ? ' · valid until ' + fmtDate(a.valid_until) : ''}</div>
           <div className="small" style={{ whiteSpace: 'pre-wrap', marginTop: 4 }}>{a.body}</div>
           {a.attachments.map((x: Any) => <a key={x.id} className="small" href="#" onClick={(e) => { e.preventDefault(); openFrom(`/announcements/${a.id}/attachment/${x.id}`).catch(showError); }}>📎 {x.name} </a>)}

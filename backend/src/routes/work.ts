@@ -680,7 +680,7 @@ router.get('/students/:id/institution-documents', handle(async (req, res) => {
     rows: rows.map((d) => { const a = apps.find((x) => String(x._id) === String(d.application_id)); const v = d.versions.find((x) => String(x._id) === String(d.current_version_id));
       return { id: String(d._id), category: INST_DOCS.find((x) => x[1] === N.name(d.document_type_id))?.[0], name: N.name(d.document_type_id), title: d.title, application_id: sid(d.application_id),
         application_code: a?.application_code ?? null, university: a ? N.name(a.university_id) : null, shared_with_student: !!d.shared_with_student, uploaded_at: v?.uploaded_at ?? d.updatedAt,
-        uploaded_by: N.user(v?.uploaded_by) || 'La Europa', version_no: v?.version_no, versions: d.versions.length, view_url: fileUrl(v) }; }),
+        uploaded_by: N.user(v?.uploaded_by) || 'Vernyr', version_no: v?.version_no, versions: d.versions.length, view_url: fileUrl(v) }; }),
     applications: await Promise.all(apps.filter((a) => !CLOSED.includes(a.stage)).map(async (a) => ({ id: String(a._id), label: `${a.application_code} · ${N.name(a.university_id)} · ${await stageName('app_stage', a.stage)}` }))),
   });
 }));
