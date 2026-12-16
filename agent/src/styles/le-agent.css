@@ -27,3 +27,10 @@
 .le-ui .a-declare .consent { font-size: 14px; }
 @media (max-width: 1000px) { .le-ui .a-two { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 899px) { .le-ui .a-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+/* chat keeps the bottom tabs, so it ends above them */
+@media (max-width: 899px) {
+.le-ui.app-mode .full .main { padding: 0; }
+.le-ui.app-mode .full .chat-wrap { height: calc(100dvh - var(--top) - 60px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.le-ui.app-mode:has(.chat-in textarea:focus) .full .chat-wrap { height: calc(100dvh - var(--top) - env(safe-area-inset-top)); }
+.le-ui.app-mode .full .chat-in { padding-bottom: 10px; }
+}

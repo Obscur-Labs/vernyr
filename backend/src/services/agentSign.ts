@@ -136,7 +136,7 @@ export async function readLocked(row: IAgentSignedDocument) {
 export async function verify(code: unknown, key: unknown) {
   const id = String(code ?? '').trim().toUpperCase().slice(0, 40), k = String(key ?? '');
   const want = verifyKey(id);
-  const ok = k.length === want.length && crypto.timingSafeEqual(Buffer.from(k.padEnd(20).slice(0, 20)), Buffer.from(want));
+  const ok = /^[0-9a-f]{20}$/.test(k) && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(want));
   const row = ok ? await AgentSignedDocument.findOne({ doc_code: id }) : null;
   if (!row) throw new HttpError(404, 'This document could not be found. Please scan the QR code on the signed document.');
   let intact: boolean | null = null;
