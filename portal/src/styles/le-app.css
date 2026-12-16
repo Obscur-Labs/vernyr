@@ -15,12 +15,13 @@
 .le-ui .auth .box { align-content: center; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); }
 .le-ui .auth .phone-only { display: block; width: 72px; height: 72px; margin: 0 auto 20px; }
 
-.le-ui.app-mode { --top: 56px; height: 100dvh; }
+.le-ui.app-mode { --top: 56px; }
 .le-ui.app-mode a:hover { text-decoration: none; }
 .le-ui.app-mode :is(.stat, .cs-card, .ccard, .course, .cbadge, .kcard):hover { transform: none; }
 .le-ui.app-mode :is(.rowx, .notif, .stat, .right-btn, tr.click):active { background: var(--indigo-soft); }
 .le-ui.app-mode :is(.topbar, .p-top, .side, .app-tabs, .p-bottom, .rowx, .page-head h1, .p-head h1) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.le-ui.app-mode:is(:has(> .overlay), :has(.nav-open)) { overflow: hidden; }
+/* the window scrolls (see the mobile layer in le-ui.css), so the page behind the menu is held there */
+html:has(.le-ui.app-mode .nav-open) { overflow: hidden; }
 
 /* top bar */
 .le-ui.app-mode :is(.shell, .p-shell) { min-height: 100dvh; }
@@ -31,10 +32,9 @@
 .le-ui.app-mode .bar-back svg { width: 26px; height: 26px; }
 .le-ui.app-mode .bar-title { flex: 1; min-width: 0; padding: 0 4px; font-family: var(--font-head); font-weight: 600; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transform: translateY(6px); transition: opacity var(--t), transform var(--t); }
 .le-ui.app-mode .bar-title.on { opacity: 1; transform: none; }
-.le-ui.app-mode .gsearch { position: static; min-width: 0; }
-.le-ui.app-mode .gsearch svg { display: none; }
-.le-ui.app-mode .gsearch input { padding: 0 16px; }
-.le-ui.app-mode .gsearch .results { top: 100%; left: 8px; right: 8px; max-height: 60dvh; }
+.le-ui.app-mode .gsearch svg { top: 11px; }
+.le-ui.app-mode .topbar .gsearch:is(:focus-within, :has(.results)) { top: calc(env(safe-area-inset-top) + 8px); }
+.le-ui.app-mode .gsearch .results { top: 46px; max-height: 60dvh; }
 .le-ui.app-mode .top-actions { gap: 2px; margin-left: 0; flex: none; }
 .le-ui.app-mode .top-actions .btn.accent { width: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
 

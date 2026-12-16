@@ -54,7 +54,7 @@ export function BarTitle() {
       const own = [...h.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
       setTitle(own || h.textContent || '');
     };
-    document.querySelector('.le-ui')?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
     read();
     document.addEventListener('scroll', read, { capture: true, passive: true });
     return () => document.removeEventListener('scroll', read, { capture: true });
