@@ -128,7 +128,7 @@ export function drawAuditTrail(w: Writer, a: AuditTrail) {
     }
     rule(w, w.y);
   });
-  const foot = wrap(w, [{ t: 'Check this document: ', b: true }, { t: `${a.verifyUrl}. The SHA-256 fingerprint of this whole PDF was saved in La Europa's sealed record when it was made; a file changed even by one character gives a different fingerprint.`, b: false }], FULL - 12);
+  const foot = wrap(w, [{ t: 'Check this document: ', b: true }, { t: `scan the QR code on this page or open ${a.verifyUrl}. The SHA-256 fingerprint of this whole PDF was saved in La Europa's sealed record when it was made; a file changed even by one character gives a different fingerprint.`, b: false }], FULL - 12);
   w.need(foot.length * LH + 2 * PAD);
   put(w, foot, PDF.M + 6, w.y - PAD - SIZE);
   w.y -= foot.length * LH + 2 * PAD;

@@ -187,6 +187,11 @@ async function main() {
   check('an unknown invite token is not valid', inv && inv.valid === false);
   const ver = await json(await api('/api/legal/verify?id=SD-SMOKE-1'));
   check('the public document check shows initials, not the name', ver && ver.valid === true && !JSON.stringify(ver).includes('Alice'), JSON.stringify(ver || {}).slice(0, 80));
+  const badQr = await json(await api('/api/legal/verify?id=SD-SMOKE-1&k=00000000000000000000'));
+  check('a forged QR key is refused', badQr && badQr.valid === false);
+  const noOtp = await api('/api/legal/verify/document', { method: 'POST', body: JSON.stringify({ view: { $ne: null } }) });
+  check('a signed document cannot be opened without the email code', noOtp.status === 410, 'status ' + noOtp.status);
+
   // ── University partner portal ──────────────────────────────────────────────
   const uStudent = await api('/api/university/me', {}, a.token);
   check('a student token is refused by the university portal', uStudent.status === 403, 'status ' + uStudent.status);

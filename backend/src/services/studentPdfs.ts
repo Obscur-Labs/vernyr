@@ -312,7 +312,7 @@ export async function evidenceCertificate(row: ISignedDocument, by: { name: stri
     { k: 'Computed by', v: `Vernyr portal (Node.js ${sv.node} crypto, SHA-256) on host "${os.hostname()}"` },
     { k: 'Check it yourself (Windows)', v: `certutil -hashfile "${row.doc_code}.pdf" SHA256` },
     { k: 'Check it yourself (Linux / Mac)', v: `sha256sum "${row.doc_code}.pdf"   or   shasum -a 256 "${row.doc_code}.pdf"` },
-    { k: 'Online check', v: `${verifyUrl} (shows the SHA-256 recorded by La Europa, to compare)` }]);
+    { k: 'Online check', v: `${verifyUrl} (after an email code, shows the SHA-256 recorded by La Europa, to compare)` }]);
   return PDF.finish(w, `${row.doc_code} | Evidence certificate (BSA 2023, s.63(4)(c) and Schedule) | made ${madeAt.toISOString()}`);
 }
 export { Student };

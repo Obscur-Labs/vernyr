@@ -1,82 +1,115 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { isAxiosError } from 'axios';
 import api from '@/lib/api';
 
-/** Public check of a signed document, by Document ID and / or the PDF itself. The PDF is hashed in the browser and never uploaded. */
+/** Public check of a signed document: the QR code opens this page, the visitor gives their details, confirms an email code, then sees the original. */
 
+interface Found { valid: boolean; doc_code?: string; document?: string; from_qr?: boolean }
 interface Result {
-  valid: boolean; doc_code?: string; signed_ist?: string; initials?: string; versions?: string; pdf_sha256?: string;
-  stored_file_intact?: boolean | null; record_sealed?: boolean | null; file_matches?: boolean;
+  doc_code: string; document: string; version: string; signed_ist: string; signer: string; from_qr: boolean;
+  file_intact: boolean | null; record_intact: boolean | null; pdf_sha256?: string; view: string | null; view_minutes: number;
 }
-async function sha256(file: File) {
-  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
+type Errors = Record<string, string>;
+const FIELDS = [
+  { k: 'name', label: 'Your full name', max: 100, auto: 'name' },
+  { k: 'organisation', label: 'Organisation name', max: 150, auto: 'organization' },
+  { k: 'designation', label: 'Designation', max: 100, auto: 'organization-title' },
+  { k: 'purpose', label: 'Purpose of verification', max: 300, auto: 'off', hint: 'For example: university admission, visa application, education loan' },
+  { k: 'email', label: 'Email', max: 120, auto: 'email', type: 'email', hint: 'We send a 6-digit code to this address' },
+  { k: 'mobile', label: 'Mobile number', max: 20, auto: 'tel', type: 'tel', hint: 'With the country code, for example +91 98765 43210' },
+];
 
-function verdict(r: Result, hasId: boolean): { tone: 'ok' | 'err' | 'warn' | 'info'; title: string; text: string } {
-  if (!r.valid) return hasId
-    ? { tone: 'err', title: 'Document ID not found', text: 'La Europa Education has no signed document with this ID. Check the ID printed on the first page of the PDF and try again.' }
-    : { tone: 'err', title: 'This PDF is not in our records', text: 'It was not signed on our portal, or the file was changed or saved again after signing. Enter the Document ID printed on it to see the original record.' };
-  if (r.stored_file_intact === false || r.record_sealed === false)
-    return { tone: 'err', title: 'Integrity check failed', text: 'This document is in our records, but the stored copy no longer matches what was recorded at signing. Please contact La Europa Education.' };
-  if (r.file_matches === false)
-    return { tone: 'err', title: 'This PDF is not the signed original', text: 'The Document ID is real, but the PDF you chose is different from the one that was signed. It may have been edited, printed to PDF or saved again.' };
-  if (r.stored_file_intact !== true)
-    return { tone: 'warn', title: 'Document found, full check not possible now', text: `${r.file_matches ? 'Your PDF matches the fingerprint recorded at signing, but our' : 'Our'} stored copy could not be read at this moment. Please try again later.` };
-  if (r.file_matches) return { tone: 'ok', title: 'Verified: this is the signed original', text: 'Your PDF is exactly the file that was made and locked when the document was signed.' };
-  return { tone: 'info', title: 'This Document ID is genuine', text: 'To be sure that the PDF you have is the original, choose it above as well. An ID alone does not prove that a copy was not edited.' };
+function failure(e: unknown): { text: string; fields: Errors } {
+  const d = isAxiosError(e) ? (e.response?.data as { error?: string; message?: string; errors?: Errors } | undefined) : undefined;
+  return { text: d?.error ?? d?.message ?? 'This could not be done right now. Please try again.', fields: d?.errors ?? {} };
 }
 
 export function VerifyDocument() {
-  const fromLink = useSearchParams().get('id') ?? '';
-  const [id, setId] = useState(fromLink), [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [done, setDone] = useState<{ r: Result; hasId: boolean } | null>(null);
+  const q = useSearchParams();
+  const linkId = (q.get('id') ?? '').trim(), k = (q.get('k') ?? '').trim();
+  const [typed, setTyped] = useState(''), [id, setId] = useState(linkId);
+  const [found, setFound] = useState<Found | null>(null);
+  const [form, setForm] = useState<Record<string, string>>({}), [agree, setAgree] = useState(false), [errs, setErrs] = useState<Errors>({});
+  const [otp, setOtp] = useState<{ id: string; masked: string } | null>(null), [code, setCode] = useState(''), [wait, setWait] = useState(false);
+  const [res, setRes] = useState<Result | null>(null), [pdf, setPdf] = useState('');
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState('');
 
-  const check = useCallback(async (code: string, pdf: File | null) => {
-    setBusy(true); setError(''); setDone(null);
-    try {
-      const hash = pdf ? await sha256(pdf) : undefined;
-      const { data } = await api.get<Result>('/legal/verify', { params: { id: code || undefined, hash } });
-      setDone({ r: data, hasId: !!code });
-    } catch (e) {
-      const status = isAxiosError(e) ? e.response?.status : undefined;
-      setError(status === 429 ? 'Too many checks from this network. Please wait a minute and try again.' : 'The check could not be done right now. This says nothing about the document. Please try again.');
-    } finally { setBusy(false); }
+  const run = useCallback(async (fn: () => Promise<void>) => {
+    setBusy(true); setMsg(''); setErrs({});
+    try { await fn(); } catch (e) { const f = failure(e); setErrs(f.fields); setMsg(f.text); } finally { setBusy(false); }
   }, []);
-  // the link printed in the PDF carries the Document ID
-  useEffect(() => { if (fromLink) check(fromLink.trim(), null); }, [fromLink, check]);
+  const look = useCallback((code: string) => run(async () => { setFound((await api.get<Found>('/legal/verify', { params: { id: code, k: k || undefined } })).data); }), [k, run]);
+  useEffect(() => { if (linkId) look(linkId); }, [linkId, look]);
+  useEffect(() => () => { if (pdf) URL.revokeObjectURL(pdf); }, [pdf]);
 
-  const v = done && verdict(done.r, done.hasId);
-  const r = done?.r;
-  const yes = (ok: boolean | null | undefined) => (ok === true ? <span className="badge green">Yes</span> : ok === false ? <span className="badge red">No</span> : <span className="badge grey">Not checked</span>);
-  const rows: [string, React.ReactNode][] = r?.valid ? [
-    ['Document ID', <b key="id">{r.doc_code}</b>], ['Document', r.versions], ['Signed on', r.signed_ist], ['Signer (initials only)', r.initials],
-    ['Your PDF is the signed original', yes(r.file_matches)], ['Our stored copy is unchanged', yes(r.stored_file_intact)], ['Signing record is unchanged', yes(r.record_sealed)],
-    ['SHA-256 of the signed PDF', <code key="h" style={{ overflowWrap: 'anywhere' }}>{r.pdf_sha256}</code>],
-  ] : [];
-  return (
-    <>
-      <p style={{ margin: '0 0 18px' }}><b>La Europa Education</b></p>
-      <h1 style={{ margin: '0 0 6px' }}>Verify a signed document</h1>
-      <p className="muted" style={{ margin: '0 0 18px' }}>Check that a document was signed on the La Europa Education student portal and was not changed afterwards. Anyone can use this page; no login is needed.</p>
-      <form className="p-card" style={{ marginBottom: 18 }} onSubmit={(e) => { e.preventDefault(); check(id.trim(), file); }}><div className="bd">
-        <div className="f"><label htmlFor="v-id">Document ID</label>
-          <input id="v-id" className="input" maxLength={40} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="LE-SD-2026-00001" value={id} onChange={(e) => { setId(e.target.value); setDone(null); }} />
-          <div className="small muted" style={{ marginTop: 4 }}>Printed at the top of every page of the signed PDF.</div></div>
-        <div className="f" style={{ marginTop: 14 }}><label htmlFor="v-file">Signed PDF (recommended)</label>
-          <input id="v-file" className="input" type="file" accept="application/pdf,.pdf" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setDone(null); }} />
-          <div className="small muted" style={{ marginTop: 4 }}>The file is checked on your device. It is not uploaded.</div></div>
-        <button className="btn primary" style={{ marginTop: 16 }} disabled={busy || (!id.trim() && !file)}>{busy ? 'Checking...' : 'Verify'}</button>
-      </div></form>
-      <div aria-live="polite">
-        {error ? <div className="p-banner warn">{error}</div> : null}
-        {v ? <div className={`p-banner ${v.tone}`}><div className="grow"><b>{v.title}</b><div>{v.text}</div></div></div> : null}
-        {rows.length ? <div className="p-card"><div className="bd flush">{rows.map(([k, x]) => (
-          <div key={k} className="rowx" style={{ flexWrap: 'wrap' }}><span className="small muted" style={{ flex: '0 0 210px' }}>{k}</span><span style={{ flex: '1 1 220px', minWidth: 0 }}>{x}</span></div>))}</div></div> : null}
-      </div>
-    </>
-  );
+  const send = () => run(async () => {
+    const { data } = await api.post<{ otp_id: string; masked: string }>('/legal/verify/code', { id, k: k || undefined, ...form, agree });
+    setOtp({ id: data.otp_id, masked: data.masked }); setCode(''); setWait(true); setTimeout(() => setWait(false), 30000);
+  });
+  const confirm = () => run(async () => {
+    const { data } = await api.post<Result>('/legal/verify/confirm', { otp_id: otp?.id, code: code.trim() });
+    setRes(data);
+    if (data.view) setPdf(URL.createObjectURL((await api.post<Blob>('/legal/verify/document', { view: data.view }, { responseType: 'blob' })).data));
+  });
+
+  const note = msg && !Object.keys(errs).length ? <div className="p-banner err" role="alert">{msg}</div> : null;
+  const head = <>
+    <p style={{ margin: '0 0 18px' }}><b>La Europa Education</b></p>
+    <h1 style={{ margin: '0 0 6px' }}>Verify a signed document</h1>
+  </>;
+
+  if (res) {
+    const broken = res.file_intact === false || res.record_intact === false, unsure = !broken && res.file_intact !== true;
+    const yes = (ok: boolean | null) => (ok === true ? <span className="badge green">Yes</span> : ok === false ? <span className="badge red">No</span> : <span className="badge grey">Not checked</span>);
+    const rows: [string, React.ReactNode][] = [['Document ID', <b key="i">{res.doc_code}</b>], ['Document', `${res.document}, ${res.version}`], [res.from_qr ? 'Signed by' : 'Signed by (initials)', res.signer], ['Signed on', res.signed_ist],
+      ['Stored original is unchanged', yes(res.file_intact)], ['Signing record is unchanged', yes(res.record_intact)], ['SHA-256 of the original PDF', <code key="h" style={{ overflowWrap: 'anywhere' }}>{res.pdf_sha256}</code>]];
+    return <>
+      {head}
+      <div className={`p-banner ${broken ? 'err' : unsure ? 'warn' : 'ok'}`} role="status" style={{ marginTop: 14 }}><div className="grow">
+        <b>{broken ? 'Integrity check failed' : unsure ? 'Document found, full check not possible now' : 'Genuine: signed on the La Europa Education portal'}</b>
+        <div>{broken ? 'The stored copy or its record no longer matches what was recorded at signing. Please contact La Europa Education.' : unsure ? 'The stored original could not be read at this moment. Please try again later.'
+          : res.from_qr ? 'The original is shown below. Compare it with the copy you were given: the original is what counts.' : 'This Document ID is genuine. To see the original document, scan the QR code printed on the PDF.'}</div></div></div>
+      <div className="p-card" style={{ marginBottom: 18 }}><div className="bd flush">{rows.map(([a, b]) => (
+        <div key={a} className="rowx" style={{ flexWrap: 'wrap' }}><span className="small muted" style={{ flex: '0 0 210px' }}>{a}</span><span style={{ flex: '1 1 220px', minWidth: 0 }}>{b}</span></div>))}</div></div>
+      {note}
+      {pdf ? <><p><a className="btn primary" href={pdf} target="_blank" rel="noopener noreferrer">Open the original document</a></p>
+        {navigator.pdfViewerEnabled ? <iframe src={pdf} title={`Original document ${res.doc_code}`} style={{ width: '100%', height: '80vh', border: '1px solid var(--line)', borderRadius: 16, background: 'var(--white)' }} /> : null}</>
+        : busy && res.view ? <p className="muted">Loading the original document...</p> : null}
+    </>;
+  }
+  if (!found?.valid) return <>
+    {head}
+    <p className="muted" style={{ margin: '0 0 18px' }}>Scan the QR code printed on every page of the signed PDF. You will be asked for your details and a code sent to your email, and then the original document is shown.</p>
+    {note}
+    {found ? <div className="p-banner err" role="alert"><div className="grow"><b>Not found</b><div>{k ? 'This QR code was not made by La Europa Education, or it was read wrongly. Please scan it again.' : 'La Europa Education has no signed document with this ID. Please check the ID and try again.'}</div></div></div> : null}
+    {linkId && busy ? <p className="muted">Checking...</p> : <form className="p-card" onSubmit={(e) => { e.preventDefault(); setId(typed.trim()); look(typed.trim()); }}><div className="bd">
+      <div className="f"><label htmlFor="v-id">No QR code on your PDF? Enter the Document ID</label>
+        <input id="v-id" className="input" maxLength={40} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="LE-SD-2026-00001" value={typed} onChange={(e) => setTyped(e.target.value)} /></div>
+      <button className="btn" style={{ marginTop: 14 }} disabled={busy || !typed.trim()}>Continue</button></div></form>}
+  </>;
+  return <>
+    {head}
+    <p className="muted" style={{ margin: '0 0 18px' }}>{found.document} · <b>{found.doc_code}</b></p>
+    {note}
+    <form className="p-card" noValidate onSubmit={(e) => { e.preventDefault(); if (otp) confirm(); else send(); }}><div className="bd">
+      {otp ? <>
+        <p style={{ marginTop: 0 }}>We sent a 6-digit code to <b>{otp.masked}</b>. It is valid for 10 minutes.</p>
+        <div className="f"><label htmlFor="v-code">Code from the email</label><input id="v-code" className="input otp-in" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={code} onChange={(e) => setCode(e.target.value)} /></div>
+        <div className="row" style={{ gap: 8, marginTop: 16, flexWrap: 'wrap' }}><button className="btn primary" disabled={busy || !/^\d{6}$/.test(code.trim())}>{busy ? 'Checking...' : 'Verify and show the document'}</button>
+          <button type="button" className="btn" disabled={busy || wait} onClick={send}>Send a new code</button><button type="button" className="btn ghost" disabled={busy} onClick={() => { setOtp(null); setMsg(''); }}>Change my details</button></div>
+      </> : <>
+        <p style={{ marginTop: 0 }}>Please tell us who is verifying this document.</p>
+        {FIELDS.map((f) => <div key={f.k} className="f" style={{ marginTop: 14 }}><label htmlFor={`v-${f.k}`}>{f.label}</label>
+          <input id={`v-${f.k}`} className="input" type={f.type ?? 'text'} maxLength={f.max} autoComplete={f.auto} aria-invalid={!!errs[f.k]} aria-describedby={`v-${f.k}-m`} value={form[f.k] ?? ''} onChange={(e) => setForm({ ...form, [f.k]: e.target.value })} />
+          <div id={`v-${f.k}-m`}>{errs[f.k] ? <span className="msg" role="alert">{errs[f.k]}</span> : f.hint ? <span className="help">{f.hint}</span> : null}</div></div>)}
+        <label className="consent" style={{ marginTop: 16 }}><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> <span>I agree that La Europa Education keeps these details as a record of who verified this document. <Link href="/legal/privacy-policy" target="_blank">Privacy Policy</Link></span></label>
+        {errs.agree ? <span className="msg" role="alert">{errs.agree}</span> : null}
+        <button className="btn primary" style={{ marginTop: 16 }} disabled={busy || !agree || FIELDS.some((f) => !form[f.k]?.trim())}>{busy ? 'Sending...' : 'Send the code to my email'}</button>
+      </>}
+    </div></form>
+  </>;
 }

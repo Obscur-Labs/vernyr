@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import type { Types } from 'mongoose';
+import QRCode from 'qrcode';
 import { rgb } from 'pdf-lib';
 import Student from '../models/Student';
 import Lead from '../models/Lead';
@@ -27,6 +28,8 @@ const STUDENT_STATEMENT = 'By typing my full name below and confirming the one-t
 const GUARDIAN_STATEMENT = "I am the parent or lawful guardian of the student. I have read this document with the student and I agree to it on the student's behalf. (Schedule 8) I, the parent or guardian, confirm that I am 18 years of age or older.";
 export const MIN_READ_SEC = 30;
 const verifyUrl = () => `${env.portalUrl}/legal/verify`;
+/** The secret part of the QR code: Document IDs are numbered, so an ID alone must never open a document. */
+export const verifyKey = (code: string) => hmac(`verify|${code}`).slice(0, 20);
 const ist = (d?: Date | string | null) => (d ? `${fmtDateTime(d)} IST` : '-');
 const maskEmail = (e?: string | null) => { if (!e) return '-'; const [u, d] = e.split('@'); return `${u.slice(0, 2)}${'*'.repeat(Math.max(1, u.length - 2))}@${d}`; };
 /** Where a step was done from. */
@@ -151,7 +154,7 @@ export async function buildPdf(rec: Rec, pack: Pack, su: IPortalAccount) {
   await PDF.sigFont(w);
   PDF.box(w, [['Document ID', { bold: rec.doc_code }], ['Status', 'Signed electronically and locked. This file was made once at signing and cannot be changed. Any change breaks its fingerprint.'],
     ['Student', `${p.name} (Student ID ${p.code})`], ['Signed on', `${ist(rec.signed_at)} / ${rec.signed_at.toISOString()} (UTC)`], ['Document', `${CONSENT.SIGNED_NAME}, ${CONSENT.signedVersion(rec)}`],
-    ['Check this document', `${verifyUrl()}?id=${rec.doc_code}`]], { title: 'Signed record' });
+    ['Check this document', `Scan the QR code at the bottom of any page, or open ${verifyUrl()}?id=${rec.doc_code}`]], { title: 'Signed record' });
   PDF.markdown(w, (await CONSENT.fill(CONSENT.signText(pack.consent.body))).replace(/I, _{5,},/, `I, **${rec.typed_name.replace(/\*/g, '')}**,`), { checks: rec.consents });
   w.y -= 10;
   PDF.markdown(w, await CONSENT.fill(pack.constitution.body));
@@ -170,6 +173,11 @@ export async function buildPdf(rec: Rec, pack: Pack, su: IPortalAccount) {
   drawAuditTrail(w, trail(rec, su, p));
   // the signature stamp on every page: the whole document was signed
   const all = w.doc.getPages();
+  const qr = await w.doc.embedPng(await QRCode.toBuffer(`${verifyUrl()}?id=${rec.doc_code}&k=${verifyKey(rec.doc_code)}`, { errorCorrectionLevel: 'M', margin: 1, width: 480, color: { dark: '#0B1020', light: '#FFFFFF' } }));
+  for (const pg of all) {
+    pg.drawImage(qr, { x: PDF.M, y: 46, width: 72, height: 72 });
+    ['Scan to verify', 'See the original', 'on the La Europa portal'].forEach((l, i) => pg.drawText(l, { x: PDF.M + 80, y: 88 - i * 10, size: i ? 7 : 8.5, font: i ? w.font : w.bold, color: i ? PDF.GREY : rgb(0.043, 0.063, 0.125) }));
+  }
   all.forEach((pg, i) => PDF.signatureCard(pg, w, { x: PDF.PW - PDF.M - 250, y: 48, width: 250, height: 66 }, {
     label: g ? 'e-Signed by the student and parent / guardian' : 'e-Signed by', name: g ? `${rec.typed_name} & ${g.name}` : rec.typed_name, nameSize: 20,
     lines: [`${ist(rec.signed_at)}  ·  Email OTP verified`, `IP ${rec.ip ?? '-'}  ·  ${rec.doc_code}  ·  Page ${i + 1} of ${all.length}`] }));
@@ -189,17 +197,11 @@ export async function readLocked(row: ISignedDocument) {
   return bytes;
 }
 
-/** Public check by Document ID, by the SHA-256 of a PDF, or both: no personal data beyond initials. */
-export async function verify(code: unknown, fileHash?: unknown) {
-  const id = String(code ?? '').trim().toUpperCase().slice(0, 40), fh = String(fileHash ?? '').trim().toLowerCase();
-  const r = id ? await SignedDocument.findOne({ doc_code: id }).lean() : /^[0-9a-f]{64}$/.test(fh) ? await SignedDocument.findOne({ pdf_sha256: fh }).lean() : null;
-  if (!r) return { valid: false };
-  const d = (r.data ?? {}) as Rec & { seal?: string };
+/** Is the stored file unchanged, and the record? null = it could not be checked now (storage down, file missing, or no seal yet). */
+export async function inspect(row: ISignedDocument) {
+  const d = (row.data ?? {}) as Rec & { seal?: string };
   let intact: boolean | null = null;
-  // 409 = changed; anything else (storage down, file missing) means it could not be checked now
-  try { await readLocked(r as unknown as ISignedDocument); intact = true; } catch (e) { intact = e instanceof HttpError && e.status === 409 ? false : null; }
-  return { valid: true, doc_code: r.doc_code, signed_at: r.signed_at, signed_ist: ist(r.signed_at), initials: r.typed_name.split(/\s+/).filter(Boolean).map((x) => x[0].toUpperCase() + '.').join(' '),
-    versions: `${CONSENT.SIGNED_NAME}, ${CONSENT.signedVersion(d)}`, content_hash: r.content_hash, pdf_sha256: r.pdf_sha256,
-    stored_file_intact: intact, record_sealed: d.seal ? sealOf({ ...d, pdf_sha256: r.pdf_sha256! }) === d.seal : null,
-    file_matches: fh ? fh === r.pdf_sha256 : undefined };
+  try { await readLocked(row); intact = true; } catch (e) { if (e instanceof HttpError && e.status === 409) intact = false; }
+  return { signed_ist: ist(row.signed_at), version: CONSENT.signedVersion(d), initials: row.typed_name.split(/\s+/).filter(Boolean).map((x) => x[0].toUpperCase() + '.').join(' '),
+    file_intact: intact, record_intact: d.seal ? sealOf({ ...d, pdf_sha256: row.pdf_sha256! }) === d.seal : null };
 }
