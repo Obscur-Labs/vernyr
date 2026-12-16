@@ -275,15 +275,17 @@ router.get('/agent-commissions/:cid/open', handle(async (req, res) => {
 router.get('/agents/:id/invoices', handle(async (req, res) => {
   need(req, 'fees', 'view');
   const a = await load(req);
-  const [rows, names] = await Promise.all([AgentInvoice.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }), userNames()]);
-  res.json({ rows: rows.map((i) => INV.staffOut(i, (id) => nameIn(names, id))), can_add: can(req.user!.role, 'fees', 'add'), ready: a.status === 'Active' && !!a.signed_at, gst_rate: GST_RATE, gstin_set: !!(await companyGstin()), bank_set: !!(await companyBank()),
+  const [rows, names, students] = await Promise.all([AgentInvoice.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }), userNames(),
+    Student.find({ agent_id: a._id, is_deleted: false, ...studentScope(req) }).sort({ createdAt: -1 }).select('student_code first_name middle_name last_name').lean()]);
+  res.json({ students: students.map((s) => [String(s._id), `${s.student_code}: ${fullName(s)}`]), rows: rows.map((i) => INV.staffOut(i, (id) => nameIn(names, id))), can_add: can(req.user!.role, 'fees', 'add'), ready: a.status === 'Active' && !!a.signed_at, gst_rate: GST_RATE, gstin_set: !!(await companyGstin()), bank_set: !!(await companyBank()),
     services: Object.entries(SERVICES), states: STATES, pos: INV.posOf(a), gstin: INV.gstinOf(a) });
 }));
 router.post('/agents/:id/invoices', handle(async (req, res) => {
   need(req, 'fees', 'add');
   const a = await load(req);
-  const inv = await INV.create(a, req.body ?? {}, req.user!.id);
-  await audit(req, 'Create', 'AgentInvoice', inv._id, `${a.company_name}: ${inv.invoice_no} ${inv.total}`);
+  const b = req.body ?? {}, s = oid(b.student_id) ? await Student.findOne({ _id: oid(b.student_id), agent_id: a._id, is_deleted: false, ...studentScope(req) }) : null;
+  const inv = await INV.create(a, s, b, req.user!.id);
+  await audit(req, 'Create', 'AgentInvoice', inv._id, `${a.company_name}: ${inv.invoice_no} ${inv.total}, student ${inv.student_code}`);
   res.json({ id: String(inv._id), invoice_no: inv.invoice_no, total: inv.total });
 }));
 async function loadInvoice(req: AuthRequest, action: string) {

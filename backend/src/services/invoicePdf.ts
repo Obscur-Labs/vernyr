@@ -104,7 +104,7 @@ function card(cv: Cv, x: number, yTop: number, w: number, label: string, lines: 
 export interface InvoiceRow {
   invoice_no: string; status: string; invoice_date: string; due_date: string; total: number; taxable: number; cgst: number; sgst: number; igst: number; round_off: number;
   supply_type: string; place_of_supply?: string; pos_code?: string; bill_name?: string; bill_address?: string; bill_gstin?: string; student_code?: string; description: string; sac?: string;
-  receipt_no?: string; paid_at?: Date | string; _id?: unknown; kind?: string; agent_code?: string; // agent_code: the invoice of an agent
+  receipt_no?: string; paid_at?: Date | string; _id?: unknown; kind?: string; agent_code?: string; student_name?: string; // agent_code: the invoice of an agent, student_code and student_name: the student it is for
 }
 export interface InvoiceHelpers {
   words: (n: number) => string; bank: () => Promise<Record<string, string> | null>; upiLink: (inv: InvoiceRow) => Promise<string | null>; appUrl: () => string;
@@ -122,7 +122,7 @@ export async function invoicePdf(inv: InvoiceRow, H: InvoiceHelpers) {
   const cw = (PW - 2 * M - 14) / 2;
   const h1 = card(cv, M, y, cw, 'From', ['Euroverse Service LLP', 'trading as La Europa Education', ...String(addr).split('\n'), `GSTIN ${(await H.companyGstin()) || '-'}  |  State Gujarat (24)`,
     `LLPIN ${(await getSetting('company_llpin')) || 'ACY-5677'}`], C.indigo);
-  const h2 = card(cv, M + cw + 14, y, cw, 'Bill to', [inv.bill_name ?? '', inv.agent_code ? `Agent ID ${inv.agent_code}` : `Student ID ${inv.student_code}`, ...(inv.bill_address ? [inv.bill_address] : []),
+  const h2 = card(cv, M + cw + 14, y, cw, 'Bill to', [inv.bill_name ?? '', inv.agent_code ? `Agent ID ${inv.agent_code}` : `Student ID ${inv.student_code}`, ...(inv.agent_code && inv.student_code ? [`For Student ID ${inv.student_code}: ${inv.student_name}`] : []), ...(inv.bill_address ? [inv.bill_address] : []),
     ...(K.gst ? [inv.bill_gstin ? `GSTIN ${inv.bill_gstin}` : inv.agent_code ? 'GSTIN: Unregistered' : 'GSTIN: Unregistered (student)', `Place of supply: ${inv.place_of_supply} (${inv.pos_code})  |  Reverse charge: No`] : [])], [0.05, 0.5, 0.45]);
   const st: [string, Rgb] = inv.status === 'Paid' ? ['PAID', C.green] : inv.status === 'Cancelled' ? ['CANCELLED', C.red] : inv.status === 'Proof submitted' ? ['PROOF RECEIVED', C.sky] : ['UNPAID', [0.75, 0.4, 0]];
   y -= Math.max(h1, h2) + 16;
@@ -221,15 +221,15 @@ export async function receiptPdf(inv: InvoiceRow, pay: { amount: number; payment
   const { page, PW, M, t, tr, tc, rr, grad, circle, wrap } = cv;
   const tw = PW - 2 * M;
   let y = header(cv, 'PAYMENT RECEIPT', `Receipt ${inv.receipt_no}`);
-  rr(M, y, tw, 150, 10, { fill: C.white, border: C.line });
-  circle(M + 70, y - 75, 44, [0.9, 0.98, 0.95]); circle(M + 70, y - 75, 32, C.green);
-  page.drawSvgPath('M -13,0 L -4,10 L 15,-11', { x: M + 70, y: y - 75, borderColor: col(C.white), borderWidth: 5 });
-  t('PAYMENT RECEIVED', M + 136, y - 34, { size: 9, bold: true, color: C.green });
-  t(inrPdf(pay.amount), M + 136, y - 66, { size: 28, bold: true, color: C.ink });
-  wrap(H.words(pay.amount), 9, tw - 150).forEach((l, i) => t(l, M + 136, y - 86 - i * 11, { size: 9, color: C.muted }));
+  rr(M, y, tw, 130, 10, { fill: C.white, border: C.line });
+  circle(M + 70, y - 65, 44, [0.9, 0.98, 0.95]); circle(M + 70, y - 65, 32, C.green);
+  page.drawSvgPath('M -13,0 L -4,10 L 15,-11', { x: M + 70, y: y - 65, borderColor: col(C.white), borderWidth: 5 });
+  t('PAYMENT RECEIVED', M + 136, y - 28, { size: 9, bold: true, color: C.green });
+  t(inrPdf(pay.amount), M + 136, y - 59, { size: 28, bold: true, color: C.ink });
+  wrap(H.words(pay.amount), 9, tw - 150).forEach((l, i) => t(l, M + 136, y - 77 - i * 11, { size: 9, color: C.muted }));
   const first = inv.agent_code ? '' : String(inv.bill_name || '').split(' ')[0];
-  t(`Thank you${first ? ', ' + first : ''}! We have received your payment.`, M + 136, y - 122, { size: 10, bold: true, color: C.indigo });
-  y -= 168;
+  t(`Thank you${first ? ', ' + first : ''}! We have received your payment.`, M + 136, y - 109, { size: 10, bold: true, color: C.indigo });
+  y -= 146;
   const det: [string, string][] = [['Receipt no.', inv.receipt_no ?? ''], ['Receipt date', fmtDate(pay.payment_date)], [inv.agent_code ? 'Agent' : 'Student', inv.bill_name ?? ''], [inv.agent_code ? 'Agent ID' : 'Student ID', inv.agent_code ?? inv.student_code ?? ''],
     [K.gst ? 'Against invoice' : 'Against request', inv.invoice_no], ['Invoice date', fmtDate(inv.invoice_date)], ['Payment mode', pay.mode], ['Reference / UTR', pay.reference_no || '-']];
   const gw = (tw - 12) / 2;
@@ -239,7 +239,7 @@ export async function receiptPdf(inv: InvoiceRow, pay: { amount: number; payment
     t(wrap(v, 9.5, gw - 24, { bold: true })[0], gx + 12, gy - 29, { size: 9.5, bold: true });
   });
   y -= Math.ceil(det.length / 2) * 46 + 8;
-  const forRows: [string, string][] = [['For', inv.description], ...(K.gst ? [['Taxable value', inrPdf(inv.taxable)], [inv.supply_type === 'intra' ? 'CGST 9% + SGST 9%' : 'IGST 18%', inrPdf(inv.cgst + inv.sgst + inv.igst)]] as [string, string][] : [['GST', 'Not applicable']] as [string, string][]),
+  const forRows: [string, string][] = [['For', inv.description], ...(inv.agent_code && inv.student_code ? [['Student', `${inv.student_name} (${inv.student_code})`]] as [string, string][] : []), ...(K.gst ? [['Taxable value', inrPdf(inv.taxable)], [inv.supply_type === 'intra' ? 'CGST 9% + SGST 9%' : 'IGST 18%', inrPdf(inv.cgst + inv.sgst + inv.igst)]] as [string, string][] : [['GST', 'Not applicable']] as [string, string][]),
     [K.gst ? 'Invoice total' : 'Amount due', inrPdf(inv.total)]];
   const what = wrap(inv.description, 8.8, tw - 130).slice(0, K.note ? 1 : 3), more = (what.length - 1) * 11;
   const fh = forRows.length * 15 + 22 + more;

@@ -283,6 +283,8 @@ async function main() {
   const bossLogin = await login('other.c', 'Secret#12345', 'crm');
   const bankStaff = [(await api(`/api/agents/${ag1._id}/bank`, {}, bossLogin.token)).status, (await api(`/api/agents/${ag1._id}/bank`, {}, c.token)).status];
   check('a counsellor cannot read the bank account of an agent', !!bossLogin.token && bankStaff.every(refused), bankStaff.join(' '));
+  const noStudent = []; for (const student_id of [undefined, 'x', String(other2._id), String(bob._id)]) { const r = await api(`/api/agents/${ag1._id}/invoices`, { method: 'POST', body: JSON.stringify({ service_code: 'A', amount: 100, pos_code: '24', student_id }) }, bossLogin.token), j = await json(r); noStudent.push(r.status === 400 && !!j?.errors?.student_id); }
+  check("an agent invoice needs a student of that agent", noStudent.every(Boolean), noStudent.join(' '));
   // ag1's counsellor is not Cara
   const caraAgents = await json(await api('/api/agents', {}, c.token));
   const caraOne = []; for (const u of ['', '/chat', '/chat/general', '/chat/' + own1._id, '/agreement.pdf', '/invoices']) caraOne.push((await api(`/api/agents/${ag1._id}${u}`, {}, c.token)).status);

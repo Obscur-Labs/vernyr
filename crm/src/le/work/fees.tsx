@@ -44,8 +44,9 @@ function ServiceInvoices({ s, reload }: { s: Any; reload: () => void }) {
     const r = await formModal<Any>({
       title: 'Raise an invoice / payment request', saveLabel: 'Raise invoice', save: (v) => POST(`/students/${s.id}/service-invoices`, v),
       intro: <p className="small muted" style={{ marginTop: 0 }}>Made at once and shown to the student with the bank details and a UPI QR code. Our 3 services: GST {d.gst_rate}% (CGST + SGST when the place of supply is Gujarat, IGST for any other state). University application fee: no GST (a payment request, not a tax invoice).</p>,
-      values: { kind: 'service', pos_code: d.student_pos || '', due_date: istToday(7) },
+      values: { student: `${s.student_code}: ${[s.first_name, s.middle_name, s.last_name].filter(Boolean).join(' ')}`, kind: 'service', pos_code: d.student_pos || '', due_date: istToday(7) },
       fields: [
+        { k: 'student', label: 'Student ID (filled in automatically)', disabled: true, col: 6 },
         { k: 'kind', label: 'What is this payment for?', type: 'select', req: true, noBlank: true, opts: d.kinds.map((x: Any) => [x.key, x.label] as [string, string]), col: 6 },
         { k: 'service_code', label: 'Service', type: 'select', req: true, opts: d.services, col: 6, show: (v) => v.kind === 'service' },
         { k: 'application_id', label: 'Application (university)', type: 'select', req: true, opts: d.applications.map((a: Any) => [a.id, a.label] as [string, string]), col: 6, show: (v) => v.kind === 'uni_app_fee', help: d.applications.length ? '' : 'This student has no application yet' },

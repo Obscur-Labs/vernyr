@@ -28,11 +28,12 @@ export interface AgentProof {
   file: { url: string; public_id?: string; resource_type?: string; name: string; mime?: string };
 }
 export interface IAgentInvoice extends IInvoiceBase {
-  agent_id: Types.ObjectId; agent_code: string; proofs: AgentProof[];
+  agent_id: Types.ObjectId; agent_code: string; /** The student it is for: on every invoice since the Student ID became required. */ student_id?: Types.ObjectId; student_code?: string; student_name?: string; proofs: AgentProof[];
   payment?: { amount: number; payment_date: string; mode: string; reference_no?: string; remarks?: string; by?: Types.ObjectId };
 }
 export const AgentInvoice = mongoose.model<IAgentInvoice>('AgentInvoice', new Schema<IAgentInvoice>({
   ...base, agent_id: { type: Schema.Types.ObjectId, ref: 'Agent', required: true, index: true }, agent_code: String,
+  student_id: { type: Schema.Types.ObjectId, ref: 'Student' }, student_code: String, student_name: String,
   proofs: [new Schema({ utr: String, payment_date: String, mode: String, note: String, status: { type: String, default: 'Submitted' }, reject_reason: String, at: Date,
     file: new Schema({ url: String, public_id: String, resource_type: String, name: String, mime: String }, { _id: false }) })],
   payment: { type: new Schema({ amount: Number, payment_date: String, mode: String, reference_no: String, remarks: String, by: { type: Schema.Types.ObjectId, ref: 'User' } }, { _id: false }), default: undefined },

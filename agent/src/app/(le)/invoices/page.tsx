@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { GET, SEND } from '@/le/api';
 import { Loaded, openFile, refreshMe, useLoad, type Any } from '@/le/a';
 import { fmtDate, istToday, money } from '@/le/format';
@@ -53,6 +54,7 @@ export default function Invoices() {
             <span className={`badge ${i.overdue ? 'red' : COL[i.status]}`}>{i.overdue ? 'Overdue' : LABEL[i.status] ?? i.status}</span></div>
           <div className="bd">
             <p style={{ margin: '0 0 8px' }}>{i.description}</p>
+            {i.student ? <Row k="Student"><Link href={`/students/${i.student.id}`}>{i.student.name}</Link> <span className="mono">{i.student.code}</span></Row> : null}
             <Row k="Taxable value">{money(i.taxable, 'INR')}</Row>{i.igst ? <Row k="IGST 18%">{money(i.igst, 'INR')}</Row> : <><Row k="CGST 9%">{money(i.cgst, 'INR')}</Row><Row k="SGST 9%">{money(i.sgst, 'INR')}</Row></>}
             {i.round_off ? <Row k="Round off">{money(i.round_off, 'INR')}</Row> : null}
             <Row k={i.paid ? 'Total' : 'Total to pay'}>{money(i.total, 'INR')}</Row>

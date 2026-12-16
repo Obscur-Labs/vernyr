@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { GET, POST, download } from './api';
 import { M } from './meta';
 import { ago, fmtDate, istToday, money } from './format';
@@ -26,8 +27,8 @@ export function AgentInvoices({ id, reload }: { id: string; reload: () => void }
       intro: <p className="small muted" style={{ marginTop: 0 }}>The agent sees it in the agent portal at once and gets an email, with the bank details and a UPI QR code. GST {d.gst_rate}%: CGST + SGST in Gujarat, IGST outside.</p>,
       values: { pos_code: d.pos || '', bill_gstin: d.gstin || '', due_date: istToday(7) },
       fields: [
+        { k: 'student_id', label: 'Student ID', type: 'select', req: true, opts: d.students, blank: 'Select the student...', col: 6, help: 'Every invoice is for one student of this agent.' },
         { k: 'service_code', label: 'Service', type: 'select', req: true, opts: d.services, col: 6 },
-        { k: 'details', label: 'Details (optional, shown on the invoice)', maxlength: 100, col: 6, placeholder: 'Example: the name of the student' },
         { k: 'amount', label: 'Amount (INR)', type: 'number', req: true, min: 1, step: 0.01, col: 2 },
         { k: 'includes_gst', label: 'This amount already includes GST', type: 'checkbox', col: 4 },
         { k: 'pos_code', label: "Place of supply (agent's state)", type: 'select', req: true, opts: d.states.map(([c, n]: [string, string]) => [c, `${n} (${c})`] as [string, string]), col: 3 },
@@ -62,7 +63,7 @@ export function AgentInvoices({ id, reload }: { id: string; reload: () => void }
         <div className="card"><div className="hd"><h2>Payment proofs to check</h2><span className="muted small">Not paid until accepted</span></div><div className="bd flush"><div className="table-wrap">
           <table className="t cards"><thead><tr><th>Sent</th><th>Invoice</th><th>Amount</th><th>Date / mode / UTR</th><th>File</th><th /></tr></thead><tbody>{waiting.map((i: Any) => { const p = i.proofs.find((x: Any) => x.status === 'Submitted'); return p ? (
             <tr key={i.id}>
-              <td data-label="Sent">{ago(p.at)}</td><td data-label="Invoice"><b className="mono">{i.invoice_no}</b><div className="small muted">{i.description}</div></td><td data-label="Amount"><b>{money(i.total, 'INR')}</b></td>
+              <td data-label="Sent">{ago(p.at)}</td><td data-label="Invoice"><b className="mono">{i.invoice_no}</b><div className="small muted">{i.student_code ? `${i.student_code} ${i.student_name}: ` : ''}{i.description}</div></td><td data-label="Amount"><b>{money(i.total, 'INR')}</b></td>
               <td data-label="Payment" className="small">{fmtDate(p.payment_date)} · {p.mode}<div className="mono">{p.utr}</div>{p.note ? <div>{p.note}</div> : null}</td>
               <td data-label="File"><button className="btn xs" onClick={() => openFile(`/agent-invoices/${i.id}/proofs/${p.id}/open`)}>Open</button></td>
               <td className="nowrap">{d.can_add ? <><button className="btn xs primary" onClick={() => pay(i, p)}>Accept & issue receipt</button> <button className="btn xs danger" onClick={() => ask(i, 'reject', 'Reject this payment proof? The agent sees the reason.', 'Reason (e.g. Amount not received, Receipt unclear)', 'Reject')}>Reject</button></> : null}</td>
@@ -70,15 +71,16 @@ export function AgentInvoices({ id, reload }: { id: string; reload: () => void }
         </div></div></div>
       ) : null}
       <div className="card">
-        <div className="hd"><h2>Invoices</h2><span className="grow" />{d.can_add && d.ready ? <button className="btn sm primary" onClick={raise}>+ Raise invoice</button> : null}</div>
+        <div className="hd"><h2>Invoices</h2><span className="grow" />{d.can_add && d.ready && d.students.length ? <button className="btn sm primary" onClick={raise}>+ Raise invoice</button> : null}</div>
         <div className="bd flush">
           {!d.ready ? <div className="p-banner warn" style={{ margin: 12 }}>An invoice can be made after the agent has signed and while the account is active, because the agent sees it in the portal.</div> : null}
+          {d.ready && !d.students.length ? <div className="p-banner warn" style={{ margin: 12 }}>This agent has no student yet. An invoice needs a Student ID, so it can be raised after the agent adds a student.</div> : null}
           {!d.gstin_set ? <div className="p-banner warn" style={{ margin: 12 }}>The company GSTIN is not set: a Super Admin must add it in Admin console &gt; Company profile before invoices can be raised.</div> : null}
           {!d.bank_set ? <div className="small muted" style={{ margin: 12 }}>Bank details / UPI ID are not set in Admin console &gt; Company profile: the invoice will not show how to pay.</div> : null}
           {d.rows.length ? <div className="table-wrap"><table className="t cards"><thead><tr><th>Invoice</th><th>For</th><th>Taxable</th><th>GST</th><th>Total</th><th>Status</th><th /></tr></thead><tbody>{d.rows.map((i: Any) => (
             <tr key={i.id}>
               <td data-label="Invoice"><b className="mono">{i.invoice_no}</b><div className="small muted">{fmtDate(i.invoice_date)} · due {fmtDate(i.due_date)}</div></td>
-              <td data-label="For" className="small">{i.description}<div className="muted">Place of supply: {i.place}</div></td>
+              <td data-label="For" className="small">{i.student_code ? <div><Link href={`/students/${i.student_id}`}><b className="mono">{i.student_code}</b></Link> {i.student_name}</div> : null}{i.description}<div className="muted">Place of supply: {i.place}</div></td>
               <td data-label="Taxable">{money(i.taxable, 'INR')}</td>
               <td data-label="GST" className="small">{i.supply_type === 'intra' ? <>CGST {money(i.cgst, 'INR')}<br />SGST {money(i.sgst, 'INR')}</> : `IGST ${money(i.igst, 'INR')}`}</td>
               <td data-label="Total"><b>{money(i.total, 'INR')}</b></td>

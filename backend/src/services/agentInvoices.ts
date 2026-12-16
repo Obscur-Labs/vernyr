@@ -4,11 +4,12 @@ import type { IAgent } from '../models/Agent';
 import Agent from '../models/Agent';
 import { env } from '../config/env';
 import { getSetting } from '../models/Audit';
-import { addDays, bad, clean, fieldErr, istDate, num } from './crm';
+import type { IStudent } from '../models/Student';
+import { addDays, bad, clean, fieldErr, fullName, istDate, num } from './crm';
 import { fmtDate, invoicePdf, receiptPdf, type InvoiceHelpers, type InvoiceRow } from './invoicePdf';
 import { notify } from './tasks';
 import { agentText, notifyAgent, plainCode } from './agentNotify';
-import { GSTIN, H, SERVICES, bank, bankOut, fyOf, gstLabel, invoiceFields, invoiceOut, nextNo, upiLink } from '../routes/invoices';
+import { GSTIN, H, bank, bankOut, fyOf, gstLabel, invoiceFields, invoiceOut, nextNo, upiLink } from '../routes/invoices';
 
 /** Invoices for agents: the student invoice (same GST, PDF, bank details and receipt) with an agent as the customer. */
 
@@ -18,14 +19,14 @@ export const posOf = (a: IAgent) => gstinOf(a)?.slice(0, 2) ?? (a.country_code =
 export const inr = (n: number) => `INR ${n.toLocaleString('en-IN')}`;
 
 // Numbers without the `LE-` prefix: the agent portal shows the same number as the PDF and the payment reference.
-/** An agent is charged for Service A, B, C or the complete package, and for nothing else. `details` (such as the student's name) is added to the name of the service. */
-export async function create(a: IAgent, b: Record<string, unknown>, by: string) {
+/** An agent is charged for Service A, B, C or the complete package, and for nothing else. Every invoice is for one student of this agent. */
+export async function create(a: IAgent, s: IStudent | null, b: Record<string, unknown>, by: string) {
   if (a.status !== 'Active' || !a.signed_at) throw bad('An invoice can be made after the agent has signed and while the account is active, because the agent sees it in the portal.');
-  const details = clean(b.details, 100), name = SERVICES[String(b.service_code)];
-  const { fields } = await invoiceFields({ ...b, kind: 'service', description: details && name ? `${name} - ${details}` : undefined }, { pos: posOf(a), posError: 'Choose the state of the agent (place of supply)', name: a.company_name, address: a.address,
+  if (!s || String(s.agent_id) !== String(a._id)) throw fieldErr('student_id', 'Choose the student (Student ID) this invoice is for');
+  const { fields } = await invoiceFields({ ...b, kind: 'service', description: undefined }, { pos: posOf(a), posError: 'Choose the state of the agent (place of supply)', name: a.company_name, address: a.address,
     series: async () => ['AGT', 'AGINV'] });
-  const inv = await AgentInvoice.create({ ...fields, agent_id: a._id, agent_code: plainCode(a.agent_code), created_by: by as unknown as Types.ObjectId });
-  await notifyAgent(a._id, `New invoice ${inv.invoice_no}: ${inr(inv.total)}, please pay by ${fmtDate(inv.due_date)}`, '/invoices', { agent: a });
+  const inv = await AgentInvoice.create({ ...fields, agent_id: a._id, agent_code: plainCode(a.agent_code), student_id: s._id, student_code: s.student_code, student_name: fullName(s), created_by: by as unknown as Types.ObjectId });
+  await notifyAgent(a._id, `New invoice ${inv.invoice_no} for ${inv.student_name} (${plainCode(inv.student_code)}): ${inr(inv.total)}, please pay by ${fmtDate(inv.due_date)}`, '/invoices', { agent: a });
   return inv;
 }
 
@@ -66,10 +67,11 @@ export async function cancel(inv: IAgentInvoice, reason: string | undefined, by:
 }
 
 const helpers: InvoiceHelpers = { ...H, appUrl: () => env.agentUrl, proofDate: async (inv) => (inv as unknown as IAgentInvoice).proofs.find((p) => p.status === 'Recorded')?.at ?? null };
-export const pdf = (inv: IAgentInvoice) => invoicePdf(inv as unknown as InvoiceRow, helpers);
+const row = (inv: IAgentInvoice) => ({ ...inv.toObject(), student_code: plainCode(inv.student_code) }) as unknown as InvoiceRow;
+export const pdf = (inv: IAgentInvoice) => invoicePdf(row(inv), helpers);
 export function receipt(inv: IAgentInvoice) {
   if (!inv.payment || !inv.receipt_no) throw bad('The receipt is made after the payment is confirmed.');
-  return receiptPdf(inv as unknown as InvoiceRow, inv.payment, helpers);
+  return receiptPdf(row(inv), inv.payment, helpers);
 }
 
 const overdue = (inv: IAgentInvoice) => inv.status === 'Unpaid' && inv.due_date < istDate();
@@ -81,7 +83,7 @@ export async function agentOut(a: IAgent, qr: (link: string) => Promise<string>)
   const rows = [];
   for (const inv of await AgentInvoice.find({ agent_id: a._id, is_deleted: false, status: { $ne: 'Cancelled' } }).sort({ createdAt: -1 })) {
     const last = inv.proofs[inv.proofs.length - 1], link = inv.status === 'Unpaid' ? await upiLink(inv as unknown as InvoiceRow) : null;
-    rows.push({ id: String(inv._id), invoice_no: inv.invoice_no, description: agentText(inv.description), invoice_date: inv.invoice_date, due_date: inv.due_date, taxable: inv.taxable, cgst: inv.cgst, sgst: inv.sgst, igst: inv.igst, round_off: inv.round_off,
+    rows.push({ id: String(inv._id), invoice_no: inv.invoice_no, student: inv.student_code ? { id: String(inv.student_id), name: inv.student_name, code: plainCode(inv.student_code) } : null, description: agentText(inv.description), invoice_date: inv.invoice_date, due_date: inv.due_date, taxable: inv.taxable, cgst: inv.cgst, sgst: inv.sgst, igst: inv.igst, round_off: inv.round_off,
       total: inv.total, gst_label: gstLabel(inv), status: inv.status, overdue: overdue(inv), receipt_no: inv.receipt_no ?? null,
       paid: inv.payment ? { amount: inv.payment.amount, date: inv.payment.payment_date, mode: agentText(inv.payment.mode) } : null,
       last_proof: last ? { status: last.status, utr: last.utr, reject_reason: last.reject_reason ? agentText(last.reject_reason) : null } : null, upi_link: link, upi_qr: link ? await qr(link) : null });
