@@ -36,6 +36,21 @@ for (const op of ['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'd
 SignedSchema.pre('save', function (next) { if (!this.isNew) return next(new Error('signed documents are locked and cannot be changed')); next(); });
 export const SignedDocument = mongoose.model<ISignedDocument>('SignedDocument', SignedSchema);
 
+/** Who verified a signed document. From the QR code it opens at once; by Document ID (`status` set) it waits for the counsellor.
+ *  A request whose email code was never entered is deleted after a day. */
+export const VERIFY_STATUS = ['Pending', 'Approved', 'Rejected'] as const;
+export interface IDocumentVerification extends Document {
+  doc_code: string; from_qr: boolean; name: string; organisation: string; designation: string; purpose: string; email: string; mobile: string; ip?: string; user_agent?: string;
+  verified_at?: Date; view_hash?: string; view_until?: Date; opened: number; drop_at?: Date; createdAt: Date;
+  status?: (typeof VERIFY_STATUS)[number]; student_id?: Types.ObjectId; lead_id?: Types.ObjectId; decided_by?: Types.ObjectId; decided_at?: Date; reject_reason?: string;
+}
+export const DocumentVerification = mongoose.model<IDocumentVerification>('DocumentVerification', new Schema<IDocumentVerification>({
+  doc_code: { type: String, required: true, index: true }, from_qr: { type: Boolean, default: false }, name: { type: String, required: true }, organisation: { type: String, required: true },
+  designation: { type: String, required: true }, purpose: { type: String, required: true }, email: { type: String, required: true, index: true }, mobile: { type: String, required: true }, ip: String, user_agent: String,
+  verified_at: Date, view_hash: { type: String, index: true }, view_until: Date, opened: { type: Number, default: 0 }, drop_at: { type: Date, expires: 0 },
+  status: { type: String, enum: VERIFY_STATUS, index: true }, student_id: ref('Student'), lead_id: ref('Lead'), decided_by: ref('User'), decided_at: Date, reject_reason: String,
+}, { timestamps: true }));
+
 export interface IPrivacyRequest extends Document {
   request_code: string; student_user_id?: Types.ObjectId; student_id?: Types.ObjectId; lead_id?: Types.ObjectId; type: string; details?: string; jurisdiction?: string;
   status: string; due_at?: Date; response?: string; handled_by?: Types.ObjectId; handled_at?: Date; createdAt: Date; updatedAt: Date;

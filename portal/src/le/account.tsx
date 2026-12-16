@@ -130,7 +130,7 @@ export function Settings() {
     catch (e) { let m = t('Could not download the file'); try { m = JSON.parse(await ((e as Any).response?.data as Blob).text()).error ?? m; } catch { /* not JSON */ } toast(m, 'err'); }
   };
   const seen = new Set<string>();
-  const signed = d.consents.filter((c: Any) => ['master', 'student_consent', 'constitution'].includes(c.consent_type) && c.value === 'yes' && !seen.has(c.consent_type) && seen.add(c.consent_type));
+  const signed = d.consents.filter((c: Any) => ['master', 'student_consent'].includes(c.consent_type) && c.value === 'yes' && !seen.has(c.consent_type) && seen.add(c.consent_type));
   return (
     <>
       <div className="p-head"><h1>{t('Settings')}</h1></div>

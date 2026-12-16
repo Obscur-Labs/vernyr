@@ -28,6 +28,7 @@ function ListViewInner<R extends { id: string }>(p: Props<R>, ref: React.Ref<Lis
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [colsOpen, setColsOpen] = useState(false);
+  const [fxOpen, setFxOpen] = useState(false);
   const seq = useRef(0);
   const filtersJson = JSON.stringify(p.filters ?? {});
 
@@ -63,7 +64,7 @@ function ListViewInner<R extends { id: string }>(p: Props<R>, ref: React.Ref<Lis
   return (
     <div className="card">
       {p.filtersUi ? (
-        <div className="filters">
+        <div className={`filters fx${fxOpen ? ' open' : ''}`}>
           {p.filtersUi}
           <span className="grow" />
           {p.toolbar}
@@ -83,6 +84,7 @@ function ListViewInner<R extends { id: string }>(p: Props<R>, ref: React.Ref<Lis
             ) : null}
           </div>
           {p.setFilters ? <button className="btn sm" type="button" title="Saved filters" onClick={views}>My views</button> : null}
+          <button className="btn sm flt-toggle" type="button" aria-expanded={fxOpen} onClick={() => setFxOpen(!fxOpen)}>{fxOpen ? 'Hide filters' : 'Filters'}</button>
         </div>
       ) : null}
       <div className="chips">{p.chips}</div>

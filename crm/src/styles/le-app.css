@@ -1,0 +1,89 @@
+/* The phone app look, shared by the CRM and the portal (keep the two copies the same).
+   Every rule sits inside the one media query, so a desktop never sees any of it; outside it only
+   .phone-only, which hides the phone's extra elements there. */
+@keyframes le-sheet { from { transform: translateY(100%); } }
+@keyframes le-push { from { opacity: 0; transform: translateX(28px); } }
+.le-ui .phone-only { display: none; }
+@media (max-width: 899px) {
+/* touch */
+.le-ui { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+/* below 16px iOS zooms the page when a field is tapped */
+.le-ui :is(input:not([type=checkbox], [type=radio], .otp-input), select, textarea) { font-size: 16px !important; }
+.le-ui .boot, .le-ui .auth { min-height: 100dvh; height: auto; }
+.le-ui .boot { align-content: center; gap: 16px; }
+.le-ui .boot .phone-only { display: block; width: 84px; height: 84px; }
+.le-ui .auth .box { align-content: center; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); }
+.le-ui .auth .phone-only { display: block; width: 72px; height: 72px; margin: 0 auto 20px; }
+
+.le-ui.app-mode { --top: 56px; height: 100dvh; }
+.le-ui.app-mode a:hover { text-decoration: none; }
+.le-ui.app-mode :is(.stat, .cs-card, .ccard, .course, .cbadge, .kcard):hover { transform: none; }
+.le-ui.app-mode :is(.rowx, .notif, .stat, .right-btn, tr.click):active { background: var(--indigo-soft); }
+.le-ui.app-mode :is(.topbar, .p-top, .side, .app-tabs, .p-bottom, .rowx, .page-head h1, .p-head h1) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.le-ui.app-mode:is(:has(> .overlay), :has(.nav-open)) { overflow: hidden; }
+
+/* top bar */
+.le-ui.app-mode :is(.shell, .p-shell) { min-height: 100dvh; }
+.le-ui.app-mode .shell { grid-template-rows: auto 1fr; }
+.le-ui.app-mode :is(.topbar, .p-top) { gap: 2px; padding-left: 4px; padding-right: 6px; border-bottom-color: var(--line); background: rgba(255, 255, 255, .94); }
+.le-ui.app-mode :is(.topbar, .p-top) .logo { background: none; padding: 0 8px; }
+.le-ui.app-mode .bar-back { color: var(--indigo); flex: none; }
+.le-ui.app-mode .bar-back svg { width: 26px; height: 26px; }
+.le-ui.app-mode .bar-title { flex: 1; min-width: 0; padding: 0 4px; font-family: var(--font-head); font-weight: 600; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transform: translateY(6px); transition: opacity var(--t), transform var(--t); }
+.le-ui.app-mode .bar-title.on { opacity: 1; transform: none; }
+.le-ui.app-mode .gsearch { position: static; min-width: 0; }
+.le-ui.app-mode .gsearch svg { display: none; }
+.le-ui.app-mode .gsearch input { padding: 0 16px; }
+.le-ui.app-mode .gsearch .results { top: 100%; left: 8px; right: 8px; max-height: 60dvh; }
+.le-ui.app-mode .top-actions { gap: 2px; margin-left: 0; flex: none; }
+.le-ui.app-mode .top-actions .btn.accent { width: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
+
+/* pages: the bar has the back button, so the links in the page go */
+.le-ui.app-mode :is(.main, .p-main) { padding-top: 16px; }
+.le-ui.app-mode :is(.page-head, .p-head) > a.btn.ghost:first-child, .le-ui.app-mode :is(.page-head, .p-head):has(> a.btn.ghost:only-child) { display: none; }
+.le-ui.app-mode :is(.page-head, .p-head) { margin-bottom: 16px; }
+.le-ui.app-mode .sub-page > * { animation: le-push .26s var(--ease) both; }
+.le-ui.app-mode .s-head .who { min-width: 0; flex-basis: 100%; }
+.le-ui.app-mode .s-head .quick { justify-content: flex-start; margin-top: 0; }
+
+/* tab bar; it steps aside for the keyboard */
+.le-ui.app-mode .p-bottom { grid-template-columns: repeat(5, 1fr); }
+.le-ui.app-mode :is(.p-bottom, .app-tabs) :is(a, button) { font-size: 11px; letter-spacing: 0; }
+.le-ui.app-mode .app-tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 60px; font-weight: 600; color: var(--muted); background: none; border: 0; padding: 0; }
+.le-ui.app-mode .app-tabs button svg { width: 22px; height: 22px; }
+.le-ui.app-mode .app-tabs button.on { color: var(--indigo); }
+.le-ui.app-mode:has(:is(input:not([type=checkbox], [type=radio], [type=file], [type=date]), textarea):focus) :is(.p-bottom, .app-tabs) { display: none; }
+.le-ui.app-mode .idle-banner { bottom: calc(76px + env(safe-area-inset-bottom)); width: calc(100vw - 24px); border-radius: 18px; }
+
+/* CRM menu: a full page list between the two bars */
+.le-ui.app-mode .side { left: 0; right: 0; width: auto; height: auto; top: calc(var(--top) + env(safe-area-inset-top)); bottom: calc(60px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--ink); padding: 8px 16px 24px; box-shadow: none; transform: translateY(24px); opacity: 0; visibility: hidden; transition: transform .24s var(--ease), opacity .2s, visibility .24s; overscroll-behavior: contain; }
+.le-ui.app-mode .nav-open .side { transform: none; opacity: 1; visibility: visible; }
+.le-ui.app-mode .side .side-group { color: var(--muted); padding: 16px 4px 8px; }
+.le-ui.app-mode .side .sep { visibility: hidden; margin: 6px 0; }
+.le-ui.app-mode .side :is(a, button) { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; margin: 0; padding: 10px 16px; font-size: 15px; font-weight: 500; text-align: left; background: var(--white); color: var(--ink); border: 1px solid var(--line); border-top-width: 0; border-radius: 0; box-shadow: none; }
+.le-ui.app-mode .side a svg { color: var(--indigo); }
+.le-ui.app-mode .side :is(.side-group, .sep) + :is(a, button) { border-top-width: 1px; border-radius: 16px 16px 0 0; }
+.le-ui.app-mode .side :is(a, button):is(:last-child, :has(+ div)) { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
+.le-ui.app-mode .side :is(a, button):active, .le-ui.app-mode .side a.on { background: var(--indigo-soft); color: var(--indigo); }
+.le-ui.app-mode .side button { color: var(--error-ink); }
+
+/* dialogs come up from the bottom */
+.le-ui.app-mode .overlay { align-items: flex-end; padding: 0; overflow: hidden; }
+.le-ui.app-mode .overlay .modal { max-width: none; max-height: calc(100dvh - 32px - env(safe-area-inset-top)); border: 0; border-radius: 22px 22px 0 0; animation: le-sheet .28s var(--ease); }
+.le-ui.app-mode .overlay .modal .mh { padding: 10px 8px 10px 20px; }
+.le-ui.app-mode .overlay .modal .mh .btn { width: 44px; padding: 0; }
+.le-ui.app-mode .overlay .modal .mb { padding: 16px 20px; overscroll-behavior: contain; }
+.le-ui.app-mode .overlay .modal .mb:last-child { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+.le-ui.app-mode .overlay .modal .mf { padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); }
+.le-ui.app-mode .overlay .modal .mf .btn { flex: 1 1 auto; min-height: 48px; }
+.le-ui.app-mode #toasts { left: 12px; right: 12px; max-width: none; }
+.le-ui.app-mode .toast { max-width: none; }
+
+/* chat fills the screen */
+.le-ui.app-mode .full { padding-bottom: 0; }
+.le-ui.app-mode .full .p-bottom, .le-ui.app-mode:has(.full) .app-nudge { display: none; }
+.le-ui.app-mode .full .p-main { padding: 0; }
+.le-ui.app-mode .full .chat-wrap { height: calc(100dvh - var(--top) - env(safe-area-inset-top)); min-height: 0; border: 0; border-radius: 0; box-shadow: none; }
+.le-ui.app-mode .full .chat-body { overscroll-behavior: contain; }
+.le-ui.app-mode .full .chat-in { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+}

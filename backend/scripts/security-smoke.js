@@ -42,7 +42,7 @@ const Conversation = m('Conversation').default;
 const { MasterItem } = m('Master');
 const { Application, StudentDocument, Payment, Shortlist } = m('Work');
 const { ChatMessage, OfferCondition } = m('Portal');
-const { SignedDocument } = m('Privacy');
+const { SignedDocument, DocumentVerification } = m('Privacy');
 const { signPack } = require(ROOT + '/src/services/consent');
 const { previewToken } = require(ROOT + '/src/middleware/portal');
 
@@ -187,6 +187,19 @@ async function main() {
   check('an unknown invite token is not valid', inv && inv.valid === false);
   const ver = await json(await api('/api/legal/verify?id=SD-SMOKE-1'));
   check('the public document check shows initials, not the name', ver && ver.valid === true && !JSON.stringify(ver).includes('Alice'), JSON.stringify(ver || {}).slice(0, 80));
+  const badQr = await json(await api('/api/legal/verify?id=SD-SMOKE-1&k=00000000000000000000'));
+  check('a forged QR key is refused', badQr && badQr.valid === false);
+  const noOtp = await api('/api/legal/verify/document', { method: 'POST', body: JSON.stringify({ view: { $ne: null } }) });
+  check('a signed document cannot be opened without the email code', noOtp.status === 410, 'status ' + noOtp.status);
+  // Alice is not Cara's student
+  const ask = await DocumentVerification.create({ doc_code: 'SD-SMOKE-1', status: 'Pending', student_id: alice._id, name: 'Val', organisation: 'Uni', designation: 'Officer', purpose: 'Admission', email: 'val@example.com', mobile: '+910000000000', verified_at: verified });
+  const askStudent = await api(`/api/verification-requests/${ask._id}/approve`, { method: 'POST' }, a.token);
+  check('a student cannot approve a verification request', refused(askStudent.status), 'status ' + askStudent.status);
+  const askOther = await api(`/api/verification-requests/${ask._id}/approve`, { method: 'POST' }, c.token);
+  check("a counsellor cannot approve a request about another counsellor's student", refused(askOther.status), 'status ' + askOther.status);
+  const askList = await json(await api('/api/verification-requests', {}, c.token));
+  check("a counsellor does not see other students' verification requests", askList && askList.rows.length === 0, JSON.stringify(askList || {}).slice(0, 80));
+
   // ── University partner portal ──────────────────────────────────────────────
   const uStudent = await api('/api/university/me', {}, a.token);
   check('a student token is refused by the university portal', uStudent.status === 403, 'status ' + uStudent.status);

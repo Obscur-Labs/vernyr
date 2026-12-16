@@ -32,12 +32,15 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
+    // phones: the status bar takes the colour of the app's own top bar
+    { media: '(max-width: 899px)', color: '#ffffff' },
     { media: '(prefers-color-scheme: dark)', color: '#080d1b' },
     { media: '(prefers-color-scheme: light)', color: '#f0f2ff' },
   ],
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
+  interactiveWidget: 'resizes-content',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -17,6 +17,7 @@ import { academicSummary } from './students';
 import { regVal } from './console';
 import { workNames } from '../routes/work';
 import { readLocked } from './signing';
+import { SIGNED_NAME, signedVersion } from './consent';
 import * as PDF from './legalPdf';
 
 /** Student PDFs for staff (legacy/server/routes/students.js summary, record.js, legal/evidence.js). */
@@ -101,7 +102,7 @@ export async function recordPdf(s: IStudent, byName: string) {
   }
   for (const d of await SignedDocument.find({ student_user_id: { $in: suIds } }).lean()) {
     const x = (d.data ?? {}) as Any;
-    push(d.signed_at, 'Signature', `Signed the Student Declaration & Consent v${x.consent_version} (Terms v${x.constitution_version}) with email OTP: ${d.doc_code}, typed name "${d.typed_name}", IP ${x.ip || '-'}`, 'Student');
+    push(d.signed_at, 'Signature', `Signed the ${SIGNED_NAME}, ${signedVersion(x)}, with email OTP: ${d.doc_code}, typed name "${d.typed_name}", IP ${x.ip || '-'}`, 'Student');
   }
   ev.sort((a, b) => +a.at - +b.at);
   const chat = (await ChatMessage.find({ $or: [{ student_id: s._id }, ...(s.lead_id ? [{ lead_id: s.lead_id }] : [])] }).sort({ sent_at: 1 }).lean()).map((m) => {
@@ -254,11 +255,11 @@ export async function evidenceCertificate(row: ISignedDocument, by: { name: stri
     { k: 'PART B (page 3)', v: 'The EXPERT: an independent examiner of electronic evidence, preferably an "Examiner of Electronic Evidence" notified by the Central Government under Section 79A of the IT Act 2000 (list on the MeitY website), or a digital forensic expert accepted by the court; never La Europa staff. The expert computes the hash value himself.' },
     { k: 'Attach', v: `Annexure H: hash report (page 4). Annexure R: the signed record ${row.doc_code}.pdf (download from the student file in the CRM; it must give the same SHA-256).` }], { kw: 110 });
   table(w, [{ head: '1. The electronic record' },
-    { k: 'Record', v: 'Signed Student Declaration & Consent, with the Student Terms & Conditions (Student Constitution) annexed' },
+    { k: 'Record', v: `Signed ${SIGNED_NAME}: one document, one signature` },
     { k: 'Document ID', v: row.doc_code, bold: true },
     { k: 'File', v: `${row.doc_code}.pdf, ${d.pdf_bytes ?? '-'} bytes, ${d.pdf_pages ?? '-'} pages` },
     { k: 'SHA-256 of the PDF file', v: row.pdf_sha256 ?? '-', bold: true },
-    { k: 'Versions signed', v: `Declaration v${d.consent_version}; Terms & Conditions v${d.constitution_version}` },
+    { k: 'Document version', v: signedVersion(d).replace('version ', '') },
     { k: 'Signed by', v: `${row.typed_name} (typed full name) on ${istS(row.signed_at)} (${new Date(row.signed_at).toISOString()} UTC)` },
     { k: 'Parent / guardian', v: g ? `${g.name} (${g.relation}), separate one-time code to their own email` : 'Not applicable (signer is 18 or over)' }]);
   table(w, [{ head: '2. How the record was produced' },
@@ -311,7 +312,7 @@ export async function evidenceCertificate(row: ISignedDocument, by: { name: stri
     { k: 'Computed by', v: `Vernyr portal (Node.js ${sv.node} crypto, SHA-256) on host "${os.hostname()}"` },
     { k: 'Check it yourself (Windows)', v: `certutil -hashfile "${row.doc_code}.pdf" SHA256` },
     { k: 'Check it yourself (Linux / Mac)', v: `sha256sum "${row.doc_code}.pdf"   or   shasum -a 256 "${row.doc_code}.pdf"` },
-    { k: 'Online check', v: `${verifyUrl} (shows the SHA-256 recorded by La Europa, to compare)` }]);
+    { k: 'Online check', v: `${verifyUrl} (after an email code, shows the SHA-256 recorded by La Europa, to compare)` }]);
   return PDF.finish(w, `${row.doc_code} | Evidence certificate (BSA 2023, s.63(4)(c) and Schedule) | made ${madeAt.toISOString()}`);
 }
 export { Student };

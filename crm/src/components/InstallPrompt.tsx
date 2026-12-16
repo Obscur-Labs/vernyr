@@ -73,7 +73,7 @@ export function InstallPrompt({ appName }: { appName: string }) {
   if (!deferred && !iosHint) return null;
 
   return (
-    <div className="overlay-panel animate-slide-in-right fixed bottom-4 left-4 right-4 z-[70] mx-auto max-w-sm rounded-2xl p-4 sm:left-auto">
+    <div className="overlay-panel animate-slide-in-right fixed bottom-4 max-[899px]:bottom-[calc(76px+env(safe-area-inset-bottom))] left-4 right-4 z-[70] mx-auto max-w-sm rounded-2xl p-4 sm:left-auto">
       <div className="flex items-start gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/15 text-accent-ink">
           <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5" aria-hidden>

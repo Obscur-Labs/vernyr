@@ -555,7 +555,7 @@ const privOut = (x: Any) => ({ id: String(x._id), code: x.request_code, type: x.
 router.get('/privacy', h(async (req, res) => {
   const su = req.su;
   const docs = [];
-  for (const t of ['student_consent', 'constitution', 'web_privacy', 'web_refund', 'web_cookies']) { const d = await CONSENT.current(t); if (d) docs.push({ type: t, title: d.title, version: d.version }); }
+  for (const t of ['student_consent', 'web_privacy', 'web_refund', 'web_cookies']) { const d = await CONSENT.current(t); if (d) docs.push({ type: t, title: t === 'student_consent' ? CONSENT.SIGNED_NAME : d.title, version: d.version }); }
   res.json({ requests: (await PrivacyRequest.find({ student_user_id: su._id }).sort({ createdAt: -1 }).lean()).map(privOut), types: CONSENT.REQ_LABEL,
     nomination: ((su.flags as Any)?.nomination as Any) ?? null,
     contacts: { privacy_email: (await getSetting('privacy_email')) || null, grievance_officer: (await getSetting('grievance_officer_name')) || null, grievance_email: (await getSetting('grievance_officer_email')) || null,

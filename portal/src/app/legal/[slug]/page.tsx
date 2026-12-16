@@ -28,6 +28,7 @@ export default async function LegalPage({ params }: { params: Promise<{ slug: st
         <p className="small" style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 20 }}>
           <Link href="/login">Back to login</Link>
           {LEGAL_PAGES.filter((p) => p.slug !== page.slug).map((p) => <Link key={p.slug} href={`/legal/${p.slug}`}>{p.title}</Link>)}
+          <Link href="/legal/verify">Verify a signed document</Link>
         </p>
         <div className="legal-md" dangerouslySetInnerHTML={{ __html: html }} />
       </main>

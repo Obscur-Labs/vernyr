@@ -42,6 +42,15 @@ export const lookupLimiter = rateLimit({
   message: { message: 'Slow down.' },
 });
 
+/** The public document check emails a code to any address typed in. */
+export const docCodeLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many requests from this network. Please try again in an hour.' },
+});
+
 /** A backstop for everything else. Generous — the chat polls, the lists refresh. */
 export const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
