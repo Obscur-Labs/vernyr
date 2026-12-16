@@ -38,6 +38,7 @@ router.get('/', handle(async (req, res) => {
   const and: Record<string, unknown>[] = [{ is_deleted: false }, studentScope(req)];
   and.push(q.status ? { status: { $in: q.status.split(',') } } : { status: { $ne: 'Archived' } });
   if (oid(q.counsellor) && isAdmin(req)) and.push({ primary_counsellor_id: oid(q.counsellor) });
+  if (q.agent) and.push({ agent_id: q.agent === 'any' ? { $ne: null } : q.agent === 'none' ? null : oid(q.agent) ?? { $in: [] } });
   if (oid(q.source)) and.push({ source_id: oid(q.source) });
   if (oid(q.intake)) and.push({ 'prefs.intake_id': oid(q.intake) });
   if (oid(q.country)) and.push({ 'prefs.country_ids': oid(q.country) });
@@ -60,6 +61,7 @@ router.get('/', handle(async (req, res) => {
     Student.find(filter).sort({ [SORTS[q.sort] || 'updatedAt']: q.dir === 'asc' ? 1 : -1 }).skip((page - 1) * size).limit(size),
     userNames(), Intake.find().select('name').lean(), Country.find().select('name').lean(), MasterItem.find({ type: 'lead_source' }).select('name').lean(),
   ]);
+  const agents = await Agent.find({ _id: { $in: rows.map((s) => s.agent_id).filter(Boolean) } }).select('company_name').lean();
   const by = (arr: { _id: unknown; name: string }[], id: unknown) => arr.find((x) => String(x._id) === String(id))?.name ?? '';
   res.json({
     total, page, size,
@@ -69,6 +71,7 @@ router.get('/', handle(async (req, res) => {
       primary_counsellor_id: sid(s.primary_counsellor_id), city: s.city, intake: by(intakes, s.prefs?.intake_id),
       countries: (s.prefs?.country_ids ?? []).map((c) => by(countries, c)).filter(Boolean).join(', '),
       updated_at: s.updatedAt, created_at: s.createdAt, source: by(sources, s.source_id),
+      agent: agents.find((a) => String(a._id) === String(s.agent_id))?.company_name ?? '', agent_id: sid(s.agent_id),
     }))),
   });
 }));

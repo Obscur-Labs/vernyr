@@ -42,6 +42,7 @@ function Requests() {
         columns={[
           { k: 'code', label: 'Request ID', render: (r) => <span className="mono">{r.code}</span> },
           { k: 'student_name', label: 'Student', render: (r) => <><b>{r.student_name}</b><div className="small muted">{r.student_code}{r.is_lead ? ' (lead: register first)' : ''}</div></> },
+          { k: 'agent', label: 'Agent', render: (r) => (r.agent ? <span className="badge purple">{r.agent.name}</span> : '-') },
           { k: 'university', label: 'University' }, { k: 'course', label: 'Course' }, { k: 'intake', label: 'Intake' },
           { k: 'deadline', label: 'Deadline', render: (r) => <>{fmtDate(r.deadline)}{r.days_left !== null && r.days_left !== undefined ? <div className={`small ${r.days_left <= 7 ? 'days-red' : r.days_left <= 15 ? 'days-orange' : ''}`}>{r.days_left} days left</div> : null}</> },
           { k: 'eligibility', label: 'Eligibility hint' }, { k: 'missing', label: 'Missing docs', render: (r) => (r.missing ?? []).length },

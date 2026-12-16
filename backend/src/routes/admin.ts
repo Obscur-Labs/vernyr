@@ -363,12 +363,13 @@ router.get('/export/:entity', handle(async (req, res) => {
     cols = [['lead_code', 'Lead ID'], ['name', 'Name'], ['phone', 'Phone'], ['email', 'Email'], ['city', 'City'], ['source', 'Source'], ['countries', 'Interested country'], ['intake', 'Intake'],
       ['status', 'Status'], ['next_followup_at', 'Next follow-up'], ['counsellor', 'Assigned counsellor'], ['created_at', 'Created on']];
   } else if (ent === 'students') {
+    const agents = await Agent.find().select('company_name').lean();
     rows = await Promise.all((await Student.find({ is_deleted: false, status: { $ne: 'Archived' } }).sort({ updatedAt: -1 })).map(async (s) => ({ student_code: s.student_code, name: fullName(s),
       phone: `${s.country_code} ${s.phone ?? ''}`, email: s.email, passport: sensitive ? passportOf(s) ?? '' : maskPassport(passportOf(s)), stage: await overallStage(s._id as Types.ObjectId),
       status: s.status, countries: (s.prefs?.country_ids ?? []).map((c) => by(countries, c)).join(', '), intake: by(intakes, s.prefs?.intake_id), counsellor: nameIn(names, s.primary_counsellor_id),
-      source: by(sources, s.source_id), updated_at: s.updatedAt })));
+      agent: agents.find((a) => String(a._id) === String(s.agent_id))?.company_name ?? '', source: by(sources, s.source_id), updated_at: s.updatedAt })));
     cols = [['student_code', 'Student ID'], ['name', 'Name'], ['phone', 'Phone'], ['email', 'Email'], ['passport', 'Passport'], ['stage', 'Stage'], ['status', 'Status'], ['countries', 'Countries'],
-      ['intake', 'Intake'], ['counsellor', 'Counsellor'], ['source', 'Source'], ['updated_at', 'Last updated']];
+      ['intake', 'Intake'], ['counsellor', 'Counsellor'], ['agent', 'Agent'], ['source', 'Source'], ['updated_at', 'Last updated']];
   } else if (ent === 'applications') {
     const students = new Map((await Student.find().select('first_name middle_name last_name student_code primary_counsellor_id').lean()).map((s) => [String(s._id), s]));
     rows = (await Application.find({ is_deleted: false }).sort({ updatedAt: -1 }).lean()).map((a) => { const s = students.get(String(a.student_id));
