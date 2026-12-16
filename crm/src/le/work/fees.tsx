@@ -18,7 +18,7 @@ type Any = Record<string, any>;
 const kv = (k: string, v: React.ReactNode) => <div key={k}><div className="k">{k}</div><div className="v">{v === null || v === undefined || v === '' ? <span className="muted">-</span> : v}</div></div>;
 
 /** The GST line, worked out by the server as the amount changes. */
-function GstPreview({ v }: { v: Vals }) {
+export function GstPreview({ v }: { v: Vals }) {
   const [txt, setTxt] = useState<React.ReactNode>('Enter the amount to see the total.');
   const key = JSON.stringify([v.kind, v.amount, v.includes_gst, v.pos_code, v.bill_gstin]);
   useEffect(() => {
@@ -34,7 +34,7 @@ function GstPreview({ v }: { v: Vals }) {
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="p-banner info" style={{ margin: 0 }}>{txt}</div>;
 }
-const INV_COL: Record<string, string> = { Unpaid: 'orange', 'Proof submitted': 'blue', Paid: 'green', Cancelled: 'grey' };
+export const INV_COL: Record<string, string> = { Unpaid: 'orange', 'Proof submitted': 'blue', Paid: 'green', Cancelled: 'grey' };
 function ServiceInvoices({ s, reload }: { s: Any; reload: () => void }) {
   const [d, setD] = useState<Any | null>(null);
   const load = useCallback(() => GET(`/students/${s.id}/service-invoices`).then(setD).catch(() => setD(null)), [s.id]);

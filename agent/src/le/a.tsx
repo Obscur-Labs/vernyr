@@ -14,7 +14,7 @@ export interface AMe {
   details: { company: string; registration: string; address: string; email: string; phone: string; signatory: string; designation: string; code: string };
   /** set when a newer version waits for the signature */
   new_version: { version: string; constitution_version: string; by: string } | null;
-  counsellor: { name: string } | null; bank: boolean; unread_chat: number; unread_news: number; idle_min: number;
+  counsellor: { name: string } | null; bank: boolean; unread_chat: number; invoices_due: number; unread_news: number; idle_min: number;
 }
 interface State { me: AMe | null; loaded: boolean; load: () => Promise<void> }
 export const useMe = create<State>((set) => ({

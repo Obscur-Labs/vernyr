@@ -134,7 +134,7 @@ Paths the API serves itself (`/api/logos/:id`, PDFs, `.ics`) need care: the apps
 - `scalar(req.query.x)` (`utils/query.ts`) and `oid()` before any query value lands in a filter.
 
 ```bash
-npm run test:security      # 70 checks; needs a local mongod, uses its own scratch db
+npm run test:security      # 71 checks; needs a local mongod, uses its own scratch db
 ```
 
 `backend/scripts/security-smoke.js` is the regression suite. Every check in it stands for a hole that was open in this codebase, so a failure is a return of one, not a style disagreement. Re-run it after any auth, permission or scoping change.
@@ -157,6 +157,7 @@ Every user-uploaded file goes to Cloudinary; nothing is written to the local dis
 - Chat is one thread per student plus a general one (`AgentMessage.student_id`), and a message can name one application. A student's thread belongs to the counsellor of that student (`loadThread` in `routes/agentStaff.ts`); it is also the Chat tab of the student in the CRM.
 - Course search is the CRM's (`services/courseSearch.ts` serves both, the agent screens are copies of the CRM's `courses` pages): change both together.
 - The agent's bank account (`Agent.bank`) is encrypted; the agent changes it with the password, only Admin and Manager read the full number (`/agents/:id/bank`, audited).
+- Invoices to agents are the student invoice with another customer: `invoiceFields()` and `readProof()` in `routes/invoices.ts` serve both, `services/agentInvoices.ts` holds the rest. They live in `AgentInvoice`, apart from `ServiceInvoice` and `Payment`, so student lists and the payments overview never include them. Numbers are `AGT/` (GST), `AGF/` (university fee, no GST) and `ARC/` (receipt), without `LE-`. Permission: `fees`, within the agent scope. `GET /api/agent/invoices` keeps the account holder's legal name.
 - Students of an agent get no emails: `trigger()` tells the agent instead (`services/agentNotify.ts`).
 - Staff side: `routes/agentStaff.ts`, CRM `le/agents.tsx`. A counsellor sees only their own agents. Approval, pause and the commission structure are Admin only; commission entries are Admin and Manager. Changing the counsellor of an agent moves the agent's students too.
 

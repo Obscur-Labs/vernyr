@@ -8,23 +8,27 @@ import User from '../models/User';
 import { Application, StudentDocument } from '../models/Work';
 import { ApplicationRequest, ConsentRecord, REQUEST_OPEN } from '../models/Portal';
 import { audit } from '../models/Audit';
-import { bad, clean, escRx, fieldErr, forbidden, fullName, handle, isAdmin, isEmail, istDate, nameIn, notFound, num, oid, seesAll, userNames } from '../services/crm';
+import { bad, clean, escRx, fieldErr, forbidden, fullName, handle, isAdmin, isEmail, istDate, nameIn, need, notFound, num, oid, seesAll, userNames } from '../services/crm';
 import { ALLOWED, checkFile, fileUrl } from '../services/files';
 import { uploadBuffer } from '../config/cloudinary';
 import { notify } from '../services/tasks';
 import * as A from '../services/agents';
 import * as SIGN from '../services/agentSign';
-import { agentMail, notifyAgent } from '../services/agentNotify';
+import { agentMail, notifyAgent, plainCode } from '../services/agentNotify';
+import * as INV from '../services/agentInvoices';
+import { GST_RATE, STATES, bank as companyBank, companyGstin, sendPdf } from './invoices';
+import { AgentInvoice } from '../models/Invoice';
+import { can } from '../config/clientPerms';
 import { canSeeStudent, loadStudent, studentScope } from '../services/students';
 import { workNames } from './work';
 
 /** The CRM's Agents screens. Admin and Manager see every agent, a counsellor only the agents assigned to them. Approving, pausing and the commission structure are the Admin's. */
 const router = Router();
-router.use(['/agents', '/agent-commissions', '/commission-structure'], authenticate, (req: AuthRequest, _res, next) => next(['admin', 'manager', 'counsellor'].includes(String(req.user?.role)) ? undefined : forbidden()));
+router.use(['/agents', '/agent-commissions', '/agent-invoices', '/commission-structure'], authenticate, (req: AuthRequest, _res, next) => next(['admin', 'manager', 'counsellor'].includes(String(req.user?.role)) ? undefined : forbidden()));
 
 const scope = (req: AuthRequest) => (seesAll(req) ? {} : { counsellor_id: oid(req.user!.id), status: { $in: ['Invited', 'Active', 'Suspended'] } });
-async function load(req: AuthRequest): Promise<IAgent> {
-  const a = await Agent.findOne({ $and: [{ _id: oid(req.params.id) }, scope(req)] });
+async function load(req: AuthRequest, id: unknown = req.params.id): Promise<IAgent> {
+  const a = await Agent.findOne({ $and: [{ _id: oid(id) }, scope(req)] });
   if (!a) throw notFound('Agent');
   return a;
 }
@@ -46,7 +50,7 @@ router.get('/agents', handle(async (req, res) => {
 }));
 router.get('/agents/:id', handle(async (req, res) => {
   const a = await load(req);
-  const [names, students, signed, commissions, unread, due, agreed] = await Promise.all([userNames(), Student.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }).lean(), AgentSignedDocument.findOne({ agent_id: a._id }).sort({ signed_at: -1 }).lean(),
+  const [proofs, names, students, signed, commissions, unread, due, agreed] = await Promise.all([AgentInvoice.countDocuments({ agent_id: a._id, is_deleted: false, status: 'Proof submitted' }), userNames(), Student.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }).lean(), AgentSignedDocument.findOne({ agent_id: a._id }).sort({ signed_at: -1 }).lean(),
     AgentCommission.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }), AgentMessage.find({ agent_id: a._id, sender: 'agent', read_at: null }).select('student_id').lean(), SIGN.due(a),
     ConsentRecord.findOne({ consent_type: 'agent_agreement', method: 'agent_registration', 'extra.agent_id': String(a._id) }).sort({ createdAt: -1 }).lean()]);
   const ids = students.map((s) => s._id);
@@ -54,7 +58,7 @@ router.get('/agents/:id', handle(async (req, res) => {
     StudentDocument.find({ student_id: { $in: ids }, is_deleted: false, status: 'Uploaded' }).select('student_id').lean()]);
   const count = (l: { student_id?: unknown }[], id: unknown) => l.filter((x) => String(x.student_id) === String(id)).length;
   const open = new Set(students.filter((s) => canSeeStudent(req, s)).map((s) => String(s._id)));
-  res.json({ ...row(a, names), bank: A.bankInfo(a), unread: unread.filter((m) => !m.student_id || open.has(String(m.student_id))).length,
+  res.json({ ...row(a, names), bank: A.bankInfo(a), proofs_to_check: proofs, unread: unread.filter((m) => !m.student_id || open.has(String(m.student_id))).length,
     students: students.map((s) => ({ id: String(s._id), code: s.student_code, name: fullName(s), email: s.email ?? null, phone: s.phone ?? null, status: s.status, counsellor: nameIn(names, s.primary_counsellor_id),
       applications: count(apps, s._id), open_requests: count(reqs, s._id), documents_to_check: count(docs, s._id), created_at: (s as unknown as { createdAt: Date }).createdAt, can_open: seesAll(req) || String(s.primary_counsellor_id) === req.user!.id })),
     agreement: signed ? { doc_code: signed.doc_code, version: signed.version, constitution_version: (signed.data as { constitution_version?: string }).constitution_version ?? null, typed_name: signed.typed_name, signed_at: signed.signed_at, sha256: signed.pdf_sha256, ip: (signed.data as { ip?: string }).ip ?? null, details: (signed.data as { details?: unknown }).details } : null, new_version: due?.again ? due : null,
@@ -265,6 +269,52 @@ router.get('/agent-commissions/:cid/open', handle(async (req, res) => {
   const { c } = await loadCommission(req);
   if (!c.file) throw notFound('File');
   res.json({ url: fileUrl(c.file) });
+}));
+
+// ---------- invoices: the permissions of the student invoices ("fees") ----------
+router.get('/agents/:id/invoices', handle(async (req, res) => {
+  need(req, 'fees', 'view');
+  const a = await load(req);
+  const students = await Student.find({ agent_id: a._id, is_deleted: false }).select('first_name middle_name last_name').lean();
+  const [rows, apps, names, N] = await Promise.all([AgentInvoice.find({ agent_id: a._id, is_deleted: false }).sort({ createdAt: -1 }),
+    Application.find({ student_id: { $in: students.map((s) => s._id) }, is_deleted: false }).sort({ createdAt: -1 }).select('application_code university_id student_id').lean(), userNames(), workNames()]);
+  res.json({ rows: rows.map((i) => INV.staffOut(i, (id) => nameIn(names, id))), can_add: can(req.user!.role, 'fees', 'add'), ready: a.status === 'Active' && !!a.signed_at, gst_rate: GST_RATE, gstin_set: !!(await companyGstin()), bank_set: !!(await companyBank()),
+    kinds: INV.KIND_LABEL, states: STATES, pos: INV.posOf(a), gstin: INV.gstinOf(a),
+    applications: apps.map((x) => ({ id: String(x._id), label: `${fullName(students.find((s) => String(s._id) === String(x.student_id))!)}: ${N.name(x.university_id) || 'University'} (${x.application_code})` })) });
+}));
+router.post('/agents/:id/invoices', handle(async (req, res) => {
+  need(req, 'fees', 'add');
+  const a = await load(req);
+  const inv = await INV.create(a, req.body ?? {}, req.user!.id, async (id) => {
+    const x = await Application.findOne({ _id: id, is_deleted: false }).lean(), s = x && (await Student.findOne({ _id: x.student_id, agent_id: a._id, is_deleted: false }).lean());
+    return x && s ? { ...x, label: `${plainCode(x.application_code)}, ${fullName(s)}` } : null;
+  });
+  await audit(req, 'Create', 'AgentInvoice', inv._id, `${a.company_name}: ${inv.invoice_no} ${inv.total}`);
+  res.json({ id: String(inv._id), invoice_no: inv.invoice_no, total: inv.total });
+}));
+async function loadInvoice(req: AuthRequest, action: string) {
+  need(req, 'fees', action);
+  const inv = await AgentInvoice.findOne({ _id: oid(req.params.iid), is_deleted: false });
+  if (!inv) throw notFound('Invoice');
+  return { inv, a: await load(req, inv.agent_id) };
+}
+router.post('/agent-invoices/:iid/:action(paid|reject|cancel)', handle(async (req, res) => {
+  const { inv, a } = await loadInvoice(req, 'add'), b = req.body ?? {}, by = req.user!.id, before = { status: inv.status };
+  const row = req.params.action === 'paid' ? await INV.markPaid(inv, b, by) : inv;
+  if (req.params.action === 'reject') await INV.rejectProof(inv, clean(b.reason, 300), by);
+  if (req.params.action === 'cancel') await INV.cancel(inv, clean(b.reason, 300), by);
+  await audit(req, 'Update', 'AgentInvoice', inv._id, `${a.company_name}: ${inv.invoice_no}`, before, { status: row.status, receipt_no: row.receipt_no, reason: clean(b.reason, 300) });
+  res.json({ ok: true, receipt_no: row.receipt_no ?? null });
+}));
+router.get('/agent-invoices/:iid/:doc(invoice|receipt).pdf', handle(async (req, res) => {
+  const { inv } = await loadInvoice(req, 'view');
+  if (req.params.doc === 'invoice') sendPdf(res, await INV.pdf(inv), inv.invoice_no); else sendPdf(res, await INV.receipt(inv), String(inv.receipt_no));
+}));
+router.get('/agent-invoices/:iid/proofs/:pid/open', handle(async (req, res) => {
+  const { inv } = await loadInvoice(req, 'view');
+  const p = inv.proofs.find((x) => String(x._id) === req.params.pid);
+  if (!p) throw notFound('File');
+  res.json({ url: fileUrl(p.file) });
 }));
 
 // ---------- commission structure ----------

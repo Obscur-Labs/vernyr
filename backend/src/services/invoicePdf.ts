@@ -111,7 +111,7 @@ function card(cv: Cv, x: number, yTop: number, w: number, label: string, lines: 
 export interface InvoiceRow {
   invoice_no: string; status: string; invoice_date: string; due_date: string; total: number; taxable: number; cgst: number; sgst: number; igst: number; round_off: number;
   supply_type: string; place_of_supply?: string; pos_code?: string; bill_name?: string; bill_address?: string; bill_gstin?: string; student_code?: string; description: string; sac?: string;
-  receipt_no?: string; paid_at?: Date | string; _id?: unknown; kind?: string;
+  receipt_no?: string; paid_at?: Date | string; _id?: unknown; kind?: string; agent_code?: string; // agent_code: the invoice of an agent
 }
 export interface InvoiceHelpers {
   words: (n: number) => string; bank: () => Promise<Record<string, string> | null>; upiLink: (inv: InvoiceRow) => Promise<string | null>; appUrl: () => string;
@@ -129,8 +129,8 @@ export async function invoicePdf(inv: InvoiceRow, H: InvoiceHelpers) {
   const cw = (PW - 2 * M - 14) / 2;
   const h1 = card(cv, M, y, cw, 'From', ['Euroverse Service LLP', 'trading as La Europa Education', ...String(addr).split('\n'), `GSTIN ${(await H.companyGstin()) || '-'}  |  State Gujarat (24)`,
     `LLPIN ${(await getSetting('company_llpin')) || 'ACY-5677'}`], C.indigo);
-  const h2 = card(cv, M + cw + 14, y, cw, 'Bill to', [inv.bill_name ?? '', `Student ID ${inv.student_code}`, ...(inv.bill_address ? [inv.bill_address] : []),
-    ...(K.gst ? [inv.bill_gstin ? `GSTIN ${inv.bill_gstin}` : 'GSTIN: Unregistered (student)', `Place of supply: ${inv.place_of_supply} (${inv.pos_code})  |  Reverse charge: No`] : [])], C.teal);
+  const h2 = card(cv, M + cw + 14, y, cw, 'Bill to', [inv.bill_name ?? '', inv.agent_code ? `Agent ID ${inv.agent_code}` : `Student ID ${inv.student_code}`, ...(inv.bill_address ? [inv.bill_address] : []),
+    ...(K.gst ? [inv.bill_gstin ? `GSTIN ${inv.bill_gstin}` : inv.agent_code ? 'GSTIN: Unregistered' : 'GSTIN: Unregistered (student)', `Place of supply: ${inv.place_of_supply} (${inv.pos_code})  |  Reverse charge: No`] : [])], C.teal);
   const st: [string, Rgb] = inv.status === 'Paid' ? ['PAID', C.green] : inv.status === 'Cancelled' ? ['CANCELLED', C.red] : inv.status === 'Proof submitted' ? ['PROOF RECEIVED', C.sky] : ['UNPAID', C.amber];
   y -= Math.max(h1, h2) + 22;
 
@@ -192,7 +192,7 @@ export async function invoicePdf(inv: InvoiceRow, H: InvoiceHelpers) {
     const b = await H.bank(), link = await H.upiLink(inv), ph = 196;
     rr(M, y, tw, ph, 16, { fill: C.soft, border: C.line });
     t('HOW TO PAY', M + 16, y - 22, { size: 8, bold: true, color: C.indigo });
-    const steps = [['Pay', link ? 'Scan the UPI QR or transfer to the bank account' : 'Transfer to the bank account below'], ['Reference', `Write ${inv.invoice_no} in the payment remarks`], ['Upload', 'Upload the payment proof in the portal: Payments']];
+    const steps = [['Pay', link ? 'Scan the UPI QR or transfer to the bank account' : 'Transfer to the bank account below'], ['Reference', `Write ${inv.invoice_no} in the payment remarks`], ['Upload', `Upload the payment proof in the portal: ${inv.agent_code ? 'Invoices' : 'Payments'}`]];
     steps.forEach(([h, s], i) => {
       const sx = M + 16 + i * 118;
       circle(sx + 10, y - 44, 10, i === 1 ? C.violet : C.indigo); tc(String(i + 1), sx + 10, y - 47.5, { size: 9.5, bold: true, color: C.white });
@@ -230,10 +230,10 @@ export async function receiptPdf(inv: InvoiceRow, pay: { amount: number; payment
   t('PAYMENT RECEIVED', M + 136, y - 34, { size: 9, bold: true, color: C.green });
   t(inrPdf(pay.amount), M + 136, y - 66, { size: 28, bold: true, color: C.ink });
   wrap(H.words(pay.amount), 9, tw - 150).forEach((l, i) => t(l, M + 136, y - 86 - i * 11, { size: 9, color: C.muted }));
-  const first = String(inv.bill_name || '').split(' ')[0];
+  const first = inv.agent_code ? '' : String(inv.bill_name || '').split(' ')[0];
   t(`Thank you${first ? ', ' + first : ''}! We have received your payment.`, M + 136, y - 122, { size: 10, bold: true, color: C.indigo });
   y -= 168;
-  const det: [string, string][] = [['Receipt no.', inv.receipt_no ?? ''], ['Receipt date', fmtDate(pay.payment_date)], ['Student', inv.bill_name ?? ''], ['Student ID', inv.student_code ?? ''],
+  const det: [string, string][] = [['Receipt no.', inv.receipt_no ?? ''], ['Receipt date', fmtDate(pay.payment_date)], [inv.agent_code ? 'Agent' : 'Student', inv.bill_name ?? ''], [inv.agent_code ? 'Agent ID' : 'Student ID', inv.agent_code ?? inv.student_code ?? ''],
     [K.gst ? 'Against invoice' : 'Against request', inv.invoice_no], ['Invoice date', fmtDate(inv.invoice_date)], ['Payment mode', pay.mode], ['Reference / UTR', pay.reference_no || '-']];
   const gw = (tw - 12) / 2;
   det.forEach(([k, v], i) => {
@@ -252,14 +252,15 @@ export async function receiptPdf(inv: InvoiceRow, pay: { amount: number; payment
   // invoice -> proof -> confirmed
   const sub = await H.proofDate(inv);
   const iso = (d?: Date | string | null) => (d ? new Date(d).toISOString().slice(0, 10) : '');
-  const steps = [['Invoice raised', fmtDate(inv.invoice_date)], ['Proof uploaded', sub ? fmtDate(iso(sub)) : fmtDate(pay.payment_date)], ['Payment confirmed', fmtDate(iso(inv.paid_at ?? pay.createdAt))]];
+  const steps = [['Invoice raised', fmtDate(inv.invoice_date)], [sub ? 'Proof uploaded' : 'Payment made', sub ? fmtDate(iso(sub)) : fmtDate(pay.payment_date)], ['Payment confirmed', fmtDate(iso(inv.paid_at ?? pay.createdAt))]];
   const sx0 = M + 60, sx1 = PW - M - 60, ty = y - 18;
   grad(sx0, ty - 1.5, sx1 - sx0, 3, [[C.teal, 0], [C.sky, 0.5], [C.indigo, 1]], 40);
   steps.forEach(([h, d], i) => { const cx = sx0 + (sx1 - sx0) * i / 2; circle(cx, ty, 9, i === 2 ? C.green : C.sky); circle(cx, ty, 4, C.white); tc(h, cx, ty - 24, { size: 8.5, bold: true }); tc(d, cx, ty - 35, { size: 7.8, color: C.muted }); });
   // know your terms
   const qy = 175;
   t('KNOW YOUR TERMS', M, qy + 14, { size: 7.5, bold: true, color: C.indigo });
-  const qrs = [['Terms & Conditions', 'Student Constitution, the rules of our services', `${H.appUrl()}/legal/student-constitution`], ['Refund & Cancellation Policy', 'When fees are refundable and how', `${H.appUrl()}/legal/refund-policy`]];
+  const qrs = inv.agent_code ? [['Agent Constitution', 'Service charges, payment and refunds: Clause 9 and Schedule A3', `${H.appUrl()}/constitution`], ['Privacy Policy', 'How we handle your data', `${H.appUrl()}/privacy`]]
+    : [['Terms & Conditions', 'Student Constitution, the rules of our services', `${H.appUrl()}/legal/student-constitution`], ['Refund & Cancellation Policy', 'When fees are refundable and how', `${H.appUrl()}/legal/refund-policy`]];
   for (let i = 0; i < 2; i++) {
     const [h, s, url] = qrs[i];
     const qx = M + i * (gw + 12);

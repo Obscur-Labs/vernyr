@@ -18,7 +18,7 @@ import { Gate } from './Gate';
 
 const NAV: [href: string, label: string, icon: string][] = [
   ['/dashboard', 'Dashboard', 'dash'], ['/students', 'Students', 'students'], ['/courses', 'Courses', 'search'], ['/applications', 'Applications', 'apps'],
-  ['/commission', 'Commission', 'gift'], ['/commission-structure', 'Commission structure', 'reports'], ['/chat', 'Chat with counsellor', 'chat'], ['/account', 'Account', 'user'],
+  ['/commission', 'Commission', 'gift'], ['/commission-structure', 'Commission structure', 'reports'], ['/invoices', 'Invoices', 'pay'], ['/chat', 'Chat with counsellor', 'chat'], ['/account', 'Account', 'user'],
 ];
 const TABS: [string, string, string][] = [['/dashboard', 'Home', 'dash'], ['/students', 'Students', 'students'], ['/applications', 'Applications', 'apps'], ['/chat', 'Chat', 'chat']];
 const Count = ({ n }: { n?: number }) => (n ? <span className="badge-count">{n > 99 ? '99+' : n}</span> : null);
@@ -105,7 +105,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <nav className="side" onClick={() => setNavOpen(false)}>
-          {NAV.map(([href, label, icon]) => <Link key={href} href={href} className={on(href) ? 'on' : ''}><Icon name={icon} /><span>{label}</span>{href === '/chat' ? <Count n={me.unread_chat} /> : null}</Link>)}
+          {NAV.map(([href, label, icon]) => <Link key={href} href={href} className={on(href) ? 'on' : ''}><Icon name={icon} /><span>{label}</span>{href === '/chat' ? <Count n={me.unread_chat} /> : href === '/invoices' ? <Count n={me.invoices_due} /> : null}</Link>)}
           {phone ? <><div className="sep" /><button onClick={logout}>Logout</button></> : null}
           <div className="sep" />
           <div className="small muted" style={{ padding: '4px 12px' }}>{me.code}<br />{me.counsellor ? `Your counsellor: ${me.counsellor.name}` : ''}</div>

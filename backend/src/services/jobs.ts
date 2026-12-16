@@ -24,6 +24,7 @@ import { scheduledReportsJob, qualityScan } from '../routes/consoleInsights';
 import { scanDuplicates } from '../routes/consolePeople';
 import { approvalItems } from '../routes/console';
 import type { AuthRequest } from '../middleware/auth';
+import { reminders as agentInvoiceReminders } from './agentInvoices';
 import { uniDaily, uniFrequent, uniRetention } from './uniJobs';
 
 /** Background jobs (legacy/server/jobs.js + admin5/jobs.js): reminders every minute, digests at 9 AM IST, nightly scans at 2 AM IST, hourly cleanup. */
@@ -145,6 +146,7 @@ export async function portalDaily() {
   for (const x of await PrivacyRequest.find({ status: { $in: ['Open', 'In progress'] }, due_at: { $lt: new Date(Date.now() + 5 * 864e5) } }).lean()) {
     await notifyAdmins('privacy', `Privacy request ${x.request_code} ${x.due_at && x.due_at < new Date() ? 'is OVERDUE' : 'is due ' + (x.due_at ? fmtDate(istDate(x.due_at)) : '')}`, '/admin/privacy/requests');
   }
+  await agentInvoiceReminders(once).catch((e) => console.error('[agent invoice reminders]', e));
   const days = String((await getSetting('payment_reminder_days')) || '7,3,1').split(',').map(Number).filter((n) => n > 0);
   const rem = async (studentId: unknown, item: string, amount: number, currency: string, due: string, key: string) => {
     if (amount <= 0 || (await PaymentSubmission.exists({ student_id: studentId, status: 'Submitted', createdAt: { $gt: new Date(Date.now() - 5 * 864e5) } })) || !(await once(key))) return;

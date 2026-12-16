@@ -1,6 +1,6 @@
 import { Router, type Response } from 'express';
 import { authenticate, type AuthRequest } from '../middleware/auth';
-import { ServiceInvoice, type IServiceInvoice } from '../models/Invoice';
+import { AgentInvoice, ServiceInvoice, type IAgentInvoice, type IServiceInvoice } from '../models/Invoice';
 import { Application, Payment } from '../models/Work';
 import { PaymentSubmission, type IPaymentSubmission } from '../models/Portal';
 import { Counter } from '../models/Timeline';
@@ -38,7 +38,7 @@ export const stateCodeOf = (name?: string | null) => {
   return STATES.find((x) => x[1].toLowerCase() === n || (n === 'orissa' && x[0] === '21') || (n === 'jammu & kashmir' && x[0] === '01'))?.[0] ?? null;
 };
 const r2 = (n: number) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const companyGstin = async () => String((await getSetting('company_gstin')) ?? '').toUpperCase();
+export const companyGstin = async () => String((await getSetting('company_gstin')) ?? '').toUpperCase();
 const homeState = async () => (await companyGstin()).slice(0, 2) || HOME_STATE;
 
 /** GST split; includes = the entered amount already includes GST. */
@@ -72,9 +72,9 @@ export function words(n: number) {
   const rs = Math.floor(n), ps = Math.round((n - rs) * 100);
   return `Rupees ${w(rs)}${ps ? ` and ${two(ps)} Paise` : ''} Only`;
 }
-const fyOf = (d: string) => { const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)); const s = m >= 4 ? y : y - 1; return `${String(s).slice(2)}-${String(s + 1).slice(2)}`; };
+export const fyOf = (d: string) => { const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)); const s = m >= 4 ? y : y - 1; return `${String(s).slice(2)}-${String(s + 1).slice(2)}`; };
 /** GST invoice number: at most 16 characters, one series per financial year, e.g. LE-SF/26-27/0001. */
-async function nextNo(prefix: string, counterKey: string, fy: string) {
+export async function nextNo(prefix: string, counterKey: string, fy: string) {
   const c = await Counter.findByIdAndUpdate(counterKey, { $inc: { value: 1 } }, { upsert: true, new: true });
   return `${prefix}/${fy}/${String(c!.value).padStart(4, '0')}`;
 }
@@ -94,25 +94,33 @@ export const H: InvoiceHelpers = {
   proofDate: async (inv) => (await PaymentSubmission.findOne({ invoice_id: inv._id, status: 'Recorded' }).sort({ createdAt: -1 }).select('createdAt').lean())?.createdAt ?? null,
 };
 export const gstLabel = (inv: Pick<IServiceInvoice, 'supply_type'>) => (inv.supply_type === 'intra' ? 'CGST 9% + SGST 9%' : inv.supply_type === 'inter' ? 'IGST 18%' : 'No GST');
-export const invoiceOut = (inv: IServiceInvoice) => ({ ...inv.toObject(), id: String(inv._id), _id: undefined, __v: undefined, created_at: inv.createdAt, kind: inv.kind || 'service',
+export const invoiceOut = (inv: IServiceInvoice | IAgentInvoice) => ({ ...inv.toObject(), id: String(inv._id), _id: undefined, __v: undefined, created_at: inv.createdAt, kind: inv.kind || 'service',
   kind_label: kindOf(inv).label, doc_label: kindOf(inv).doc, place: `${inv.place_of_supply} (${inv.pos_code})`, gst_label: gstLabel(inv) });
 
 // ---------- create ----------
-export async function createInvoice(req: AuthRequest, s: IStudent, b: Record<string, any>) { // eslint-disable-line @typescript-eslint/no-explicit-any
+type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+export const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/;
+interface BillTo {
+  pos?: string | null; posError: string; name: string; address?: string; app: (id: unknown) => Promise<{ _id: unknown; university_id?: unknown; label: string } | null>;
+  series: (kind: keyof typeof KINDS) => Promise<[prefix: string, counter: string]>; describe?: boolean;
+}
+/** Checks the form and returns everything on the invoice except whose it is: the same for a student and an agent. */
+export async function invoiceFields(b: Any, to: BillTo) {
   const errors: Record<string, string> = {};
-  const kindKey = (b.kind in KINDS ? b.kind : 'service') as keyof typeof KINDS;
-  const K = KINDS[kindKey];
+  const kind: keyof typeof KINDS = b.kind === 'uni_app_fee' ? 'uni_app_fee' : 'service';
+  const K = KINDS[kind];
   const amount = num(b.amount);
   if (!amount || amount <= 0) errors.amount = 'Amount must be more than 0'; else if (amount > 10_000_000) errors.amount = 'Amount looks too large';
-  if (kindKey === 'service' && b.service_code && !SERVICES[b.service_code]) errors.service_code = 'Choose Service A, B or C';
-  const app = kindKey === 'uni_app_fee' && oid(b.application_id) ? await Application.findOne({ _id: oid(b.application_id), student_id: s._id, is_deleted: false }).lean() : null;
-  if (kindKey === 'uni_app_fee' && !app) errors.application_id = 'Choose the application (university)';
+  if (!to.describe && kind === 'service' && b.service_code && !SERVICES[b.service_code]) errors.service_code = 'Choose Service A, B or C';
+  if (to.describe && kind === 'service' && !clean(b.description, 200)) errors.description = 'Write which service this is for';
+  const app = kind === 'uni_app_fee' && oid(b.application_id) ? await to.app(oid(b.application_id)) : null;
+  if (kind === 'uni_app_fee' && !app) errors.application_id = 'Choose the application (university)';
   const uni = app?.university_id ? (await University.findById(app.university_id).select('name').lean())?.name : null;
-  const desc = clean(b.description, 200) || (app ? `University application fee: ${uni || 'University'} (${app.application_code})` : SERVICES[b.service_code] || 'Study abroad assistance service fee');
-  const pos = String(b.pos_code || stateCodeOf(s.state) || (K.gst ? '' : '24'));
-  if (!stateName(pos)) errors.pos_code = "Choose the student's state (place of supply): the student's state is missing in the profile";
+  const description = clean(b.description, 200) || (app ? `University application fee: ${uni || 'University'} (${app.label})` : SERVICES[b.service_code] || 'Study abroad assistance service fee');
+  const pos = String(b.pos_code || to.pos || (K.gst ? '' : '24'));
+  if (!stateName(pos)) errors.pos_code = to.posError;
   const gstin = b.bill_gstin ? String(b.bill_gstin).toUpperCase().trim() : null;
-  if (gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/.test(gstin)) errors.bill_gstin = 'Enter a valid GSTIN or leave it empty';
+  if (gstin && !GSTIN.test(gstin)) errors.bill_gstin = 'Enter a valid GSTIN or leave it empty';
   if (b.due_date && b.due_date < istDate()) errors.due_date = 'Due date cannot be in the past';
   if (Object.keys(errors).length) throw bad('Please fix the highlighted fields', { errors });
   if (K.gst && !(await companyGstin())) throw bad('The company GSTIN is not set. An Admin must add it in Admin console > Company profile.');
@@ -120,19 +128,46 @@ export async function createInvoice(req: AuthRequest, s: IStudent, b: Record<str
   const posCode = gstin ? gstin.slice(0, 2) : pos;
   const c = await calc(amount!, includes, posCode, K.gst);
   const date = istDate(), fy = fyOf(date);
-  // one number series per kind: tax invoices LE-SF/..., no-GST payment requests LE-AF/...
-  const invoice_no = await nextNo((kindKey === 'service' && String((await getSetting('student_invoice_prefix')) ?? '')) || K.prefix, `${K.counter}-${fy}`, fy);
-  const due = b.due_date || new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
-  const inv = await ServiceInvoice.create({ invoice_no, fy, kind: kindKey, service_code: kindKey === 'service' ? b.service_code || undefined : undefined, application_id: app?._id,
-    student_id: s._id, student_code: s.student_code, description: desc, sac: K.gst ? String((await getSetting('student_invoice_sac')) || '998599') : undefined,
+  const [prefix, counter] = await to.series(kind);
+  const invoice_no = await nextNo(prefix, `${counter}-${fy}`, fy);
+  return { K, fields: { invoice_no, fy, kind, application_id: app?._id as undefined, description, sac: K.gst ? String((await getSetting('student_invoice_sac')) || '998599') : undefined,
     entered_amount: amount, amount_includes_gst: includes, ...c, place_of_supply: stateName(posCode) ?? undefined, pos_code: posCode,
-    bill_name: clean(b.bill_name, 120) || fullName(s), bill_address: clean(b.bill_address, 300) || [s.address1, s.address2, s.city, s.state, s.pin].filter(Boolean).join(', ') || undefined,
-    bill_gstin: gstin ?? undefined, invoice_date: date, due_date: due, status: 'Unpaid', created_by: req.user!.id });
-  await timeline({ student_id: s._id, type: 'payment', description: `${K.doc} ${invoice_no} raised: INR ${c.total.toLocaleString('en-IN')} (${K.gst ? `incl. GST ${GST_RATE}%` : 'no GST'}) for ${desc}`, user_id: req.user!.id });
-  await audit(req, 'Create', 'ServiceInvoice', inv._id, `${invoice_no} ${c.total}`);
-  await notifyStudent(s._id, `New ${K.gst ? 'invoice' : 'payment request'} ${invoice_no}: INR ${c.total.toLocaleString('en-IN')} due by ${fmtDate(due)}`, '/payments');
+    bill_name: clean(b.bill_name, 120) || to.name, bill_address: clean(b.bill_address, 300) || to.address || undefined, bill_gstin: gstin ?? undefined,
+    invoice_date: date, due_date: String(b.due_date || new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)), status: 'Unpaid' as const } };
+}
+export async function createInvoice(req: AuthRequest, s: IStudent, b: Any) {
+  const { K, fields } = await invoiceFields(b, { pos: stateCodeOf(s.state), posError: "Choose the student's state (place of supply): the student's state is missing in the profile",
+    name: fullName(s), address: [s.address1, s.address2, s.city, s.state, s.pin].filter(Boolean).join(', '),
+    app: async (id) => { const a = await Application.findOne({ _id: id, student_id: s._id, is_deleted: false }).lean(); return a && { ...a, label: a.application_code }; },
+    // one number series per kind: tax invoices LE-SF/..., no-GST payment requests LE-AF/...
+    series: async (kind) => [(kind === 'service' && String((await getSetting('student_invoice_prefix')) ?? '')) || KINDS[kind].prefix, KINDS[kind].counter] });
+  const { invoice_no, total, description, due_date } = fields;
+  const inv = await ServiceInvoice.create({ ...fields, service_code: fields.kind === 'service' ? b.service_code || undefined : undefined, student_id: s._id, student_code: s.student_code, created_by: req.user!.id });
+  await timeline({ student_id: s._id, type: 'payment', description: `${K.doc} ${invoice_no} raised: INR ${total.toLocaleString('en-IN')} (${K.gst ? `incl. GST ${GST_RATE}%` : 'no GST'}) for ${description}`, user_id: req.user!.id });
+  await audit(req, 'Create', 'ServiceInvoice', inv._id, `${invoice_no} ${total}`);
+  await notifyStudent(s._id, `New ${K.gst ? 'invoice' : 'payment request'} ${invoice_no}: INR ${total.toLocaleString('en-IN')} due by ${fmtDate(due_date)}`, '/payments');
   return inv;
 }
+
+/** The payment proof of an open invoice: UTR, date, mode and the screenshot. One UTR pays one invoice, a student's or an agent's. */
+export async function readProof(inv: { status: string }, b: Any, file?: Express.Multer.File) {
+  if (inv.status === 'Paid') throw bad('This invoice is already paid.');
+  if (inv.status === 'Cancelled') throw bad('This invoice was cancelled.');
+  if (inv.status === 'Proof submitted') throw bad('A payment proof for this invoice is already waiting for confirmation.');
+  const errors: Record<string, string> = {};
+  const utr = clean(b.utr, 60);
+  if (!utr || utr.length < 6) errors.utr = 'Enter the UTR / transaction number from your bank or UPI app';
+  if (!b.payment_date) errors.payment_date = 'Required'; else if (b.payment_date > istDate()) errors.payment_date = 'Cannot be in the future';
+  if (!b.mode) errors.mode = 'Required';
+  if (!file) errors.receipt = 'Upload the payment screenshot or bank receipt';
+  if (Object.keys(errors).length) throw bad('Please fix the highlighted fields', { errors });
+  if ((await PaymentSubmission.exists({ utr, is_deleted: false, status: { $ne: 'Rejected' } })) || (await AgentInvoice.exists({ proofs: { $elemMatch: { utr, status: { $ne: 'Rejected' } } } })))
+    throw fieldErr('utr', 'This UTR / transaction number was already submitted.');
+  return { utr: utr!, payment_date: String(b.payment_date).slice(0, 10), mode: clean(b.mode, 40)!, note: clean(b.note, 500) };
+}
+/** The company bank account, as shown to the payer. */
+export const bankOut = (b: Record<string, string> | null) => (b ? { account_name: b.account_name, bank_name: b.bank_name, account_no: b.account_no, ifsc: b.ifsc, account_type: b.account_type || null,
+  branch: [b.branch, b.city, b.state, b.pin].filter(Boolean).join(', ') || null, upi_id: b.upi_id || null } : null);
 
 // ---------- after the counsellor accepts / rejects a payment proof ----------
 export async function onProofRecorded(sub: IPaymentSubmission, paymentId: unknown, userId: string) {

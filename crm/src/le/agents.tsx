@@ -10,6 +10,7 @@ import { M, useMeta } from './meta';
 import { Modal, confirmBox, openOverlay, showError, toast } from './ui';
 import { usePhone } from './phone';
 import { openFile } from './portalcrm';
+import { AgentInvoices } from './agentInvoices';
 
 /** Recruitment agents: requests, their students, chat, signed agreement, commission and the commission structure. */
 
@@ -132,7 +133,7 @@ function Structure() {
 }
 
 // ---------- one agent ----------
-const TABS: [string, string][] = [['students', 'Students'], ['chat', 'Chat'], ['commission', 'Commission'], ['agreement', 'Agreement'], ['profile', 'Details']];
+const TABS: [string, string][] = [['students', 'Students'], ['chat', 'Chat'], ['commission', 'Commission'], ['invoices', 'Invoices'], ['agreement', 'Agreement'], ['profile', 'Details']];
 export function AgentDetail({ id, tab }: { id: string; tab: string }) {
   const { data: a, reload } = useData(() => GET(`/agents/${id}`), [id]);
   if (!a) return <div className="empty">Loading...</div>;
@@ -143,7 +144,7 @@ export function AgentDetail({ id, tab }: { id: string; tab: string }) {
   };
   const pause = async () => { const r = await confirmBox('Pause this agent? The agent is logged out at once and cannot log in. The students stay with the counsellor.', { danger: true, ok: 'Pause agent', reason: true }); if (r) run(() => POST(`/agents/${id}/suspend`, { reason: r }), 'Agent paused', reload); };
   const edit = async () => {
-    const values = { company_name: a.company_name, signatory_name: a.signatory_name, email: a.email, country_code: a.country_code, phone: a.phone, city: a.city, registration_no: a.registration_no, address: a.address };
+    const values = { company_name: a.company_name, signatory_name: a.signatory_name, designation: a.designation, email: a.email, country_code: a.country_code, phone: a.phone, city: a.city, registration_no: a.registration_no, address: a.address };
     const r = await formModal({ title: 'Edit agent', values, fields: DETAILS(true), save: (v) => PUT(`/agents/${id}`, v),
       intro: a.signed_at ? <div className="info-box small" style={{ marginBottom: 12 }}>The signed document keeps the details it was signed with.</div> : undefined });
     if (r) { toast('Saved', 'ok'); reload(); }
@@ -162,8 +163,8 @@ export function AgentDetail({ id, tab }: { id: string; tab: string }) {
         {can.approve && a.status === 'Suspended' ? <button className="btn primary" onClick={() => run(() => POST(`/agents/${id}/activate`), 'Agent is active again', reload)}>Activate</button> : null}
       </div>
       {a.reason ? <div className="warn-box" style={{ marginBottom: 16 }}>Reason: {a.reason}</div> : null}
-      <div className="tabs" style={{ marginBottom: 16 }}>{TABS.map(([k, l]) => <Link key={k} replace scroll={false} href={`/agents/${id}?tab=${k}`} className={tab === k ? 'on' : ''}>{l}{k === 'students' ? <> <span className="n">{a.students.length}</span></> : k === 'chat' && a.unread ? <> <span className="n red">{a.unread}</span></> : null}</Link>)}</div>
-      {tab === 'chat' ? <AgentChat id={id} read={reload} /> : tab === 'commission' ? <Commissions a={a} reload={reload} /> : tab === 'agreement' ? <Agreement a={a} /> : tab === 'profile' ? <Profile a={a} /> : <Students a={a} />}
+      <div className="tabs" style={{ marginBottom: 16 }}>{TABS.map(([k, l]) => <Link key={k} replace scroll={false} href={`/agents/${id}?tab=${k}`} className={tab === k ? 'on' : ''}>{l}{k === 'students' ? <> <span className="n">{a.students.length}</span></> : k === 'chat' && a.unread ? <> <span className="n red">{a.unread}</span></> : k === 'invoices' && a.proofs_to_check ? <> <span className="n red">{a.proofs_to_check}</span></> : null}</Link>)}</div>
+      {tab === 'chat' ? <AgentChat id={id} read={reload} /> : tab === 'commission' ? <Commissions a={a} reload={reload} /> : tab === 'invoices' ? <AgentInvoices id={id} reload={reload} /> : tab === 'agreement' ? <Agreement a={a} /> : tab === 'profile' ? <Profile a={a} /> : <Students a={a} />}
     </>
   );
 }

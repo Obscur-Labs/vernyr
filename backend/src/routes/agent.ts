@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { Types } from 'mongoose';
 import { agentSigned, agentToken, type AgentRequest } from '../middleware/agent';
@@ -22,10 +23,15 @@ import * as CAT from '../services/catalogue';
 import * as CONSENT from '../services/consent';
 import * as INFO from '../services/infoForm';
 import * as SIGN from '../services/agentSign';
+import { fmtDate } from '../services/invoicePdf';
 import { documentPdf } from '../services/legalPdf';
 import * as A from '../services/agents';
 import { courseDetail, searchCourses, searchFilters } from '../services/courseSearch';
 import { agentMail, agentText } from '../services/agentNotify';
+import * as INV from '../services/agentInvoices';
+import { AgentInvoice } from '../models/Invoice';
+import { uploadBuffer } from '../config/cloudinary';
+import { readProof, sendPdf } from './invoices';
 import { send as sendMailWithFile } from '../services/mailer';
 import { NO_UPLOAD, appOut, docReason, hit, typeInfo } from './portal';
 import { checkPassword } from './agentAuth';
@@ -53,9 +59,9 @@ const studentName = (s: Any) => fullName(s as { first_name?: string });
 
 // ---------- me ----------
 async function meOut(a: IAgent) {
-  const [c, unread, news, due] = await Promise.all([a.counsellor_id ? User.findById(a.counsellor_id).select('name').lean() : null, A.chatUnread(a._id, 'agent'), Notification.countDocuments({ userId: a._id, read: false }), SIGN.due(a)]);
+  const [invoices, c, unread, news, due] = await Promise.all([AgentInvoice.countDocuments({ agent_id: a._id, is_deleted: false, status: 'Unpaid' }), a.counsellor_id ? User.findById(a.counsellor_id).select('name').lean() : null, A.chatUnread(a._id, 'agent'), Notification.countDocuments({ userId: a._id, read: false }), SIGN.due(a)]);
   return { id: String(a._id), code: a.agent_code, name: a.signatory_name, company: a.company_name, email: a.email, signed: !!a.signed_at, signed_at: a.signed_at ?? null, new_version: due?.again ? due : null, details: SIGN.details(a), country_code: a.country_code, phone: a.phone, bank: !!a.bank,
-    counsellor: c ? { name: c.name } : null, unread_chat: unread, unread_news: news, idle_min: Number(await getSetting('portal_idle_min')) || 60 };
+    counsellor: c ? { name: c.name } : null, unread_chat: unread, invoices_due: invoices, unread_news: news, idle_min: Number(await getSetting('portal_idle_min')) || 60 };
 }
 router.get('/me', h(async (req, res) => res.json(await meOut(req.agent))));
 router.post('/password', h(async (req, res) => {
@@ -145,7 +151,8 @@ router.get('/dashboard', h(async (req, res) => {
   const students = await Student.find(mine(req)).select('first_name middle_name last_name').lean();
   const ids = students.map((s) => s._id);
   const nm = new Map(students.map((s) => [String(s._id), studentName(s)]));
-  const [apps, requests, rejected, comm, news, N] = await Promise.all([
+  const [unpaid, apps, requests, rejected, comm, news, N] = await Promise.all([
+    AgentInvoice.find({ agent_id: req.agent._id, is_deleted: false, status: 'Unpaid' }).sort({ due_date: 1 }).select('invoice_no total due_date').lean(),
     Application.find({ student_id: { $in: ids }, is_deleted: false }).select('stage').lean(),
     ApplicationRequest.find({ student_id: { $in: ids }, is_deleted: false, status: { $in: REQUEST_OPEN } }).select('status student_id request_code application_code').lean(),
     StudentDocument.find({ student_id: { $in: ids }, is_deleted: false, status: 'Rejected' }).select('student_id document_type_id title rejection_reason rejection_text status').limit(30).lean(),
@@ -153,6 +160,7 @@ router.get('/dashboard', h(async (req, res) => {
     Notification.find({ userId: req.agent._id }).sort({ createdAt: -1 }).limit(8).lean(), workNames()]);
   const todo = [
     ...(req.agent.bank ? [] : [{ text: 'Add your bank details, so that Vernyr can pay your commission', link: '/account' }]),
+    ...unpaid.map((i) => ({ text: `${i.due_date < istDate() ? 'Overdue: pay' : 'Pay'} ${i.invoice_no}, ${INV.inr(i.total)}, due ${fmtDate(i.due_date)}`, link: '/invoices' })),
     ...requests.filter((r) => r.status === 'Info needed').map((r) => ({ text: `${nm.get(String(r.student_id))}: your counsellor needs more information for ${A.appCode(r)}`, link: `/chat?student=${r.student_id}&app=${r._id}` })),
     ...rejected.map((d) => ({ text: `${nm.get(String(d.student_id))}: ${d.title || N.name(d.document_type_id)} was not accepted${docReason(d) ? ` (${docReason(d)})` : ''}`, link: `/students/${d.student_id}?tab=documents` })),
   ];
@@ -474,6 +482,29 @@ router.get('/commission/:id/file', h(async (req, res) => {
   await A.streamFile(res, f, f.name, f.mime);
 }));
 router.get('/commission-structure', h(async (_req, res) => res.json((await CommissionRate.find({ is_deleted: false }).sort({ country: 1, university: 1 })).map(A.rateOut))));
+
+// ---------- invoices ----------
+router.get('/invoices', h(async (req, res) => {
+  res.locals.legal = true; // the payee must be the real name on the bank account; agentOut() cleans the rest
+  res.json(await INV.agentOut(req.agent, (link) => QRCode.toDataURL(link, { margin: 1, width: 220 })));
+}));
+const myInvoice = async (req: AgentRequest) => own(await AgentInvoice.findOne({ _id: oid(req.params.id), agent_id: req.agent._id, is_deleted: false, status: { $ne: 'Cancelled' } }));
+router.get('/invoices/:id/:doc(invoice|receipt).pdf', h(async (req, res) => {
+  const inv = await myInvoice(req);
+  if (req.params.doc === 'invoice') sendPdf(res, await INV.pdf(inv), inv.invoice_no); else sendPdf(res, await INV.receipt(inv), String(inv.receipt_no));
+}));
+router.post('/invoices/:id/proof', requireCloudinary, upload.single('receipt'), h(async (req, res) => {
+  const a = req.agent, inv = await myInvoice(req);
+  hit(`agent-upload:${a._id}`, 200, 3600e3);
+  const p = await readProof(inv, req.body ?? {}, req.file), { mime } = checkFile(req.file!, ALLOWED, 10);
+  const up = await uploadBuffer(req.file!, `agents/${a._id}/invoices`);
+  const ok = await AgentInvoice.updateOne({ _id: inv._id, status: 'Unpaid' }, { status: 'Proof submitted',
+    $push: { proofs: { ...p, status: 'Submitted', at: new Date(), file: { url: up.url, public_id: up.publicId, resource_type: up.resourceType, name: req.file!.originalname.slice(0, 150), mime } } } });
+  if (!ok.modifiedCount) throw bad('This invoice was changed a moment ago. Please open it again.');
+  await tell(a, 'payment_proof', `Payment proof for ${inv.invoice_no} from agent ${a.company_name} (${INV.inr(inv.total)})`, `/agents/${a._id}?tab=invoices`);
+  await A.agentAudit(req, a, 'Update', 'AgentInvoice', inv._id, `${inv.invoice_no}: payment proof, UTR ${p.utr}`);
+  res.json({ ok: true });
+}));
 
 // ---------- chat with the counsellor ----------
 const filesNeedStorage = (req: Request, res: Response, next: NextFunction) => (String(req.headers['content-type']).startsWith('multipart/') ? requireCloudinary(req, res, next) : next());

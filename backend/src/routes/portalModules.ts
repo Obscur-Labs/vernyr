@@ -19,7 +19,7 @@ import * as R from '../services/rewards';
 import { record } from '../services/consent';
 import { invoicePdf, receiptPdf, type InvoiceRow } from '../services/invoicePdf';
 import { MODES, when, prefsOf, freeSlots, ics, out as apptOut, timelineFor } from './appointments';
-import { H as INV, bank, upiLink, gstLabel, kindOf, sendPdf, paymentOf } from './invoices';
+import { H as INV, bank, bankOut, upiLink, gstLabel, kindOf, readProof, sendPdf, paymentOf } from './invoices';
 import { hit, leadIds, studentUpload, writable } from './portal';
 import { env } from '../config/env';
 import { referralCodeOf, sendCard } from '../services/qrCard';
@@ -191,7 +191,6 @@ router.post('/wallet/requests/:id/cancel', h(async (req, res) => {
 const studentOf = (req: PortalRequest) => { if (!req.c.student) throw new HttpError(403, 'Invoices appear after your registration with Vernyr'); return req.c.student; };
 router.get('/invoices', h(async (req, res) => {
   const s = studentOf(req);
-  const b = await bank();
   const rows = [];
   for (const inv of await ServiceInvoice.find({ student_id: s._id, is_deleted: false, status: { $ne: 'Cancelled' } }).sort({ createdAt: -1 })) {
     const sub = await PaymentSubmission.findOne({ invoice_id: inv._id, is_deleted: false }).sort({ createdAt: -1 }).select('status utr reject_reason createdAt').lean();
@@ -202,8 +201,7 @@ router.get('/invoices', h(async (req, res) => {
       receipt_no: inv.receipt_no ?? null, student_code: inv.student_code, overdue: inv.status === 'Unpaid' && inv.due_date < istDate(),
       last_proof: sub ? { status: sub.status, utr: sub.utr, reject_reason: sub.reject_reason, created_at: sub.createdAt } : null, upi_link: link, upi_qr: link ? await QRCode.toDataURL(link, { margin: 1, width: 220 }) : null });
   }
-  res.json({ rows, bank: b ? { account_name: b.account_name, bank_name: b.bank_name, account_no: b.account_no, ifsc: b.ifsc, account_type: b.account_type || null,
-    branch: [b.branch, b.city, b.state, b.pin].filter(Boolean).join(', ') || null, upi_id: b.upi_id || null } : null });
+  res.json({ rows, bank: bankOut(await bank()) });
 }));
 const myInv = async (req: PortalRequest) => {
   const s = studentOf(req);
@@ -221,21 +219,10 @@ router.get('/invoices/:id/receipt.pdf', h(async (req, res) => {
 router.post('/invoices/:id/proof', upload.single('receipt'), h(async (req, res) => {
   writable(req.c);
   const { s, inv } = await myInv(req);
-  const b = req.body ?? {};
-  if (inv.status === 'Paid') throw bad('This invoice is already paid.');
-  if (inv.status === 'Cancelled') throw bad('This invoice was cancelled.');
-  if (inv.status === 'Proof submitted') throw bad('A payment proof for this invoice is already waiting for confirmation.');
-  const errors: Record<string, string> = {};
-  const utr = clean(b.utr, 60);
-  if (!utr || utr.length < 6) errors.utr = 'Enter the UTR / transaction number from your bank or UPI app';
-  if (!b.payment_date) errors.payment_date = 'Required'; else if (b.payment_date > istDate()) errors.payment_date = 'Cannot be in the future';
-  if (!b.mode) errors.mode = 'Required';
-  if (!req.file) errors.receipt = 'Upload the payment screenshot or bank receipt';
-  if (Object.keys(errors).length) throw bad('Please fix the highlighted fields', { errors });
-  if (await PaymentSubmission.exists({ utr, is_deleted: false, status: { $ne: 'Rejected' } })) throw fieldErr('utr', 'This UTR / transaction number was already submitted.');
+  const p = await readProof(inv, req.body ?? {}, req.file), utr = p.utr;
   const up = await studentUpload(req, s, { typeName: 'Payment receipt', title: `Payment proof ${inv.invoice_no}`, allowVerified: true });
-  const x = await PaymentSubmission.create({ student_id: s._id, payment_for: (kindOf(inv) as Any).payment_for, application_id: inv.application_id, amount: inv.total, currency: 'INR', payment_date: b.payment_date,
-    mode: clean(b.mode, 40), reference_no: `${inv.invoice_no} / UTR ${utr}`, utr, invoice_id: inv._id, document_id: oid(up.document_id), note: clean(b.note, 500), status: 'Submitted' });
+  const x = await PaymentSubmission.create({ student_id: s._id, payment_for: (kindOf(inv) as Any).payment_for, application_id: inv.application_id, amount: inv.total, currency: 'INR', payment_date: p.payment_date,
+    mode: p.mode, reference_no: `${inv.invoice_no} / UTR ${utr}`, utr, invoice_id: inv._id, document_id: oid(up.document_id), note: p.note, status: 'Submitted' });
   inv.status = 'Proof submitted'; await inv.save();
   await studentTimeline(s._id, null, 'payment', `Student submitted a payment proof for invoice ${inv.invoice_no} (UTR ${utr})`);
   await notifyStaff(req.c, 'payment_proof', `Payment proof for invoice ${inv.invoice_no} from ${displayName(req.c)} (INR ${inv.total.toLocaleString('en-IN')})`, `/students/${s._id}/fees`);

@@ -227,12 +227,18 @@ async function main() {
   const otherApp = await Application.create({ application_code: 'A-SMOKE-2', student_id: other2._id, stage: 'conditional_offer', source_channel: 'portal' });
   const otherCom = await AgentCommission.create({ agent_id: ag2._id, title: 'x', amount: 1, currency: 'EUR', status: 'Paid', file: { url: 'https://example.com/a.pdf', name: 'a.pdf' }, created_by: boss._id });
   const otherChat = await AgentMessage.create({ agent_id: ag2._id, sender: 'agent', sender_name: 'Two', student_id: other2._id, body: 'private', attachments: [{ url: 'https://example.com/b.pdf', name: 'b.pdf' }], sent_at: verified });
+  const { AgentInvoice, ServiceInvoice } = require(ROOT + '/src/models/Invoice');
+  const invBase = { fy: '26-27', description: 'x', taxable: 100, total: 118, igst: 18, supply_type: 'inter', invoice_date: '2026-04-01', due_date: '2026-04-08' };
+  const otherInv = await AgentInvoice.create({ ...invBase, invoice_no: 'AGT/T/2', agent_id: ag2._id, agent_code: 'AG-Two', proofs: [{ utr: 'UTR-PRIVATE', file: { url: 'https://example.com/c.pdf', name: 'c.pdf' } }] });
+  const ownInv = await AgentInvoice.create({ ...invBase, invoice_no: 'AGT/T/1', agent_id: ag1._id, agent_code: 'AG-One' });
+  const studentInv = await ServiceInvoice.create({ ...invBase, invoice_no: 'LE-SF/T/1', student_id: bob._id, student_code: 'x' });
   const a1 = (u, o) => api('/api/agent' + u, o, t1);
   const ownOk = await a1('/students/' + own1._id);
   check('an agent opens their own student', ownOk.status === 200, 'status ' + ownOk.status);
   check('the agent portal never shows the LE- code prefix', !/LE-/.test(await ownOk.text()));
   const agentReads = ['/students/' + other2._id, `/students/${other2._id}/documents`, `/students/${other2._id}/information`, `/students/${other2._id}/applications`, '/applications/' + otherApp._id, '/students/' + bob._id,
     `/students/${own1._id}/documents/${bobDoc._id}/file`, `/commission/${otherCom._id}/file`, '/chat/files/' + otherChat.attachments[0]._id, '/chat/' + other2._id, '/chat/' + bob._id];
+  for (const x of [otherInv, studentInv]) agentReads.push(`/invoices/${x._id}/invoice.pdf`, `/invoices/${x._id}/receipt.pdf`);
   const agentGot = []; for (const u of agentReads) agentGot.push((await a1(u)).status);
   check("an agent cannot open another agent's or Vernyr's own student, files, chat or commission", agentGot.every((x) => x === 404), agentGot.join(' '));
   const agentWrites = [['PUT', `/students/${other2._id}/information/personal`, {}], ['POST', `/students/${other2._id}/applications`, { agreed: [true, true, true, true] }], ['POST', '/chat', { student_id: other2._id, body: 'x' }], ['POST', `/applications/${otherApp._id}/offer`, { answer: 'accept', confirm: true }]];
@@ -248,7 +254,10 @@ async function main() {
   check('student and staff tokens are refused by the agent portal', intoAgent.every((x) => x === 401), intoAgent.join(' '));
   const fakeType = await api('/api/agent/me', {}, jwt.sign({ aid: String(ag1._id) }, process.env.JWT_SECRET));
   check('a token without the agent type is refused', fakeType.status === 401, 'status ' + fakeType.status);
-  const unsigned = []; for (const u of ['/students', '/dashboard', '/courses', '/commission', '/commission-structure', '/chat']) unsigned.push((await api('/api/agent' + u, {}, t3)).status);
+  const proofTo = []; for (const x of [otherInv, studentInv]) { const f = new FormData(); f.append('utr', 'UTR123456'); proofTo.push((await fetch(BASE + `/api/agent/invoices/${x._id}/proof`, { method: 'POST', headers: { Authorization: 'Bearer ' + t1 }, body: f })).status); }
+  const ownList = await json(await a1('/invoices'));
+  check("an agent sees only their own invoices and cannot send a proof for another's", proofTo.every((x) => x === 404 || x === 503) && ownList.rows.length === 1 && ownList.rows[0].id === String(ownInv._id), proofTo.join(' '));
+  const unsigned = []; for (const u of ['/students', '/dashboard', '/courses', '/commission', '/commission-structure', '/chat', '/invoices']) unsigned.push((await api('/api/agent' + u, {}, t3)).status);
   check('nothing opens before the agent signs the Declaration & Consent', unsigned.every((x) => x === 428), unsigned.join(' '));
   // called directly: without file storage the route answers 503 before it looks at the code
   const SIGN = require(ROOT + '/src/services/agentSign');
@@ -276,7 +285,8 @@ async function main() {
   check('a counsellor cannot read the bank account of an agent', !!bossLogin.token && bankStaff.every(refused), bankStaff.join(' '));
   // ag1's counsellor is not Cara
   const caraAgents = await json(await api('/api/agents', {}, c.token));
-  const caraOne = []; for (const u of ['', '/chat', '/chat/general', '/chat/' + own1._id, '/agreement.pdf']) caraOne.push((await api(`/api/agents/${ag1._id}${u}`, {}, c.token)).status);
+  const caraOne = []; for (const u of ['', '/chat', '/chat/general', '/chat/' + own1._id, '/agreement.pdf', '/invoices']) caraOne.push((await api(`/api/agents/${ag1._id}${u}`, {}, c.token)).status);
+  for (const [m, u] of [['GET', 'invoice.pdf'], ['POST', 'paid'], ['POST', 'reject'], ['POST', 'cancel']]) caraOne.push((await api(`/api/agent-invoices/${ownInv._id}/${u}`, { method: m, ...(m === 'POST' ? { body: JSON.stringify({ reason: 'x', mode: 'UPI', payment_date: '2026-04-02' }) } : {}) }, c.token)).status);
   check("a counsellor does not see another counsellor's agents", caraAgents && caraAgents.rows.length === 0 && caraOne.every(refused), caraOne.join(' '));
   const req1 = await Agent.findOne({ email: 'ask@example.com' });
   const staffWrites = []; for (const [method, u] of [['POST', '/agents'], ['POST', `/agents/${req1._id}/approve`], ['POST', `/agents/${ag1._id}/suspend`], ['POST', '/commission-structure'], ['DELETE', '/agent-commissions/' + otherCom._id]])
