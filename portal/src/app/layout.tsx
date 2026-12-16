@@ -1,24 +1,10 @@
 import type { Metadata, Viewport } from 'next';
-import { Instrument_Serif, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 
-/** The auth screens borrow the marketing site's editorial type. */
-const instrument = Instrument_Serif({
-  variable: '--font-instrument',
-  subsets: ['latin'],
-  weight: '400',
-  style: ['normal', 'italic'],
-  display: 'swap',
-});
-const monoFace = JetBrains_Mono({
-  variable: '--font-mono-face',
-  subsets: ['latin'],
-  weight: ['400', '500'],
-  display: 'swap',
-});
 import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { InstallPrompt } from '@/components/InstallPrompt';
+import { apiOrigin } from '@/lib/config';
 
 export const metadata: Metadata = {
   title: 'Vernyr — My Journey',
@@ -45,8 +31,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${instrument.variable} ${monoFace.variable} h-full`}
+      className="h-full"
     >
+      <head><link rel="preconnect" href={apiOrigin} crossOrigin="anonymous" /></head>
       <body suppressHydrationWarning className="h-full antialiased bg-base text-t1">
         <ThemeProvider>
           <ToastProvider>

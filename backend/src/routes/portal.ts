@@ -62,19 +62,21 @@ const docStatus = async (s: { _id: unknown } | null, rx: RegExp) => {
 // ---------- me / ping ----------
 async function meOut(r: PortalRequest) {
   const { su, c } = r;
+  const [miss, referral, zip, idle] = await Promise.all([CONSENT.missing(su._id), getSetting('referral_enabled'), getSetting('zip_download'), getSetting('portal_idle_min')]);
   return { id: String(su._id), name: displayName(c), first_name: c.student?.first_name ?? c.lead?.first_name ?? '', code: studentCode(c), account_type: c.student ? 'student' : 'lead',
     email: su.email ?? null, email_verified: !!su.emailVerifiedAt, phone: su.phone ? `${su.countryCode ?? ''} ${su.phone}`.trim() : null, mobile_verified: !!su.mobileVerifiedAt, status: su.status,
     read_only: c.readOnly, profile_submitted: !!su.profileSubmittedAt, has_photo: !!su.avatar, language: su.language ?? 'en', referral_code: su.referralCode ?? null,
-    needs_consent: (await CONSENT.missing(su._id)).length > 0, missing_consents: await CONSENT.missing(su._id), is_minor: !!guardianOf(c),
-    settings: { referral: (await getSetting('referral_enabled')) !== '0', zip: (await getSetting('zip_download')) !== '0', idle_min: Number(await getSetting('portal_idle_min')) || 60 } };
+    needs_consent: miss.length > 0, missing_consents: miss, is_minor: !!guardianOf(c),
+    settings: { referral: referral !== '0', zip: zip !== '0', idle_min: Number(idle) || 60 } };
 }
 const guardianOf = (c: Ctx) => ((c.su.flags as Any)?.guardian ?? (c.lead as Any)?.signup?.guardian ?? null) as { name?: string; relation?: string; email?: string } | null;
 router.get('/me', h(async (req, res) => {
   const c = req.c;
-  res.json({ ...(await meOut(req)), preview: req.preview, completion: await completion(c),
-    unread_notifications: await Notification.countDocuments({ userId: req.su._id, read: false }),
-    unread_chat: c.student ? await chatUnread({ student_id: c.student._id as Types.ObjectId }, 'student') : c.lead ? await chatUnread({ lead_id: c.lead._id as Types.ObjectId }, 'student') : 0,
-    pending_deletion: !!(await AccountDeletionRequest.exists({ student_user_id: req.su._id, status: 'Requested' })) });
+  const [me, compl, unread, chat, deletion] = await Promise.all([meOut(req), completion(c),
+    Notification.countDocuments({ userId: req.su._id, read: false }),
+    c.student ? chatUnread({ student_id: c.student._id as Types.ObjectId }, 'student') : c.lead ? chatUnread({ lead_id: c.lead._id as Types.ObjectId }, 'student') : 0,
+    AccountDeletionRequest.exists({ student_user_id: req.su._id, status: 'Requested' })]);
+  res.json({ ...me, preview: req.preview, completion: compl, unread_notifications: unread, unread_chat: chat, pending_deletion: !!deletion });
 }));
 router.post('/ping', h(async (_req, res) => { res.json({ ok: true, idle_min: Number(await getSetting('portal_idle_min')) || 60 }); }));
 
@@ -335,13 +337,16 @@ const sanitize = (x?: string) => String(x ?? '').replace(/<script[\s\S]*?<\/scri
 router.get('/dashboard', h(async (req, res) => {
   const { c, su } = req;
   const s = c.student;
-  const N = await workNames();
   const today = istDate(), d30 = addDays(today, 30);
+  const [N, compl, jour, card, requestsOpen, savedCount, updates] = await Promise.all([workNames(), completion(c), journey(c), counsellorCard(c),
+    ApplicationRequest.countDocuments({ student_user_id: su._id, status: { $in: REQUEST_OPEN }, is_deleted: false }),
+    SavedCourse.countDocuments({ student_user_id: su._id, removed_at: null }),
+    Notification.find({ userId: su._id }).sort({ createdAt: -1 }).limit(10).lean()]);
   const out: Any = { name: displayName(c), first_name: s?.first_name ?? c.lead?.first_name ?? '', account_type: s ? 'student' : 'lead', code: studentCode(c), read_only: c.readOnly,
-    completion: await completion(c), journey: await journey(c), ...(await counsellorCard(c)), profile_submitted: !!su.profileSubmittedAt, email_verified: !!su.emailVerifiedAt };
-  out.requests_open = await ApplicationRequest.countDocuments({ student_user_id: su._id, status: { $in: REQUEST_OPEN }, is_deleted: false });
-  out.saved_count = await SavedCourse.countDocuments({ student_user_id: su._id, removed_at: null });
-  out.updates = (await Notification.find({ userId: su._id }).sort({ createdAt: -1 }).limit(10).lean()).map((n) => ({ id: String(n._id), title: n.title, link: n.link ?? null, is_read: n.read, created_at: n.createdAt }));
+    completion: compl, journey: jour, ...card, profile_submitted: !!su.profileSubmittedAt, email_verified: !!su.emailVerifiedAt };
+  out.requests_open = requestsOpen;
+  out.saved_count = savedCount;
+  out.updates = updates.map((n) => ({ id: String(n._id), title: n.title, link: n.link ?? null, is_read: n.read, created_at: n.createdAt }));
   const dl: Any[] = [];
   if (s) {
     const apps = await Application.find({ student_id: s._id, is_deleted: false }).sort({ updatedAt: -1 });
