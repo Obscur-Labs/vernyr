@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { GET, POST, PUT } from '@/le/api';
+import { useTabInView } from '@/le/phone';
 import { Modal, openOverlay, showError, toast } from '@/le/ui';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -118,6 +119,7 @@ function Appointments() {
   const q = useSearchParams();
   const tab = q.get('tab') || 'requests';
   const all = q.get('scope') === 'all';
+  const tabRow = useTabInView(tab);
   const [d, setD] = useState<Any | null>(null);
   const load = useCallback(() => GET('/appointments' + (all ? '?scope=all' : '')).then(setD).catch(showError), [all]);
   useEffect(() => { load(); }, [load]);
@@ -132,7 +134,7 @@ function Appointments() {
     <>
       <div className="page-head"><div><h1>Appointments</h1><div className="sub">Students ask for a meeting in your free hours (online or at the office) with a reason. You accept or decline.</div></div><span className="grow" />
         {d?.can_all ? <Link className={`btn sm ${all ? 'primary' : ''}`} href={href(tab, !all)}>{all ? 'All counsellors' : 'Show all counsellors'}</Link> : null}</div>
-      <div className="seg-tabs" style={{ marginBottom: 14 }}>{tabs.map(([k, l]) => <Link key={k} href={href(k)} className={k === tab ? 'on' : ''}>{l}</Link>)}</div>
+      <div ref={tabRow} className="seg-tabs" style={{ marginBottom: 14 }}>{tabs.map(([k, l]) => <Link key={k} href={href(k)} className={k === tab ? 'on' : ''}>{l}</Link>)}</div>
       {tab === 'hours' ? <Hours /> : !d ? <div className="empty">Loading...</div> : list.length ? <div className="ap-list">{list.map((r) => <Card key={r.id} r={r} reload={load} />)}</div> : (
         <div className="card"><div className="bd empty">{tab === 'requests' ? 'No new requests.' : tab === 'upcoming' ? 'No upcoming meetings.' : 'Nothing here yet.'}
           {tab !== 'past' ? <> <Link href="/appointments?tab=hours">Set your meeting hours</Link> so students can book.</> : null}</div></div>
