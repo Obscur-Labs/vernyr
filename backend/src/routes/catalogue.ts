@@ -13,6 +13,7 @@ import { audit } from '../models/Audit';
 import { bad, fieldErr, forbidden, notFound, handle, isAdmin, need, oid, clean, num, istDate, addDays, escRx, timeline, userNames, nameIn, fullName } from '../services/crm';
 import { loadStudent } from '../services/students';
 import { checkFile } from '../services/files';
+import { readWorkbook } from '../services/excel';
 import { TESTS, MONTHS, nextUniCode, defaultsOf, cleanDefaults, applyDefaults, masterIntakes, readIntake, upcoming, yearOf, intakeRows, intakesOf, normDate, saveCourse, setFollow, setStatus, logoOf } from '../services/catalogue';
 import { courseDetail, searchCourses, searchFilters } from '../services/courseSearch';
 import { shortlistWarnings, workNames } from './work';
@@ -377,8 +378,7 @@ router.post('/admin/catalogue/universities/:id/import/:mode(preview|commit)', up
   const u = await uniOf(req.params.id);
   if (!req.file) throw bad('Choose the Excel file');
   if (!/\.xlsx$/i.test(req.file.originalname)) throw bad('Upload the .xlsx file of this university');
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(req.file.buffer as unknown as ArrayBuffer);
+  const wb = await readWorkbook(req.file.buffer);
   const a = await analyse(u, wb);
   const commit = req.params.mode === 'commit';
   const publish = yes(req.body?.publish); // empty Status = Published for new and Draft courses
@@ -606,8 +606,7 @@ async function analyseBulk(wb: ExcelJS.Workbook) {
 router.post('/admin/catalogue/bulk/import/:mode(preview|commit)', upload.single('file'), handle(async (req, res) => {
   if (!req.file) throw bad('Choose the Excel file');
   if (!/\.xlsx$/i.test(req.file.originalname)) throw bad('Upload an .xlsx file');
-  const wb = new ExcelJS.Workbook();
-  try { await wb.xlsx.load(req.file.buffer as unknown as ArrayBuffer); } catch { throw bad('This file cannot be read. Save it in Excel as .xlsx and try again.'); }
+  const wb = await readWorkbook(req.file.buffer);
   const { plans, other } = await analyseBulk(wb);
   const commit = req.params.mode === 'commit', publish = yes(req.body?.publish);
   const batchId = new Types.ObjectId();

@@ -14,6 +14,7 @@ import { uploadBuffer } from '../config/cloudinary';
 import { HttpError, bad, clean, fieldErr, handle, isEmail, istDate, num, oid, safeHtml } from '../services/crm';
 import { fmtDate } from '../services/invoicePdf';
 import { checkFile } from '../services/files';
+import { readWorkbook } from '../services/excel';
 import { notify, notifyAdmins } from '../services/tasks';
 import { staffEmail } from '../services/uemail';
 import { logoOf } from '../services/catalogue';
@@ -369,7 +370,7 @@ async function readBulk(file: Express.Multer.File) {
     return { courses: lines.slice(1).map((l, i) => ({ ...Object.fromEntries(split(l).map((v, k) => [head[k], v])), __row: i + 2 })) as Any[], intakes: [] as Any[], english: [] as Any[] };
   }
   if (ext !== 'xlsx') throw bad('Upload an .xlsx or .csv file');
-  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(file.buffer as never);
+  const wb = await readWorkbook(file.buffer);
   const sheet = (n: string) => { const ws = wb.getWorksheet(n); if (!ws) return [] as Any[]; const rows: Any[] = []; let head: string[] | null = null;
     ws.eachRow({ includeEmpty: false }, (row, i) => { const vals: unknown[] = []; for (let c = 1; c <= ws.columnCount; c++) { let v: any = row.getCell(c).value; if (v && typeof v === 'object' && !(v instanceof Date)) v = v.text || v.result || v.hyperlink || ''; vals.push(v ?? ''); }
       if (!head) head = vals.map((x) => String(x).trim()); else rows.push({ ...Object.fromEntries(head.map((k, j) => [k, vals[j]])), __row: i }); }); return rows; };
