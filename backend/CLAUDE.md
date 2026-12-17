@@ -6,7 +6,7 @@ The client's model (`legacy/server/routes/uni_catalogue.js`, `portal/catalogue.j
 
 - A university has a University ID `<country code>-001` and `course_defaults`: intakes with opening date and deadline, English tests, application fee, minimum academic requirement. **Every course follows them** unless it sets `own_intakes` / `own_english` / `own_app_fee` / `own_academic`. Changing the settings re-applies them (`applyDefaults`).
 - A course has a Course ID `<University ID>-0001`, embedded `intakes`, `english` and `academic`, and a status. Students only ever see `Published` courses, and a course is only published when `missingForPublish()` finds nothing missing.
-- Courses are uploaded **one university at a time**: download that university's Excel, change it, upload it again. A file of another university is refused, and the upload always previews before it commits.
+- Courses are uploaded **one university at a time** (download that university's Excel, change it, upload it again; a file of another university is refused) or **all in one Excel** (`/admin/catalogue/bulk/*`: sheets Universities, Intakes, English tests, Courses; it creates new universities too). Both preview before they commit, share `courseRows` and `saveRows`, keep the old value where a cell is empty, and delete nothing. In the all-in-one file an error in a university's own rows holds back that university and its courses.
 - `services/catalogue.ts` owns the IDs, settings, `saveCourse` (every change is written to `CourseChange`), search and the eligibility hint (a guide; the university decides).
 - Logos live on Cloudinary. `GET /api/logos/:id` is public and serves the logo or a coloured initials placeholder.
 
