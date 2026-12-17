@@ -73,7 +73,7 @@ Leave Framework, Install and Build on their defaults; each app's `vercel.json` o
 npm run bootstrap -- --live --super
 ```
 
-Staff log in only from one computer and one phone that the Super Admin approved, so without this account nobody gets into the CRM. The Super Admin signs in on `crm.vernyr.com/super`: email and password, the code from the email, then Google Authenticator (the QR code is shown at the first login). Lost phone: `npm run bootstrap -- --live --reset` with the email sets a new password and clears the authenticator.
+Staff log in only from one computer and one phone that the Super Admin approved, so without this account nobody gets into the CRM. The Super Admin signs in on `crm.vernyr.com/super`: email and password, the code from the email, then Google Authenticator (the QR code is shown at the first login). It opens the Admin console, `crm.vernyr.com/console`, which the CRM menu does not link to. Lost phone: `npm run bootstrap -- --live --reset` with the email sets a new password and clears the authenticator.
 
 **The first Admin of an existing database** was once made a Super Admin by the system itself, so it can no longer log in at `/login`. Create the separate Super Admin first, with another email address, then turn the old one into a normal Admin:
 

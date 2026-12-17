@@ -5,6 +5,7 @@
 Every staff screen is the client's, ported from `legacy/public/js/pages/` and living in the `app/(le)/` route group behind `le/Shell.tsx`. The rest of `app/` is ours: `login/` (a new device waits for approval), `super/` (the Super Admin: password, email code, Google Authenticator), `forgot/` (client-design sign-in screens), `dev/` (the local console), `not-found.tsx`.
 
 - `app/layout.tsx` holds the global providers (`ThemeProvider`, `ToastProvider`, `InstallPrompt`) used by the screens outside `(le)`.
+- `app/console/` is the Admin console, on its own at `/console`: `<Shell standalone>` (top bar only, no CRM menu), `noindex`, 404 for a counsellor without an approval flag. The Super Admin lands here after `/super`. **It is hidden on purpose: do not link to it from the CRM.** Only notifications that need an action there carry a link. What each person may do is still decided by the server (`services/console.ts`).
 - `app/(le)/layout.tsx` wraps every client screen in `Shell`: top bar (global search, bell, account menu), grouped sidebar, and Reports / Admin Settings below a separator, as in the client's `main.js`.
 - A page file exports only its default component. Anything shared goes into `le/`, or Next refuses the build.
 

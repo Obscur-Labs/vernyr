@@ -4,7 +4,7 @@ import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/stores/authStore';
-import api from '@/lib/api';
+import api, { afterLogin } from '@/lib/api';
 import { AuthShell, Notice, PasswordField, apiMessage, deviceKeys, keepDevice, sixDigits } from '@/components/auth/ClientAuth';
 
 type Step = { superStep?: 'email' | 'totp'; otpId?: string; masked?: string; ticket?: string; setup?: { secret: string; qr: string }; token?: string; user?: never; access?: never; device?: string };
@@ -36,7 +36,7 @@ function SuperLogin() {
       if (data.token && data.user) {
         keepDevice(data.device); localStorage.setItem('crm_door', 'super');
         setAuth(data.user, data.token, data.access ?? null);
-        router.push('/dashboard');
+        router.push(afterLogin('/console'));
       } else { setStep(data); setPassword(''); }
     } catch (err) { setCode(''); setError(apiMessage(err)); } finally { setBusy(false); }
   };

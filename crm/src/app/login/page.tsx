@@ -4,7 +4,7 @@ import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/stores/authStore';
-import api from '@/lib/api';
+import api, { afterLogin } from '@/lib/api';
 import { AuthShell, Notice, PasswordField, apiMessage, deviceKeys, keepDevice } from '@/components/auth/ClientAuth';
 
 type LoginResult = { token?: string; user?: never; access?: { permissions?: Record<string, { read?: boolean }> } };
@@ -32,7 +32,7 @@ function Login() {
       if (!data.access?.permissions?.dashboard?.read || !data.token || !data.user) { setError('Invalid login or password'); return; }
       localStorage.removeItem('crm_door');
       setAuth(data.user, data.token, data.access as never);
-      router.push('/dashboard');
+      router.push(afterLogin('/dashboard'));
     } catch (err) {
       const d = (err as { response?: { data?: { code?: string; device?: string } } }).response?.data;
       if (d?.code === 'device_pending') { keepDevice(d.device); if (waiting) setError('Not approved yet. Please ask the Super Admin.'); setWaiting(true); } else { setWaiting(false); setError(apiMessage(err)); }

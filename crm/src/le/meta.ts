@@ -3,7 +3,7 @@ import { GET } from './api';
 
 /** `state.me` / `state.meta` and the `M` helpers of the client's CRM (legacy/public/js/core.js). */
 
-export interface Me { id: string; name: string; username: string | null; email: string | null; role: 'admin' | 'counsellor' | 'manager'; role_name: string; has_photo: boolean; super_admin?: boolean; console: string[] }
+export interface Me { id: string; name: string; username: string | null; email: string | null; role: 'admin' | 'counsellor' | 'manager'; role_name: string; has_photo: boolean; super_admin?: boolean; console: string[]; finance?: boolean; signing_authority?: boolean; discount_approver?: boolean }
 export interface Opt { id: string; name: string; active?: boolean; [k: string]: unknown }
 export interface Stage { code: string; name: string; color?: string; sort: number }
 export interface Meta {

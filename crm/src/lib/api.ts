@@ -3,7 +3,15 @@ import { apiUrl } from './config';
 import { human, needsHuman } from './human';
 
 /** The Super Admin signs in on a page of their own. */
-export const loginPath = () => (localStorage.getItem('crm_door') === 'super' ? '/super' : '/login');
+export const loginPath = () => {
+  const at = window.location.pathname;
+  return (localStorage.getItem('crm_door') === 'super' ? '/super' : '/login') + (at.startsWith('/console') ? `?next=${encodeURIComponent(at)}` : '');
+};
+/** Where to go after signing in: only a console page may be asked for, any other value is ignored. */
+export const afterLogin = (fallback: string) => {
+  const next = new URLSearchParams(window.location.search).get('next') ?? '';
+  return /^\/console(\/[a-z-]+)?$/.test(next) ? next : fallback;
+};
 
 const api = axios.create({
   baseURL: apiUrl,
