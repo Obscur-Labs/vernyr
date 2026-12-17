@@ -140,6 +140,7 @@ Paths the API serves itself (`/api/logos/:id`, PDFs, `.ics`) need care: the apps
 
 ### Request hardening
 - `helmet`, `x-powered-by` off, `trust proxy` so `req.ip` is the caller and not Render's load balancer.
+- The five Next apps send their security headers from `next.config.ts` (the same list in each; the CRM also `noindex`). No page may be framed by another site.
 - `express-rate-limit` in `middleware/rateLimit.ts`: `loginLimiter` one limit per IP and one on IP **plus the credential tried**, 5 wrong logins (401, 423) in 15 minutes each; `formLimiter` for codes, invite links and password changes, counted apart, `signupLimiter`, `apiLimiter` as the backstop.
 - JSON bodies capped at 256 kb; uploads are multipart with their own 10 MB limit.
 - **A caught error never reaches the client**: `serverError()` / `handle()` log it and answer with a bare message.
@@ -147,7 +148,7 @@ Paths the API serves itself (`/api/logos/:id`, PDFs, `.ics`) need care: the apps
 - `scalar(req.query.x)` (`utils/query.ts`) and `oid()` before any query value lands in a filter.
 
 ```bash
-npm run test:security      # 128 checks; needs a local mongod, uses its own scratch db
+npm run test:security      # 129 checks; needs a local mongod, uses its own scratch db
 ```
 
 `backend/scripts/security-smoke.js` is the regression suite. Every check in it stands for a hole that was open in this codebase, so a failure is a return of one, not a style disagreement. Re-run it after any auth, permission or scoping change.

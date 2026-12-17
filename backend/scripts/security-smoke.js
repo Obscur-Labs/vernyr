@@ -193,6 +193,8 @@ async function main() {
   // ── Staff chat threads (the dump's messages module) ────────────────────────
   const intoThread = await api('/api/messages/send', { method: 'POST', body: JSON.stringify({ conversationId: String(bobThread._id), text: 'injected' }) }, a.token);
   check('POST /messages/send refuses a thread the caller is not in', refused(intoThread.status), 'status ' + intoThread.status);
+  const planted = await json(await api('/api/messages/' + bobThread._id, { method: 'POST', body: JSON.stringify({ text: 'x', type: 'file', fileUrl: 'https://res.cloudinary.com/x/raw/upload/v1/students/1/documents/1-passport.pdf', fileName: 'p.pdf' }) }, b.token));
+  check('a file link in a message body is not kept, so it is never signed', !!planted?._id && !(await m('Message').default.findById(planted._id)).fileUrl, JSON.stringify(planted).slice(0, 80));
   const readThread = await api('/api/messages/' + bobThread._id, {}, a.token);
   check('GET /messages/:conversationId refuses a foreign thread', refused(readThread.status), 'status ' + readThread.status);
   const s2s = await api('/api/messages/conversation', { method: 'POST', body: JSON.stringify({ participantId: String(bobLogin._id) }) }, a.token);
