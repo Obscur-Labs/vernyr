@@ -30,6 +30,23 @@ applyAccountBehaviour(AgentSchema as unknown as Schema);
 const Agent = mongoose.model<IAgent>('Agent', AgentSchema);
 export default Agent;
 
+/** People of the agent's own office, at most two (`slot`). The agent creates them and decides what they may do; commission, bank account and agreement are never among it. */
+export const STAFF_RIGHTS = ['students', 'documents', 'applications', 'chat', 'invoices'] as const;
+export type StaffRight = (typeof STAFF_RIGHTS)[number];
+export const MAX_STAFF = 2;
+export interface IAgentStaff extends Document {
+  agent_id: Types.ObjectId; slot: number; name: string; country_code: string; phone: string; email: string; password: string; rights: StaffRight[]; isActive: boolean;
+  lockedUntil?: Date; lastLoginAt?: Date; passwordChangedAt?: Date; sessionsEndedAt?: Date; /** notifications up to here were read */ newsSeenAt?: Date; createdAt: Date; comparePassword(candidate: string): Promise<boolean>;
+}
+const StaffSchema = new Schema<IAgentStaff>({
+  agent_id: { ...ref('Agent'), required: true }, slot: { type: Number, required: true, min: 1, max: MAX_STAFF }, name: { type: String, required: true, trim: true }, country_code: { type: String, default: '+91' }, phone: { type: String, required: true },
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true }, password: { type: String, required: true }, rights: { type: [String], enum: STAFF_RIGHTS, default: [] }, isActive: { type: Boolean, default: true },
+  lockedUntil: Date, lastLoginAt: Date, passwordChangedAt: Date, sessionsEndedAt: Date, newsSeenAt: Date,
+}, { timestamps: true });
+StaffSchema.index({ agent_id: 1, slot: 1 }, { unique: true });
+applyAccountBehaviour(StaffSchema as unknown as Schema);
+export const AgentStaff = mongoose.model<IAgentStaff>('AgentStaff', StaffSchema);
+
 /** The signed Agent Declaration & Consent. One PDF, made at signing; the record is never changed. `version` is the Declaration, `data.constitution_version` the Constitution accepted with it. */
 export interface IAgentSignedDocument extends Document {
   doc_code: string; agent_id: Types.ObjectId; version: string; content_hash: string; typed_name: string; file_key: string; pdf_sha256: string; signed_at: Date; data: Record<string, unknown>;
@@ -43,13 +60,13 @@ export const AgentSignedDocument = mongoose.model<IAgentSignedDocument>('AgentSi
 export interface IAgentConsent extends Document {
   agent_id: Types.ObjectId; student_id: Types.ObjectId; request_id?: Types.ObjectId; request_code?: string; application_code?: string; agent_name: string; signatory_name?: string; student_name: string; university?: string; course?: string; intake?: string;
   statements: string[]; documents: { document_id: Types.ObjectId; version_id?: Types.ObjectId; name: string; version_no?: number; file_name?: string; status?: string }[];
-  ip?: string; user_agent?: string; timezone?: string; seal: string; createdAt: Date;
+  sent_by?: string; ip?: string; user_agent?: string; timezone?: string; seal: string; createdAt: Date;
 }
 export const AgentConsent = mongoose.model<IAgentConsent>('AgentConsent', appendOnly(new Schema<IAgentConsent>({
   agent_id: { ...ref('Agent'), required: true, index: true }, student_id: { ...ref('Student'), required: true, index: true }, request_id: { ...ref('ApplicationRequest'), index: true }, request_code: String, application_code: String,
   agent_name: String, signatory_name: String, student_name: String, university: String, course: String, intake: String, statements: [String],
   documents: [{ _id: false, document_id: ref('StudentDocument'), version_id: Schema.Types.ObjectId, name: String, version_no: Number, file_name: String, status: String }],
-  ip: String, user_agent: String, timezone: String, seal: String,
+  sent_by: String, ip: String, user_agent: String, timezone: String, seal: String,
 }, { timestamps: { createdAt: true, updatedAt: false } }), 'consent records'));
 
 export const COMMISSION_STATUS = ['Pending', 'Approved', 'Paid'] as const;

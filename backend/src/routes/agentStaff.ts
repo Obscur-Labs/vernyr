@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { Types } from 'mongoose';
 import { authenticate, type AuthRequest } from '../middleware/auth';
 import { upload, requireCloudinary } from '../middleware/upload';
-import Agent, { AgentCommission, AgentMessage, AgentSignedDocument, COMMISSION_STATUS, CommissionRate, type IAgent } from '../models/Agent';
+import Agent, { AgentCommission, AgentMessage, AgentStaff, AgentSignedDocument, COMMISSION_STATUS, CommissionRate, type IAgent } from '../models/Agent';
 import Student from '../models/Student';
 import User from '../models/User';
 import { Application, StudentDocument } from '../models/Work';
@@ -58,7 +58,7 @@ router.get('/agents/:id', handle(async (req, res) => {
     StudentDocument.find({ student_id: { $in: ids }, is_deleted: false, status: 'Uploaded' }).select('student_id').lean()]);
   const count = (l: { student_id?: unknown }[], id: unknown) => l.filter((x) => String(x.student_id) === String(id)).length;
   const open = new Set(students.filter((s) => canSeeStudent(req, s)).map((s) => String(s._id)));
-  res.json({ ...row(a, names), bank: A.bankInfo(a), proofs_to_check: proofs, unread: unread.filter((m) => !m.student_id || open.has(String(m.student_id))).length,
+  res.json({ ...row(a, names), bank: A.bankInfo(a), staff: (await AgentStaff.find({ agent_id: a._id }).sort({ slot: 1 }).lean()).map((p) => ({ id: String(p._id), name: p.name, email: p.email, phone: `${p.country_code} ${p.phone}`, rights: p.rights, active: p.isActive, last_login_at: p.lastLoginAt ?? null })), proofs_to_check: proofs, unread: unread.filter((m) => !m.student_id || open.has(String(m.student_id))).length,
     students: students.map((s) => ({ id: String(s._id), code: s.student_code, name: fullName(s), email: s.email ?? null, phone: s.phone ?? null, status: s.status, counsellor: nameIn(names, s.primary_counsellor_id),
       applications: count(apps, s._id), open_requests: count(reqs, s._id), documents_to_check: count(docs, s._id), created_at: (s as unknown as { createdAt: Date }).createdAt, can_open: seesAll(req) || String(s.primary_counsellor_id) === req.user!.id })),
     agreement: signed ? { doc_code: signed.doc_code, version: signed.version, constitution_version: (signed.data as { constitution_version?: string }).constitution_version ?? null, typed_name: signed.typed_name, signed_at: signed.signed_at, sha256: signed.pdf_sha256, ip: (signed.data as { ip?: string }).ip ?? null, details: (signed.data as { details?: unknown }).details } : null, new_version: due?.again ? due : null,
@@ -76,7 +76,7 @@ router.post('/agents', handle(async (req, res) => {
   adminOnly(req);
   const b = req.body ?? {};
   const email = A.readEmail(b.email), d = A.readDetails(b, false), counsellor_id = await pickCounsellor(b.counsellor_id);
-  if (await Agent.exists({ email })) throw fieldErr('email', 'There is already an agent or a request with this email');
+  if ((await Agent.exists({ email })) || (await AgentStaff.exists({ email }))) throw fieldErr('email', 'There is already an agent or a request with this email');
   const a = new Agent({ ...d, name: d.signatory_name, email, city: clean(b.city, 80), counsellor_id, approved_by: req.user!.id, requested_at: new Date() });
   await A.issueInvite(a);
   await audit(req, 'Create', 'Agent', a._id, a.company_name);
@@ -121,7 +121,7 @@ router.put('/agents/:id', handle(async (req, res) => {
   if (email !== a.email) {
     if (!isAdmin(req)) throw fieldErr('email', 'Only an Admin can change the login email');
     if (!isEmail(email)) throw fieldErr('email', 'A valid email is required');
-    if (await Agent.exists({ email, _id: { $ne: a._id } })) throw fieldErr('email', 'Another agent uses this email');
+    if ((await Agent.exists({ email, _id: { $ne: a._id } })) || (await AgentStaff.exists({ email }))) throw fieldErr('email', 'Another agent uses this email');
     a.set({ email, sessionsEndedAt: new Date() });
     // an open link was sent to the old address, so it must stop working
     if (a.status === 'Invited') { a.set({ ...d, name: d.signatory_name }); await A.issueInvite(a); }

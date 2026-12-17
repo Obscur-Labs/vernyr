@@ -15,8 +15,8 @@ export type UserRole = 'admin' | 'counsellor' | 'manager' | 'student' | 'univers
 
 export const STAFF_ROLES: StaffRole[] = ['admin', 'counsellor', 'manager'];
 
-/** Every staff member, Admins included, signs in with a username. */
-export const EMAIL_LOGIN_ROLES: UserRole[] = []; // every staff member signs in with a username (Vernyr decision)
+/** Staff sign in with a username (or their email); only a Super Admin signs in with the email alone, plus two codes. */
+export const EMAIL_LOGIN_ROLES: UserRole[] = [];
 export const usesEmailLogin = (role: UserRole) => EMAIL_LOGIN_ROLES.includes(role);
 
 export { USERNAME_RE, blankToUndefined };
@@ -32,6 +32,8 @@ export interface IUser extends AccountBase, Document {
   reports_to?: mongoose.Types.ObjectId;
   /** Admin console (legacy admin5): Super Admin, flags, branch / team, routing data for the assignment engine. */
   is_super_admin?: boolean; finance?: boolean; signing_authority?: boolean; discount_approver?: boolean;
+  /** Google Authenticator of a Super Admin: the secret is encrypted, `totp_step` is the last code used. */
+  totp_enc?: string; totp_on?: boolean; totp_step?: number;
   branch_id?: mongoose.Types.ObjectId; team_id?: mongoose.Types.ObjectId; countries?: string[]; languages?: string[]; capacity?: number; leave?: { from: string; to: string; note?: string }[];
 }
 
@@ -45,6 +47,7 @@ const UserSchema = new Schema<IUser>(
     notify_email: { type: Schema.Types.Mixed },
     reports_to: { type: Schema.Types.ObjectId, ref: 'User' },
     is_super_admin: { type: Boolean, default: false }, finance: { type: Boolean, default: false }, signing_authority: { type: Boolean, default: false }, discount_approver: { type: Boolean, default: false },
+    totp_enc: { type: String, select: false }, totp_on: { type: Boolean, default: false }, totp_step: { type: Number, select: false },
     branch_id: { type: Schema.Types.ObjectId, ref: 'Branch' }, team_id: { type: Schema.Types.ObjectId, ref: 'Team' }, countries: { type: [String], default: undefined }, languages: { type: [String], default: undefined },
     capacity: { type: Number, default: 0 }, leave: { type: [{ _id: false, from: String, to: String, note: String }], default: undefined },
   },
@@ -52,8 +55,8 @@ const UserSchema = new Schema<IUser>(
 );
 
 UserSchema.pre('validate', function (next) {
-  if (usesEmailLogin(this.role)) {
-    if (!this.email) return next(new Error('Admin accounts sign in with an email address'));
+  if (this.is_super_admin) {
+    if (!this.email) return next(new Error('A Super Admin signs in with an email address'));
   } else if (!this.username) {
     return next(new Error('A username is required for this role'));
   }

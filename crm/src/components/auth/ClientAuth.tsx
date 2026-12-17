@@ -64,4 +64,11 @@ export function PasswordField(props: {
 export const apiMessage = (err: unknown, fallback = 'Something went wrong. Please try again.') =>
   (err as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback;
 
+const DEVICES = 'crm_devices';
+/** The keys of this browser, one per staff member who used it: the server knows by them that the Super Admin approved this system. They stay after logout. */
+export function deviceKeys(): string[] {
+  try { const l = JSON.parse(localStorage.getItem(DEVICES) ?? '[]'); return Array.isArray(l) ? l : []; } catch { return []; }
+}
+export const keepDevice = (key?: string) => { if (key) localStorage.setItem(DEVICES, JSON.stringify([key, ...deviceKeys()].slice(0, 30))); };
+
 export const sixDigits = (v: string) => v.replace(/\D/g, '').slice(0, 6);

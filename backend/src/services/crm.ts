@@ -34,9 +34,19 @@ export const me = (req: AuthRequest) => new mongoose.Types.ObjectId(req.user!.id
 export const oid = (v: unknown) => (typeof v === 'string' && mongoose.isValidObjectId(v) ? new mongoose.Types.ObjectId(v) : v instanceof mongoose.Types.ObjectId ? v : null);
 export const sid = (v: unknown) => (v ? String(v) : null);
 export const clean = (v: unknown, max = 500) => { const s = String(v ?? '').trim(); return s ? s.slice(0, max) : undefined; };
+const HTML_TAGS = new Set('b strong i em u p br hr ul ol li div span h3 h4 table thead tbody tr th td a'.split(' '));
+/** The only way typed HTML may reach a page: every tag is written anew, without its attributes; the rest becomes text. Links keep an https address. */
+export const safeHtml = (v: unknown) => String(v ?? '').replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, '').split(/(<\/?[a-z][^>]*>)/i).map((x, i) => {
+  if (i % 2 === 0) return x.replace(/&(?!#?\w+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const [, end, name] = x.match(/^<(\/?)([a-z][a-z0-9]*)/i)!, tag = name.toLowerCase();
+  if (!HTML_TAGS.has(tag)) return '';
+  const href = !end && tag === 'a' && x.match(/\shref\s*=\s*["']?(https:\/\/[^\s"'<>]+)/i)?.[1];
+  return href ? `<a href="${href}" target="_blank" rel="noopener noreferrer">` : `<${end}${tag}>`;
+}).join('');
 export const num = (v: unknown) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? undefined : Number(v));
 export const normPhone = (p: unknown) => { const d = String(p ?? '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : d || undefined; };
-export const isEmail = (e: unknown) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e ?? ''));
+/** One rule for every email, at sign-up and at the login alike. */
+export const isEmail = (e: unknown) => /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(String(e ?? ''));
 export const fullName = (s: { first_name?: string; middle_name?: string; last_name?: string }) => [s.first_name, s.middle_name, s.last_name].filter(Boolean).join(' ');
 export const escRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

@@ -49,7 +49,7 @@ function Signup() {
   };
 
   if (otp) {
-    return <OtpStep otpId={otp.id} masked={otp.masked} title="Verify your email" onBack={() => setOtp(null)}
+    return <OtpStep otpId={otp.id} masked={otp.masked} title="Verify your email" note="If you already have a Vernyr account, this email tells you how to log in." onBack={() => setOtp(null)}
       onDone={(d: SignedIn) => { setAuth(d.user, d.token, d.studentId); router.push('/dashboard'); }} />;
   }
 

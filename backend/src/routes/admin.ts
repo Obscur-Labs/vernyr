@@ -15,13 +15,15 @@ import { AuditLog, audit, allSettings, setSetting, DEFAULT_SETTINGS } from '../m
 import { nextStaffCode } from '../models/Timeline';
 import { USERNAME_RE } from '../models/accountFields';
 import { HttpError, bad, fieldErr, forbidden, handle, isAdmin, oid, clean, num, isEmail, normPhone, istDate, istDayStart, addDays, timeline, userNames, nameIn, fullName, maskPassport, fmtDateTime } from '../services/crm';
-import { passportOf, overallStage } from '../services/students';
+import { passportOf, releaseManager, overallStage } from '../services/students';
 import { notify } from '../services/tasks';
 import { stageList } from '../services/masters';
 import { passwordProblem } from '../services/passwords';
 import { invalidateUser } from '../services/access';
 import { credentialConflict } from '../services/accounts';
 import { mailReady, sendMail } from '../services/mailer';
+import { isSuper, needSuper } from '../services/console';
+import { unlockAccount } from '../services/loginGuard';
 import { env } from '../config/env';
 import { nextUniCode, nextCourseUid } from '../services/catalogue';
 import { EmailTemplate, EmailTemplateVersion, type IEmailTemplate } from '../models/Email';
@@ -39,28 +41,36 @@ const json = (o: unknown) => JSON.parse(JSON.stringify(o)) as Record<string, any
 const withId = (o: Record<string, unknown>) => ({ ...o, id: String(o._id), _id: undefined, __v: undefined, created_at: o.createdAt, updated_at: o.updatedAt });
 
 // ---------- users (staff log in with a username + password set by the Admin) ----------
-router.get('/users', handle(async (_req, res) => {
-  const users = await User.find().sort({ name: 1 }).lean();
+/** A Super Admin is a separate kind of account: an Admin cannot see or touch one. */
+async function target(req: AuthRequest) {
+  const u = oid(req.params.id) && (await User.findById(oid(req.params.id)).select('+password'));
+  if (!u || (u.is_super_admin && !(await isSuper(req)))) throw new HttpError(404, 'User not found');
+  return u;
+}
+router.use('/users/:id', (req, res, next) => handle(async (r) => { await target(r); next(); })(req as AuthRequest, res));
+router.get('/users', handle(async (req, res) => {
+  const sup = await isSuper(req);
+  const users = await User.find(sup ? {} : { is_super_admin: { $ne: true } }).sort({ name: 1 }).lean();
   const names = await userNames();
   res.json(await Promise.all(users.map(async (u) => ({
-    id: String(u._id), name: u.name, username: u.username ?? null, staff_code: u.staff_code ?? null, is_super_admin: false, email: u.email ?? '', mobile: u.phone ?? null,
+    id: String(u._id), name: u.name, username: u.username ?? null, staff_code: u.staff_code ?? null, is_super_admin: !!u.is_super_admin, email: u.email ?? '', mobile: u.phone ?? null,
     designation: u.designation ?? null, status: u.isActive === false ? 'inactive' : 'active', last_login_at: u.lastSeenAt ?? null, reports_to: u.reports_to ? String(u.reports_to) : null,
-    reports_to_name: nameIn(names, u.reports_to), locked_until: u.lockedUntil ?? null, created_at: u.createdAt, role: u.role, role_name: ROLES.find((r) => r.code === u.role)?.name ?? u.role,
+    reports_to_name: nameIn(names, u.reports_to), locked_until: u.lockedUntil ?? null, created_at: u.createdAt, role: u.role, role_name: u.is_super_admin ? 'Super Admin' : ROLES.find((r) => r.code === u.role)?.name ?? u.role, can_unlock: sup,
     students: await Student.countDocuments({ is_deleted: false, primary_counsellor_id: u._id }),
     leads: await Lead.countDocuments({ is_deleted: false, assigned_user_id: u._id, status: { $ne: 'Converted' } }),
     open_tasks: await Task.countDocuments({ is_deleted: false, assigned_to: u._id, status: { $in: ['Open', 'In progress'] } }),
     locked: !!(u.lockedUntil && u.lockedUntil > new Date()),
   }))));
 }));
-router.get('/roles', (_req, res) => res.json(ROLES.map((r) => ({ id: r.code, ...r }))));
+router.get('/roles', handle(async (req, res) => { const sup = await isSuper(req); res.json(ROLES.filter((r) => sup || r.code !== 'admin').map((r) => ({ id: r.code, ...r }))); }));
 
-async function userValidate(b: Record<string, any>, id?: unknown) { // eslint-disable-line @typescript-eslint/no-explicit-any
+async function userValidate(b: Record<string, any>, id?: unknown, superAdmin = false) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const errors: Record<string, string> = {};
   if (!clean(b.name)) errors.name = 'Full name is required';
   const un = String(b.username || '').trim().toLowerCase();
-  if (!USERNAME_RE.test(un)) errors.username = '3 to 32 characters: small letters, numbers, dot, dash or underscore';
+  if (!(superAdmin && !un) && !USERNAME_RE.test(un)) errors.username = '3 to 32 characters: small letters, numbers, dot, dash or underscore';
   const em = String(b.email || '').trim().toLowerCase();
-  if (em && !isEmail(em)) errors.email = 'Enter a valid email or leave it empty';
+  if (superAdmin ? !isEmail(em) : em && !isEmail(em)) errors.email = superAdmin ? 'A Super Admin logs in with the email' : 'Enter a valid email or leave it empty';
   if (!b.mobile || (normPhone(b.mobile) || '').length < 10) errors.mobile = 'Mobile is required';
   if (!ROLES.some((r) => r.code === b.role)) errors.role = 'Role is required';
   if (Object.keys(errors).length) throw bad('Please fix the highlighted fields', { errors });
@@ -70,6 +80,7 @@ async function userValidate(b: Record<string, any>, id?: unknown) { // eslint-di
 
 router.post('/users', handle(async (req, res) => {
   const b = req.body ?? {};
+  if (b.role === 'admin') await needSuper(req);
   await userValidate(b);
   const problem = passwordProblem(String(b.password || ''), 'staff', [b.username, b.email, b.name]);
   if (problem) throw bad('Please fix the highlighted fields', { errors: { password: problem } });
@@ -80,16 +91,18 @@ router.post('/users', handle(async (req, res) => {
   res.json({ id: String(u._id), username: u.username, staff_code });
 }));
 router.put('/users/:id', handle(async (req, res) => {
-  const u = oid(req.params.id) && (await User.findById(oid(req.params.id)));
-  if (!u) throw new HttpError(404, 'User not found');
+  const u = await target(req);
   const b = { name: u.name, username: u.username, email: u.email, mobile: u.phone, role: u.role, designation: u.designation, reports_to: u.reports_to ? String(u.reports_to) : '', ...req.body };
-  await userValidate(b, u._id);
-  if (String(u._id) === req.user!.id && b.role !== 'admin') throw bad('You cannot remove your own Admin role');
+  await userValidate(b, u._id, !!u.is_super_admin);
+  if (u.is_super_admin && b.role !== u.role) throw bad('A Super Admin is a separate account and has no other role');
+  if (u.role !== b.role && !(await isSuper(req))) throw fieldErr('role', 'Only a Super Admin can change a role');
+  if (u.role === 'admin' && String(u._id) !== req.user!.id && !(await isSuper(req))) throw bad('Only a Super Admin can change another Admin');
   const before = { name: u.name, email: u.email, role: u.role };
   const roleChanged = u.role !== b.role;
-  u.set({ name: clean(b.name, 100), username: String(b.username).trim().toLowerCase(), email: clean(b.email, 150)?.toLowerCase(), phone: clean(b.mobile, 20), role: b.role,
+  u.set({ name: clean(b.name, 100), username: String(b.username ?? '').trim().toLowerCase() || undefined, email: clean(b.email, 150)?.toLowerCase(), phone: clean(b.mobile, 20), role: b.role,
     designation: clean(b.designation, 100), reports_to: oid(b.reports_to) ?? undefined, ...(roleChanged ? { passwordChangedAt: new Date() } : {}) });
   await u.save();
+  if (roleChanged && before.role === 'manager') await releaseManager(u._id);
   invalidateUser(String(u._id));
   await audit(req, 'Update', 'User', u._id, u.username, before, { name: u.name, email: u.email, role: u.role });
   res.json({ ok: true });
@@ -104,9 +117,9 @@ async function workload(id: Types.ObjectId) {
 router.get('/users/:id/workload', handle(async (req, res) => { res.json(await workload(oid(req.params.id)!)); }));
 // deactivation forces the transfer of students, leads and open tasks (14.1)
 router.post('/users/:id/deactivate', handle(async (req, res) => {
-  const u = oid(req.params.id) && (await User.findById(oid(req.params.id)));
-  if (!u) throw new HttpError(404, 'User not found');
+  const u = await target(req);
   if (String(u._id) === req.user!.id) throw bad('You cannot deactivate yourself');
+  if (u.role === 'admin') await needSuper(req);
   const b = req.body ?? {};
   const need = await workload(u._id as Types.ObjectId);
   if (u.role === 'admin' && !(await User.exists({ role: 'admin', isActive: true, _id: { $ne: u._id } }))) throw bad('This is the last active Admin. Make another user an Admin first.');
@@ -141,37 +154,43 @@ router.post('/users/:id/deactivate', handle(async (req, res) => {
     await Task.updateMany({ is_deleted: false, assigned_to: u._id, status: { $in: ['Open', 'In progress'] } }, { assigned_to: oid(b.to_tasks) });
     await notify(oid(b.to_tasks), 'task_assigned', `${need.tasks} open task(s) transferred to you from ${u.name}`, '/tasks');
   }
+  if (u.role === 'manager') await releaseManager(u._id);
   u.set({ isActive: false, passwordChangedAt: new Date() }); await u.save();
   invalidateUser(String(u._id));
   await audit(req, 'Update', 'User', u._id, u.username, { status: 'active' }, { status: 'inactive', transfers: need });
   res.json({ ok: true, transferred: need });
 }));
 router.post('/users/:id/activate', handle(async (req, res) => {
-  await User.updateOne({ _id: oid(req.params.id) }, { isActive: true, $unset: { lockedUntil: 1 } });
+  const u = await target(req);
+  if (u.role === 'admin') await needSuper(req);
+  await User.updateOne({ _id: u._id }, { isActive: true });
   invalidateUser(req.params.id);
   await audit(req, 'Update', 'User', req.params.id, 'Activated', { status: 'inactive' }, { status: 'active' });
   res.json({ ok: true });
 }));
 // the Admin sets the new password (staff need no email); the user is signed out everywhere
 router.post('/users/:id/reset-password', handle(async (req, res) => {
-  const u = oid(req.params.id) && (await User.findById(oid(req.params.id)).select('+password'));
-  if (!u) throw new HttpError(404, 'User not found');
+  const u = await target(req);
+  if (u.role === 'admin' && String(u._id) !== req.user!.id) await needSuper(req);
   const pw = String(req.body?.password || '');
   const problem = passwordProblem(pw, 'staff', [u.username, u.email, u.name]);
   if (problem) throw bad(problem, { errors: { password: problem } });
-  u.set({ password: pw, passwordChangedAt: new Date(), failedLogins: 0 }); u.lockedUntil = undefined; await u.save();
+  u.set({ password: pw, passwordChangedAt: new Date() }); await u.save(); // a 24-hour lock stays until the Super Admin opens it
   invalidateUser(String(u._id));
   await audit(req, 'Update', 'User', u._id, u.username, null, { password_set_by_admin: true });
   res.json({ ok: true });
 }));
 router.post('/users/:id/force-logout', handle(async (req, res) => {
-  await User.updateOne({ _id: oid(req.params.id) }, { passwordChangedAt: new Date() });
+  const u = await target(req);
+  if (u.role === 'admin' && String(u._id) !== req.user!.id) await needSuper(req);
+  await User.updateOne({ _id: u._id }, { sessionsEndedAt: new Date() });
   invalidateUser(req.params.id);
   await audit(req, 'Update', 'User', req.params.id, 'Force logout');
   res.json({ ok: true });
 }));
 router.post('/users/:id/unlock', handle(async (req, res) => {
-  await User.updateOne({ _id: oid(req.params.id) }, { failedLogins: 0, $unset: { lockedUntil: 1 } });
+  await needSuper(req);
+  await unlockAccount(oid(req.params.id));
   await audit(req, 'Update', 'User', req.params.id, 'Unlocked');
   res.json({ ok: true });
 }));

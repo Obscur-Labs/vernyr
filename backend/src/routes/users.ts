@@ -9,6 +9,7 @@ import { clientError } from '../utils/mongoErrors';
 import PortalAccount from '../models/PortalAccount';
 import { credentialConflict } from '../services/accounts';
 import { serverError } from '../utils/httpError';
+import { oid } from '../services/crm';
 
 const router = Router();
 
@@ -36,9 +37,9 @@ async function withPresets(users: Record<string, unknown>[]) {
 }
 
 // GET /api/users — staff and partner accounts
-router.get('/', authenticate, can('members', 'read'), async (_req: AuthRequest, res: Response) => {
+router.get('/', authenticate, can('members', 'read'), async (req: AuthRequest, res: Response) => {
   try {
-    const users = await User.find({ ...STAFF_QUERY, isActive: true })
+    const users = await User.find({ ...STAFF_QUERY, isActive: true, ...(req.principal!.isSuper ? {} : { is_super_admin: { $ne: true } }) })
       .select('-password')
       .sort('name')
       .lean();
@@ -61,6 +62,10 @@ router.get('/counsellors', authenticate, can('students', 'read'), async (_req, r
 
 /** Fields that decide what an account can reach — never settable by its holder. */
 const PRIVILEGED_FIELDS = ['role', 'isActive', 'presetKey', 'permissions'] as const;
+/** The only fields this route writes. Everything else in the body (is_super_admin, finance, totp...) is ignored. */
+const EDITABLE_FIELDS = ['name', 'username', 'email', 'phone', 'avatar', ...PRIVILEGED_FIELDS] as const;
+/** Another Admin or a Super Admin is changed by a Super Admin only: with a new email the password could be reset. */
+const outOfReach = async (req: AuthRequest, id: string) => !req.principal!.isSuper && !!(await User.exists({ _id: oid(id), role: 'admin' }));
 
 /**
  * `members.update` let its holder mint an admin, including out of their own
@@ -74,8 +79,8 @@ async function guardSeatEscalation(
   presetKey?: unknown,
 ): Promise<boolean> {
   const wantsAdmin = role === 'admin' || String(presetKey ?? '') === 'admin';
-  if (!wantsAdmin || may(req, 'access', 'update')) return true;
-  res.status(403).json({ message: 'Granting the admin seat needs Roles & access' });
+  if (!wantsAdmin || req.principal!.isSuper) return true;
+  res.status(403).json({ message: 'Only a Super Admin can give the Admin role' });
   return false;
 }
 
@@ -158,8 +163,10 @@ router.put('/:id', authenticate, async (req: AuthRequest, res: Response) => {
   }
 
   try {
-    const { password, ...updateData } = req.body;
-    void password;   // password has its own endpoint — /api/auth/change-password
+    if (!isSelf && (await outOfReach(req, req.params.id))) { res.status(404).json({ message: 'User not found' }); return; }
+    // password has its own endpoint: /api/auth/change-password
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const updateData = Object.fromEntries(EDITABLE_FIELDS.filter((k) => body[k] !== undefined).map((k) => [k, body[k]])) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
     // Dropped rather than rejected: the profile form posts the whole record
     // back, so a self-update legitimately carries the caller's current seat.
@@ -169,6 +176,8 @@ router.put('/:id', authenticate, async (req: AuthRequest, res: Response) => {
       res.status(400).json({ message: 'A member is an admin or a counsellor' }); return;
     }
     if (!(await guardSeatEscalation(req, res, updateData.role as string | undefined, updateData.presetKey))) return;
+    // a change of role, also one's own, is the Super Admin's
+    if (updateData.role !== undefined && !req.principal!.isSuper && !(await User.exists({ _id: oid(req.params.id), role: updateData.role }))) { res.status(403).json({ message: 'Only a Super Admin can change a role' }); return; }
 
     // Credentials are unique across both collections. Without this a staff
     // member could take a student's username onto their own account, and the
@@ -226,6 +235,7 @@ router.delete('/:id', authenticate, can('members', 'delete'), async (req: AuthRe
     return;
   }
   try {
+    if (await outOfReach(req, req.params.id)) { res.status(404).json({ message: 'User not found' }); return; }
     const user = await User.findByIdAndUpdate(req.params.id, { isActive: false }, { new: true }).select('-password');
     if (!user) { res.status(404).json({ message: 'User not found' }); return; }
 

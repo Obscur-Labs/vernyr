@@ -7,8 +7,8 @@ import { AuthShell, Notice, apiMessage, sixDigits } from './ClientAuth';
 export type SignedIn = { token: string; user: never; studentId?: string };
 
 /** "We emailed a 6-digit code": first login and sign-up both end here. */
-export function OtpStep({ otpId, masked, title, onBack, onDone }: {
-  otpId: string; masked: string; title: string; onBack: () => void; onDone: (d: SignedIn) => void;
+export function OtpStep({ otpId, masked, title, note, onBack, onDone }: {
+  otpId: string; masked: string; title: string; note?: string; onBack: () => void; onDone: (d: SignedIn) => void;
 }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -37,7 +37,7 @@ export function OtpStep({ otpId, masked, title, onBack, onDone }: {
     <AuthShell>
       <form onSubmit={verify} noValidate>
         <h2>{title}</h2>
-        <p className="muted" style={{ margin: '0 0 16px' }}>We emailed a 6-digit code to <b>{masked}</b>. It is valid for 10 minutes. Check your spam folder if you do not see it.</p>
+        <p className="muted" style={{ margin: '0 0 16px' }}>We emailed a 6-digit code to <b>{masked}</b>. It is valid for 10 minutes. Check your spam folder if you do not see it.{note ? ` ${note}` : ''}</p>
         <Notice error={error} ok={ok} />
         <div className="f">
           <label htmlFor="code">6-digit code</label>

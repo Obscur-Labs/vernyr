@@ -11,6 +11,8 @@ import { isUserViewing, emitToThread } from '../socket';
 import { notify } from '../utils/notify';
 import { attachAccounts, findAccountById, lastSeenOf } from '../services/accounts';
 import { ownsStudentRow } from '../services/scope';
+import { checkFile } from '../services/files';
+import { bad } from '../services/crm';
 import { serverError } from '../utils/httpError';
 
 const router = Router();
@@ -245,6 +247,10 @@ router.post('/send-file', authenticate, can('chat', 'create'), requireCloudinary
 
   const fileName = req.file.originalname;
   const isVoice  = voice === 'true';
+  try {
+    if (!isVoice) checkFile(req.file);
+    else if (!/^audio\//.test(req.file.mimetype)) throw bad('Only a voice note can be sent here');
+  } catch (err) { res.status(400).json({ message: (err as Error).message }); return; }
 
   let asset;
   try {
@@ -726,18 +732,19 @@ router.post('/:conversationId', authenticate, can('chat', 'create'), async (req:
 
     // Spreading the body let a caller set readBy, reactions, senderName and
     // deletedForEveryone. Only the fields a message is actually composed of.
-    const { text, type, meta, replyTo, fileUrl, fileName } = req.body ?? {};
+    // A file comes only through /send-file: a link from the body would be signed by /message/:id/open.
+    const { text, type, meta, replyTo } = req.body ?? {};
     const message = await Message.create({
       conversationId: req.params.conversationId,
       senderId:       req.user!.id,
       senderName:     req.user!.name,
-      type, text, meta, replyTo, fileUrl, fileName,
+      type, text, meta, replyTo,
       readBy: [req.user!.id],
     });
 
     await Conversation.findByIdAndUpdate(req.params.conversationId, {
       lastMessage: {
-        text:      req.body.text || req.body.fileName || 'File',
+        text:      req.body.text || 'File',
         senderId:  req.user!.id,
         createdAt: new Date(),
       },

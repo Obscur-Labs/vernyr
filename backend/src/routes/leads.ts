@@ -3,7 +3,8 @@ import { linkOnConvert, autoInvite } from '../services/portal';
 import { trigger, fire } from '../services/email';
 import { getSetting, setSetting } from '../models/Audit';
 import { pick, record } from '../services/assign';
-import { fmtDateTime, fmtTime } from '../services/crm';
+import { managerFor } from '../services/students';
+import { fmtDateTime, fmtTime, isEmail } from '../services/crm';
 import mongoose from 'mongoose';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import Lead, { LeadActivity, LEAD_FLOW, LEVELS, type ILead, type LeadStatus } from '../models/Lead';
@@ -33,7 +34,6 @@ const seesAll = (req: AuthRequest) => ['admin', 'manager'].includes(req.user!.ro
 const oid = (v: unknown) => (typeof v === 'string' && mongoose.isValidObjectId(v) ? new mongoose.Types.ObjectId(v) : null);
 const clean = (v: unknown, max = 500) => { const s = String(v ?? '').trim(); return s ? s.slice(0, max) : undefined; };
 const normPhone = (p: unknown) => { const d = String(p ?? '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : d || undefined; };
-const isEmail = (e: unknown) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e ?? ''));
 const NAME_RE = /^[A-Za-z .]+$/;
 const leadName = (l: Pick<ILead, 'first_name' | 'last_name'>) => [l.first_name, l.last_name].filter(Boolean).join(' ');
 const TZ = 'Asia/Kolkata';
@@ -408,7 +408,7 @@ router.post('/:id/convert', handle(async (req, res) => {
   const s = await Student.create({
     student_code, lead_id: l._id, first_name: l.first_name, last_name: l.last_name, country_code: l.country_code, phone: l.phone, phone_normalised: l.phone_normalised,
     whatsapp: l.is_whatsapp ? l.phone : undefined, email: em, city: l.city, state: l.state, source_id: l.source_id, sub_agent_id: l.sub_agent_id,
-    primary_counsellor_id: counsellor, pinned_notes: l.notes_internal, status: 'Active',
+    primary_counsellor_id: counsellor, manager_id: (oid(req.body?.manager_id) && seesAll(req) && (await User.exists({ _id: oid(req.body.manager_id), role: 'manager', isActive: true })) ? oid(req.body.manager_id)! : await managerFor(counsellor)), pinned_notes: l.notes_internal, status: 'Active',
     prefs: { country_ids: l.interested_countries ?? [], course: l.course_interest, level: l.level, intake_id: l.intake_id, languages: [], aps_needed: null },
     assignment_history: [{ role_type: 'primary', to_user_id: counsellor, reason: `Converted from lead ${l.lead_code}`, changed_by: req.user!.id }],
     created_by: req.user!.id, updated_by: req.user!.id,

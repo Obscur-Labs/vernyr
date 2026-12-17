@@ -5,6 +5,7 @@ import { env } from '../config/env';
 import { setIo, getIo } from './emitter';
 import Conversation from '../models/Conversation';
 import { loadPrincipal, allows } from '../services/access';
+import { staffTokenOk, type StaffClaims } from '../middleware/auth';
 import { touchLastSeen } from '../services/accounts';
 
 /** userId → live socket ids (a user can have several tabs open) */
@@ -75,9 +76,9 @@ export function setupSocket(io: Server) {
     const token = socket.handshake.auth?.token as string | undefined;
     if (!token) return next(new Error('Authentication required'));
     try {
-      const { id } = jwt.verify(token, env.jwtSecret) as { id: string };
-      const principal = await loadPrincipal(id);
-      if (!principal?.isActive) return next(new Error('Account is not active'));
+      const t = jwt.verify(token, env.jwtSecret) as { id: string } & StaffClaims;
+      const principal = await loadPrincipal(t.id);
+      if (!principal?.isActive || !staffTokenOk(principal, t)) return next(new Error('Account is not active'));
       socket.data.userId = principal.id;
       next();
     } catch {

@@ -1,5 +1,7 @@
 import mongoose, { Types } from 'mongoose';
+import User from '../models/User';
 import Student, { type IStudent, type Academic, type Work } from '../models/Student';
+import Lead from '../models/Lead';
 import { Country, Intake } from '../models/Master';
 import { stageList } from './masters';
 import type { AuthRequest } from '../middleware/auth';
@@ -14,6 +16,19 @@ export function studentScope(req: AuthRequest): Record<string, unknown> {
 }
 export const canSeeStudent = (req: AuthRequest, s: Pick<IStudent, 'primary_counsellor_id'>) =>
   seesAll(req) || String(s.primary_counsellor_id ?? '') === req.user!.id;
+
+/** The manager for a new student: the one the counsellor reports to, or the only active manager. */
+export async function managerFor(counsellorId: unknown, not?: unknown): Promise<Types.ObjectId | undefined> {
+  const c = counsellorId ? await User.findById(counsellorId).select('reports_to').lean() : null;
+  const all = (await User.find({ role: 'manager', isActive: true, _id: { $ne: not ?? null } }).select('_id').lean()).map((m) => m._id as Types.ObjectId);
+  return all.find((m) => String(m) === String(c?.reports_to ?? '')) ?? (all.length === 1 ? all[0] : undefined);
+}
+
+/** A manager who leaves or gets another role hands the students over to the other manager, if there is exactly one. */
+export async function releaseManager(id: unknown) {
+  const next = await managerFor(undefined, id);
+  await Student.updateMany({ manager_id: id as Types.ObjectId }, next ? { manager_id: next } : { $unset: { manager_id: 1 } });
+}
 
 export async function loadStudent(req: AuthRequest, id: string) {
   const _id = oid(id);
@@ -38,6 +53,13 @@ export async function overallStage(studentId: Types.ObjectId) {
   if (!live.length) return name(apps[0].stage);
   const best = live.map((a) => st.find((s) => s.code === a.stage)).filter(Boolean).sort((a, b) => b!.sort - a!.sort)[0];
   return best ? ({ conditional_offer: 'Offer', unconditional_offer: 'Offer' } as Record<string, string>)[best.code!] ?? best.name : 'Registered';
+}
+
+/** A new counsellor also gets the applications, the open tasks of the old one and the linked lead. */
+export async function moveWork(s: Pick<IStudent, '_id' | 'lead_id'>, from: unknown, to: Types.ObjectId, tasks = true) {
+  await col('applications').updateMany({ student_id: s._id as Types.ObjectId, is_deleted: { $ne: true } }, { $set: { handled_by: to } });
+  if (tasks && from) await col('tasks').updateMany({ student_id: s._id as Types.ObjectId, assigned_to: from as Types.ObjectId, status: { $in: ['Open', 'In progress'] }, is_deleted: { $ne: true } }, { $set: { assigned_to: to } });
+  if (s.lead_id) await Lead.updateOne({ _id: s.lead_id }, { assigned_user_id: to });
 }
 
 const score = (r: Academic) => (r.score === null || r.score === undefined ? '-' : !r.score_type || r.score_type === '%' ? `${r.score}%` : `${r.score} CGPA`);
@@ -120,7 +142,7 @@ export async function header(s: IStudent) {
   ]);
   const counsellor = nameIn(names, s.primary_counsellor_id);
   return {
-    stage: await overallStage(s._id as Types.ObjectId), counsellor, application_user: counsellor, visa_user: counsellor,
+    stage: await overallStage(s._id as Types.ObjectId), counsellor, manager: nameIn(names, s.manager_id), application_user: counsellor, visa_user: counsellor,
     countries: (s.prefs?.country_ids ?? []).map((id) => countries.find((c) => String(c._id) === String(id))).filter(Boolean).map((c) => ({ id: String(c!._id), name: c!.name, code: c!.code })),
     intake: intake?.name ?? null, warnings: await warnings(s),
   };

@@ -25,7 +25,7 @@ function Login() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!ident.trim()) return setError('Enter your email or mobile');
+    if (!ident.trim()) return setError('Enter your email or username');
     setBusy(true); setError('');
     try {
       const { data } = await api.post('/auth/login', { identifier: ident.trim(), password, remember, app: 'portal' });
@@ -43,7 +43,7 @@ function Login() {
         <p className="muted" style={{ margin: '0 0 16px' }}>Log in to see your Vernyr file.</p>
         <Notice error={error} ok={params.get('reset') ? 'Your password has been changed. Please log in.' : undefined} />
         <div className="f">
-          <label htmlFor="id1">Email or mobile</label>
+          <label htmlFor="id1">Email or username</label>
           <input id="id1" autoComplete="username" inputMode="email" autoFocus value={ident} onChange={(e) => setIdent(e.target.value)} />
         </div>
         <PasswordField id="pw1" label="Password" value={password} onChange={setPassword} />

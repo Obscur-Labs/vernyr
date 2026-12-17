@@ -171,7 +171,7 @@ router.post('/admin/uni-users/:uid/:action', h(async (req, res) => {
     if (x.uniRole === 'admin' && u?.portal_status === 'Active' && !(await PortalAccount.exists({ role: 'university', universityId: x.universityId, uniRole: 'admin', status: 'Active', _id: { $ne: x._id } }))) throw bad('The last active University Admin cannot be deactivated.');
     x.set({ status: 'Inactive', sessionsEndedAt: new Date() }); await x.save(); invalidateUser(String(x._id));
   }
-  if (a === 'activate') { x.set({ status: x.lastLoginAt || x.pwHistory?.length ? 'Active' : 'Invited', lockedUntil: undefined, failedLogins: 0 }); await x.save(); }
+  if (a === 'activate') { x.set({ status: x.lastLoginAt || x.pwHistory?.length ? 'Active' : 'Invited' }); await x.save(); }
   if (a === 'logout') { x.sessionsEndedAt = new Date(); await x.save(); invalidateUser(String(x._id)); }
   if (a === 'resend') { if (x.status !== 'Invited') throw bad('This user already activated the account'); await issueInvite(x._id); }
   if (a === 'role') { if (!['admin', 'officer', 'viewer'].includes(req.body?.role)) throw fieldErr('role', 'Choose a role'); x.set({ uniRole: req.body.role, finance: req.body.role === 'admin' || bool(req.body.finance) }); await x.save(); }

@@ -21,9 +21,10 @@ export interface AccountRef {
   permissions?: unknown;
   passwordChangedAt?: Date;
   sessionsEndedAt?: Date;
+  isSuper: boolean;
 }
 
-const SUMMARY_FIELDS = 'name role username email avatar isActive studentId universityName presetKey permissions passwordChangedAt sessionsEndedAt';
+const SUMMARY_FIELDS = 'name role username email avatar isActive studentId universityName presetKey permissions passwordChangedAt sessionsEndedAt is_super_admin';
 
 const toRef = (doc: Record<string, unknown>, kind: AccountKind): AccountRef => ({
   kind,
@@ -40,6 +41,7 @@ const toRef = (doc: Record<string, unknown>, kind: AccountKind): AccountRef => (
   permissions: doc.permissions,
   passwordChangedAt: doc.passwordChangedAt as Date | undefined,
   sessionsEndedAt: doc.sessionsEndedAt as Date | undefined,
+  isSuper: kind === 'staff' && doc.is_super_admin === true,
 });
 
 /* ── Lookup ────────────────────────────────────────────────────────────── */
@@ -56,7 +58,7 @@ export async function findAccountById(id: string): Promise<AccountRef | null> {
   return null;
 }
 
-/** Sign-in lookup. */
+/** Sign-in lookup, by email or username only (the caller checks the form with `loginId`). */
 export async function findAccountByCredential(identifier: string) {
   const value = identifier.trim().toLowerCase();
   const query = { ...(value.includes('@') ? { email: value } : { username: value }), isActive: true };
@@ -66,14 +68,6 @@ export async function findAccountByCredential(identifier: string) {
 
   const portal = await PortalAccount.findOne(query).select('+password');
   if (portal) return { kind: 'portal' as const, doc: portal };
-
-  // students may also sign in with their mobile number
-  const digits = value.replace(/[\s()-]/g, '');
-  if (/^\+?\d{7,15}$/.test(digits)) {
-    const bare = digits.replace(/^\+/, '');
-    const byPhone = await PortalAccount.findOne({ phone: { $in: [digits, bare, `+${bare}`] }, isActive: true }).select('+password');
-    if (byPhone) return { kind: 'portal' as const, doc: byPhone };
-  }
 
   return null;
 }

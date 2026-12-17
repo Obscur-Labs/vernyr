@@ -4,13 +4,14 @@ import { use } from 'react';
 import Link from 'next/link';
 import { GET, POST } from '@/le/api';
 import { Stage } from '@/le/Applications';
-import { Kv, Loaded, openFile, useLoad, type Any } from '@/le/a';
+import { Kv, Loaded, may, openFile, useLoad, useMe, type Any } from '@/le/a';
 import { fmtDT, fmtDate, money } from '@/le/format';
 import { formModal, type Field } from '@/le/form';
-import { toast } from '@/le/ui';
+import { confirmBox, showError, toast } from '@/le/ui';
 
 export default function Application({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const chat = may(useMe((s) => s.me), 'chat');
   const st = useLoad(() => GET(`/applications/${id}`), [id]);
   return <Loaded state={st}>{(a) => {
     const answer = async (yes: boolean) => {
@@ -20,12 +21,16 @@ export default function Application({ params }: { params: Promise<{ id: string }
         save: (v) => POST(`/applications/${id}/offer`, { answer: yes ? 'accept' : 'decline', confirm: !!v.confirm, reason: v.reason }) });
       if (r) { toast(r.message, 'ok'); st.reload(); }
     };
+    const undo = async () => {
+      if (!(await confirmBox(`Take back the acceptance of the offer from ${a.university}?`))) return;
+      try { const r = await POST(`/applications/${id}/offer`, { answer: 'undo' }); toast(r.message, 'ok'); st.reload(); } catch (e) { showError(e); }
+    };
     const offer = ['conditional_offer', 'unconditional_offer'].includes(a.stage), accepted = a.offer_response === 'Accepted', fee = a.fee_instructions;
     const docs: Any[] = [...(a.offer_letter ? [{ id: a.offer_letter.id, name: 'Offer letter' }] : []), ...a.university_documents.filter((d: Any) => d.id !== a.offer_letter?.id)];
     const two = { gridTemplateColumns: '1fr 1fr' };
     return (
       <>
-        <div className="page-head"><div className="grow"><h1>{a.university}</h1><div className="sub">{a.course} · <Link href={`/students/${a.student_id}`}>{a.student}</Link> · App ID <b>{a.code}</b></div></div><Stage a={a} /><Link className="btn" href={`/chat?student=${a.student_id}&app=${a.id}`}>Chat</Link></div>
+        <div className="page-head"><div className="grow"><h1>{a.university}</h1><div className="sub">{a.course} · <Link href={`/students/${a.student_id}`}>{a.student}</Link> · App ID <b>{a.code}</b></div></div><Stage a={a} />{chat ? <Link className="btn" href={`/chat?student=${a.student_id}&app=${a.id}`}>Chat</Link> : null}</div>
         {offer && !accepted ? (
           <div className="card" style={{ marginBottom: 20 }}><div className="hd"><h2>There is an offer</h2></div><div className="bd">
             {a.offer_conditions ? <p style={{ whiteSpace: 'pre-line' }}><b>Conditions:</b> {a.offer_conditions}</p> : null}
@@ -33,7 +38,7 @@ export default function Application({ params }: { params: Promise<{ id: string }
             {a.accepted_elsewhere ? <div className="warn-box" style={{ marginBottom: 12 }}>An offer from {a.accepted_elsewhere} is already accepted for this intake.</div> : null}
             <div className="row">{a.can_accept ? <button className="btn primary" onClick={() => answer(true)}>Accept offer</button> : null}<button className="btn" onClick={() => answer(false)}>The student does not want it</button></div></div></div>
         ) : null}
-        {offer && accepted ? <div className="ok-box" style={{ marginBottom: 20 }}>This offer was accepted on {fmtDT(a.offer_response_at)}. Your counsellor tells the university.</div> : null}
+        {offer && accepted ? <div className="ok-box" style={{ marginBottom: 20 }}>This offer was accepted on {fmtDT(a.offer_response_at)}. Your counsellor tells the university.{a.can_undo_accept ? <> <button className="btn sm" onClick={undo}>Undo</button></> : null}</div> : null}
         <div className="a-two">
           <div className="card"><div className="hd"><h2>Progress</h2></div><div className="bd"><ul className="a-tl">{a.timeline.map((t: Any) => (
             <li key={t.code} className={t.done ? 'done' : t.current ? 'cur' : ''}><span className="dot" /><div className="grow"><b>{t.name}</b>{t.date ? <span className="small muted"> {fmtDate(t.date)}</span> : null}{t.text ? <div className="small">{t.text}</div> : null}{t.reason ? <div className="small">Reason: {t.reason}</div> : null}</div></li>

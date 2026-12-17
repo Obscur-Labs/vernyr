@@ -1,6 +1,7 @@
 import Preset from '../models/Preset';
 import User from '../models/User';
 import PortalAccount from '../models/PortalAccount';
+import { LoginDevice } from '../models/Security';
 import { findAccountById, type AccountKind } from './accounts';
 import {
   allPermissions,
@@ -32,6 +33,9 @@ export interface Principal {
   hasOverrides: boolean;
   passwordChangedAt?: Date;
   sessionsEndedAt?: Date;
+  isSuper: boolean;
+  /** Approved systems of a staff member: a token of any other one is refused. */
+  devices: string[];
 }
 
 /* ── Preset resolution ─────────────────────────────────────────────────── */
@@ -133,6 +137,8 @@ async function resolve(userId: string): Promise<Principal | null> {
     hasOverrides: Object.keys(overrides).length > 0,
     passwordChangedAt: account.passwordChangedAt,
     sessionsEndedAt: account.sessionsEndedAt,
+    isSuper: account.isSuper,
+    devices: account.kind === 'staff' ? (await LoginDevice.find({ account_id: account.id, status: 'Approved' }).select('_id').lean()).map((d) => String(d._id)) : [],
   };
 }
 

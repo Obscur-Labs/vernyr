@@ -10,6 +10,17 @@ export interface AuthRequest extends Request {
   principal?: Principal;
 }
 
+/** Staff tokens carry the system they were issued to (`dv`), which must still be approved; a Super Admin's carry the two codes (`sa`). `dev` comes from the local console only. */
+export type StaffClaims = { dv?: string; sa?: boolean };
+export const staffTokenOk = (p: Pick<Principal, 'kind' | 'isSuper' | 'devices'>, t: StaffClaims) =>
+  p.kind !== 'staff' || (p.isSuper ? t.sa === true && !!t.dv : !!t.dv && (p.devices.includes(t.dv) || (t.dv === 'dev' && process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEV_ROUTES === 'true')));
+
+/** After a password change: the same session on a new token, with the same end. Every older token stops. */
+export function renewToken(req: Request): string {
+  const { iat: _iat, ...claims } = jwt.verify(String(req.headers.authorization ?? '').split(' ')[1] ?? '', env.jwtSecret) as jwt.JwtPayload;
+  return jwt.sign(claims, env.jwtSecret);
+}
+
 /** Verifies the token, then loads the caller's live record. */
 export async function authenticate(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   const token = req.headers.authorization?.split(' ')[1];
@@ -18,7 +29,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     return;
   }
 
-  let decoded: { id: string; role: string; name: string; iat?: number };
+  let decoded: { id: string; role: string; name: string; iat?: number } & StaffClaims;
   try {
     decoded = jwt.verify(token, env.jwtSecret) as typeof decoded;
   } catch {
@@ -32,6 +43,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       res.status(401).json({ message: 'Account no longer exists' });
       return;
     }
+    if (!staffTokenOk(principal, decoded)) { res.status(401).json({ message: 'Please log in again.' }); return; }
     // a password reset ends every session signed in before it
     if (principal.passwordChangedAt && (decoded.iat ?? 0) * 1000 < new Date(principal.passwordChangedAt).getTime() - 1000) {
       res.status(401).json({ message: 'Your password was changed. Please sign in again.' });

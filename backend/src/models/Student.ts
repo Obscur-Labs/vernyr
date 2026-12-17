@@ -33,6 +33,8 @@ export interface IStudent extends Document {
   emergency_name?: string; emergency_phone?: string; status: typeof STUDENT_STATUSES[number]; status_reason?: string;
   /** One counsellor from first contact to visa (Nov 2026): the old application / visa slots always equal it. */
   primary_counsellor_id?: Types.ObjectId;
+  /** The manager who watches over the counsellor's work on this student. */
+  manager_id?: Types.ObjectId;
   email_thread_root_id?: string; email_thread_subject?: string; email_refs: string[]; emails_paused: boolean; emails_paused_reason?: string;
   parent_cc_email?: string; source_id?: Types.ObjectId; sub_agent_id?: Types.ObjectId; /** The agent (Agent collection) who added and manages this student. */ agent_id?: Types.ObjectId; photo_key?: string; pinned_notes?: string; portal_status?: string; merged_into?: Types.ObjectId; branch_id?: Types.ObjectId; profile_submitted_at?: Date; completion_percent?: number; show_team_to_student?: boolean; last_portal_login_at?: Date;
   academics: Academic[]; work: Work[]; tests: EnglishTest[]; aptitude: Aptitude[]; info_extra?: Record<string, unknown>; prefs: Prefs; family: Family; assignment_history: Assignment[];
@@ -52,7 +54,7 @@ const StudentSchema = new Schema<IStudent>({
   address1: String, address2: String, city: String, state: String, pin: String, marital_status: { type: String, default: 'Single' },
   spouse_travel: { type: Boolean, default: false }, children: { type: Number, default: 0 }, emergency_name: String, emergency_phone: String,
   status: { type: String, enum: STUDENT_STATUSES, default: 'Active', index: true }, status_reason: String,
-  primary_counsellor_id: { ...ref('User'), index: true },
+  primary_counsellor_id: { ...ref('User'), index: true }, manager_id: { ...ref('User'), index: true },
   email_thread_root_id: String, email_thread_subject: String, email_refs: { type: [String], default: [] },
   emails_paused: { type: Boolean, default: false }, emails_paused_reason: String, parent_cc_email: String,
   source_id: ref('MasterItem'), sub_agent_id: ref('MasterItem'), agent_id: { ...ref('Agent'), index: true }, photo_key: String, pinned_notes: String, portal_status: String, merged_into: ref('Student'), branch_id: ref('Branch'), profile_submitted_at: Date, completion_percent: Number, show_team_to_student: Boolean, last_portal_login_at: Date,

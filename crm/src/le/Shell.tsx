@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { loginPath } from '@/lib/api';
 import { usePathname, useRouter } from 'next/navigation';
 import '@/styles/le-fonts.css';
 import '@/styles/le-ui.css';
@@ -69,7 +70,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!localStorage.getItem('crm_token')) { router.replace('/login'); return; }
+    if (!localStorage.getItem('crm_token')) { router.replace(loginPath()); return; }
     // the free API host sleeps when idle: the first call after a while can take up to a minute, so retry twice
     if (!meta) {
       setFailed('');
@@ -86,7 +87,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const logout = () => { clearAuth(); clear(); router.push('/login'); };
+  const logout = () => { clearAuth(); clear(); router.push(loginPath()); };
 
   if (!me || !meta) {
     return (

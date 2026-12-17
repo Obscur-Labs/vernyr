@@ -59,10 +59,10 @@ function MoreMenu({ ctx, close }: { ctx: Ctx; close: () => void }) {
 async function transferDialog(ctx: Ctx) {
   const { s, d } = ctx;
   const r = await formModal({
-    title: 'Transfer / assign', values: { role_type: 'primary', transfer_tasks: true }, save: (v) => POST(`/students/${s.id}/transfer`, v),
+    title: 'Transfer / assign', values: { role_type: 'primary', to_user_id: '', manager_id: '', transfer_tasks: true }, save: (v) => POST(`/students/${s.id}/transfer`, v),
     fields: [
-      { k: 'role_type', label: 'Assignment', type: 'select', noBlank: true, opts: [['primary', 'Counsellor (admission + visa, start to end)']], col: 3 },
-      { k: 'to_user_id', label: 'New user', type: 'select', opts: () => M.users(['counsellor', 'manager', 'admin']).map((u) => [u.id, `${u.name} (${u.role})`] as [string, string]), col: 3, help: 'One counsellor handles the student from the first contact to the end' },
+      { k: 'to_user_id', label: `Counsellor (now: ${d.header.counsellor || '-'})`, type: 'select', blank: 'No change', opts: () => M.users(['counsellor', 'manager', 'admin']).map((u) => [u.id, `${u.name} (${u.role})`] as [string, string]), col: 3, help: 'One counsellor handles the student from the first contact to the end' },
+      { k: 'manager_id', label: `Manager (now: ${d.header.manager || '-'})`, type: 'select', blank: 'No change', opts: () => M.users(['manager']).map((u) => [u.id, u.name] as [string, string]), col: 3, help: 'Watches the work of the counsellor on this student' },
       { k: 'reason', label: 'Reason', type: 'textarea', col: 6, req: true }, { k: 'transfer_tasks', label: 'Also transfer open tasks', type: 'checkbox', col: 6 },
       { k: 'h', type: 'html', html: () => <><h4>Assignment history</h4><ul className="list-plain small">{d.assignment_history.length ? d.assignment_history.map((x: any) => (
         <li key={x.id}>{fmtDT(x.created_at)}: {x.role_type} {x.from || '-'} → {x.to || '-'} by {x.by} {x.reason ? `(${x.reason})` : ''}</li>
@@ -106,6 +106,7 @@ export function StudentFrame({ id, tab, children }: { id: string; tab: string; c
           </div>
           <div className="team">
             <span>Counsellor (start to end)</span><b>{h.counsellor || '-'}</b>
+            <span>Manager</span><b>{h.manager || '-'}</b>
             {s.managed_by_agency ? <><span>Managed by</span><b><span className="badge purple">{M.list('sub_agent').find((x) => x.id === s.managed_by_agency)?.name || 'Partner agency'}</span></b></> : null}
             {s.agent ? <><span>Agent</span><b><Link className="badge purple" href={`/agents/${s.agent.id}`}>{s.agent.name}</Link></b></> : null}
             <span>Consent</span>

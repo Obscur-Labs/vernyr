@@ -1,16 +1,21 @@
 import axios from 'axios';
 import { apiUrl } from './config';
+import { human, needsHuman } from './human';
+
+/** The Super Admin signs in on a page of their own. */
+export const loginPath = () => (localStorage.getItem('crm_door') === 'super' ? '/super' : '/login');
 
 const api = axios.create({
   baseURL: apiUrl,
   headers: { 'Content-Type': 'application/json' },
 });
 
-api.interceptors.request.use(config => {
+api.interceptors.request.use(async config => {
   if (typeof window !== 'undefined') {
     const token = localStorage.getItem('crm_token');
     if (token) config.headers.Authorization = `Bearer ${token}`;
   }
+  if (config.method === 'post' && needsHuman(config.url)) config.headers['X-Human'] = await human();
   return config;
 });
 
@@ -18,10 +23,10 @@ api.interceptors.response.use(
   res => res,
   err => {
     // a wrong password or code is a 401 too: the sign-in screens show it instead of reloading
-    const signIn = /^\/auth\/(login|otp|forgot|reset|register-student|signup)/.test(String(err.config?.url ?? ''));
+    const signIn = /^\/auth\/(login|super|otp|forgot|reset|register-student|signup)/.test(String(err.config?.url ?? ''));
     if (err.response?.status === 401 && typeof window !== 'undefined' && !signIn) {
       localStorage.removeItem('crm_token');
-      window.location.href = '/login';
+      window.location.href = loginPath();
     }
     return Promise.reject(err);
   }

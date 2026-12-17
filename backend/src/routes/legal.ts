@@ -5,6 +5,7 @@ import { publicDoc, current } from '../services/consent';
 import { documentPdf } from '../services/legalPdf';
 import * as VERIFY from '../services/docVerify';
 import { lookupLimiter, docCodeLimiter } from '../middleware/rateLimit';
+import { human } from '../middleware/human';
 
 /** Public legal routes (legacy/server/portal/auth.js /legal and legal/verify): the current website documents, their PDF, and the check of a signed document (page: portal /legal/verify). */
 const router = Router();
@@ -12,7 +13,7 @@ const PUBLIC = ['constitution', 'web_privacy', 'web_refund', 'web_cookies', 'stu
 
 const h = (fn: Parameters<typeof handle>[0]) => handle(async (req, res) => { try { await fn(req, res); } catch (e) { if (e instanceof CodeError) throw new HttpError(e.status, e.message); throw e; } });
 router.get('/verify', lookupLimiter, h(async (req, res) => res.json(await VERIFY.lookup(req.query.id, req.query.k))));
-router.post('/verify/code', docCodeLimiter, h(async (req, res) => res.json(await VERIFY.sendCode(req, req.body ?? {}))));
+router.post('/verify/code', docCodeLimiter, human, h(async (req, res) => res.json(await VERIFY.sendCode(req, req.body ?? {}))));
 router.post('/verify/confirm', lookupLimiter, h(async (req, res) => res.json(await VERIFY.confirm(req.body ?? {}))));
 router.post('/verify/result', lookupLimiter, h(async (req, res) => res.json(await VERIFY.openLink(req.body?.view))));
 router.post('/verify/document', lookupLimiter, h(async (req, res) => {

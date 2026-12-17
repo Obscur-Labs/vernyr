@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import http from '@/lib/api';
+import { useAuthStore } from '@/stores/authStore';
 import { GET, POST, PUT, ApiError } from '@/le/api';
 import { useMeta } from '@/le/meta';
 import { initials } from '@/le/format';
@@ -46,7 +47,7 @@ export default function Profile() {
   const changePw = async () => {
     setPwErr({});
     if (pw.password !== pw.confirm) { setPwErr({ confirm: 'Does not match' }); showError(new Error('Passwords do not match')); return; }
-    try { await POST('/me/password', pw); toast('Password changed. Other sessions were logged out.', 'ok'); setPw({}); } catch (e) { fail(e, setPwErr); }
+    try { const r = await POST('/me/password', pw), s = useAuthStore.getState(); if (r.token && s.user) s.setAuth(s.user, r.token); toast('Password changed. Other sessions were logged out.', 'ok'); setPw({}); } catch (e) { fail(e, setPwErr); }
   };
   const photo = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];

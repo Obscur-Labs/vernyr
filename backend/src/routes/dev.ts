@@ -414,7 +414,7 @@ router.post('/users/:id/impersonate', async (req: Request, res: Response): Promi
     if (!user) { res.status(404).json({ message: 'User not found' }); return; }
 
     const token = jwt.sign(
-      { id: user._id, role: user.role, name: user.name },
+      { id: user._id, role: user.role, name: user.name, dv: 'dev', sa: true },
       env.jwtSecret,
       { expiresIn: env.jwtExpiresIn as SignOptions['expiresIn'] },
     );

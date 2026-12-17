@@ -19,7 +19,7 @@ Vernyr is La Europa's study-abroad platform (Vernyr is the product, La Europa th
 
 ## Deploying
 
-`DEPLOY.md` is the runbook. `npm run doctor` checks every env file, `npm run deploy:env` writes what to paste into Render and Vercel, `npm run bootstrap` creates a CRM Admin (username + password, asked in the terminal).
+`DEPLOY.md` is the runbook. `npm run doctor` checks every env file, `npm run deploy:env` writes what to paste into Render and Vercel, `npm run bootstrap` creates a CRM Admin (username + password, asked in the terminal); with `-- --super` a Super Admin, without whom no staff member can log in.
 
 ## Commands
 
@@ -97,7 +97,19 @@ throws if the selected mode's values are missing.
 The CRM and the student portal run the client's product: their routes (ported into `backend/src/routes/`) and their screens (ported into `crm/src/le/` and `portal/src/le/`). An older permission and chat layer from before the port is still mounted; it is described at the end of this section, and nothing in the two apps' UI calls it.
 
 ### Auth Flow
-JWT-based. Staff and students both sign in at `POST /api/auth/login`. The CRM keeps the token in `localStorage` under `crm_token`, the portal under `student_token`; each has a Zustand `persist` store (`crm-auth` / `student-auth`). The axios instance in each app's `src/lib/api.ts` attaches it and redirects to `/login` on 401. Staff sign in with a username (`EMAIL_LOGIN_ROLES` is empty); students with email, mobile or username.
+JWT-based. Staff and students both sign in at `POST /api/auth/login`. The CRM keeps the token in `localStorage` under `crm_token`, the portal under `student_token`; each has a Zustand `persist` store (`crm-auth` / `student-auth`). The axios instance in each app's `src/lib/api.ts` attaches it and redirects to `/login` on 401. Only an email or a username is accepted as login ID, never a mobile number or a code.
+
+**Login rules (`services/loginGuard.ts`, the same for every app; routes `auth.ts`, `agentAuth.ts`, `uniAuth.ts`):**
+- **3 wrong attempts lock the login for 24 hours.** `Try.take()` counts an attempt before the password is checked. Unknown login IDs are locked the same way. A password reset does not open the lock; only the Super Admin does (Admin console → Login security).
+- No login screen, message or email says how many tries there are.
+- **Staff log in only from an approved system, one computer and one phone each.** The login page never asks for the role (the account has it) and sends the browser's keys (`crm_devices`); a new system is `Pending` until the Super Admin approves it, and approving one removes the earlier one of the same `device_kind`. Staff tokens carry the system (`dv`); `staffTokenOk()` refuses a staff token whose system is not approved any more (`Principal.devices`). Students, agents and universities are not held back.
+- **Every login and refused login is kept** in `LoginRecord` (IP, system, result; 3 years).
+- **The Super Admin is a separate account** (`is_super_admin`, stored role `admin`), made only by another Super Admin (`/api/security/super-admins`) or `npm run bootstrap -- --super`. No route ever sets the flag on an existing account; `npm run bootstrap -- --to-admin` takes it off an old one. Sign-in only at `/super`: email + password, email code, Google Authenticator (`services/totp.ts`), every time, 12 hours; the token carries `sa`. Admins cannot see or change a Super Admin, change roles, or add an Admin.
+- **Passwords are Argon2id** (`services/hash.ts`); an old bcrypt hash still opens and is replaced at the next login. Never call bcrypt or argon2 elsewhere.
+- **Bot check on every public form** (login, forgot, sign-up, agent request, document check): `human` in `middleware/human.ts`, answered by `src/lib/human.ts` (the same file in crm, portal, agent, partner; its `FORMS` lists the routes). One answer works once, for 10 minutes.
+- **No answer tells whether an email has an account.** Sign-up, forgot password and the email change give the same answer for both; for a known or unknown email `issueCode({ decoy: true, accountId: decoyId(email) })` makes a code that never matches, and the mailbox is told by email. `evenTime()` keeps the time the same.
+- Email codes (`services/authCodes.ts`): 10 minutes, 3 tries, one use, all counted in one database step.
+- A new login route must use `loginId`, `Try`, `passwordOk`, `record`, `loginLimiter`, `human` and `evenTime`.
 
 ### Accounts live in two collections
 - **`users`**: staff, `role` one of `admin`, `counsellor`, `manager`. Super Admin, finance, signing authority and discount approver are flags on the user.
@@ -112,7 +124,7 @@ The Admin console has its own permissions (`services/console.ts`: `AD_MODULES`, 
 
 ### Row scoping
 A permission answers *whether*; it never answers *whose*.
-- **Staff**: `seesAll()` (admin, manager) see every record. A counsellor sees the students whose `primary_counsellor_id` is theirs: one counsellor per student, as in the client. `studentScope(req)` is the list filter, `loadStudent(req, id)` the single-row guard (`services/students.ts`). Leads follow the same rule.
+- **Staff**: `seesAll()` (admin, manager) see every record. A counsellor sees the students whose `primary_counsellor_id` is theirs: one counsellor per student, as in the client. Next to the counsellor every student has a manager (`manager_id`), who watches the counsellor's work; `managerFor()` picks one for a new student (the counsellor's `reports_to`, or the only manager) and Admin changes both in the transfer dialog. `studentScope(req)` is the list filter, `loadStudent(req, id)` the single-row guard (`services/students.ts`). Leads follow the same rule.
 - **Students**: `portalAuth` (`middleware/portal.ts`) mounts every `/api/portal` route. It loads the account and its context (`req.su`, `req.c`), refuses locked or deactivated accounts, and answers 428 to every write until the Student Declaration & Consent is signed (only `/consent`, `/privacy`, `/ping` stay open). Handlers read only through `req.c`, so a student can only ever reach their own lead or student record.
 - **Staff preview** ("View as student"): `previewToken()` mints a 2-hour portal token with a `pv` claim. It is read only: every non-GET answers 403.
 
@@ -128,13 +140,15 @@ Paths the API serves itself (`/api/logos/:id`, PDFs, `.ics`) need care: the apps
 
 ### Request hardening
 - `helmet`, `x-powered-by` off, `trust proxy` so `req.ip` is the caller and not Render's load balancer.
-- `express-rate-limit` in `middleware/rateLimit.ts`: `loginLimiter` keyed on IP **plus the credential tried**, `signupLimiter`, `apiLimiter` as the backstop.
+- The five Next apps send their security headers from `next.config.ts` (the same list in each; the CRM also `noindex`). No page may be framed by another site.
+- `express-rate-limit` in `middleware/rateLimit.ts`: `loginLimiter` one limit per IP and one on IP **plus the credential tried**, 5 wrong logins (401, 423) in 15 minutes each; `formLimiter` for codes, invite links and password changes, counted apart, `signupLimiter`, `apiLimiter` as the backstop.
 - JSON bodies capped at 256 kb; uploads are multipart with their own 10 MB limit.
 - **A caught error never reaches the client**: `serverError()` / `handle()` log it and answer with a bare message.
+- **HTML typed by people goes through `safeHtml()`** (`services/crm.ts`) when it is saved and again when it is sent: no `dangerouslySetInnerHTML` without it (legal texts are made by `toHtml`, which escapes). Never clean HTML with a regex of your own.
 - `scalar(req.query.x)` (`utils/query.ts`) and `oid()` before any query value lands in a filter.
 
 ```bash
-npm run test:security      # 72 checks; needs a local mongod, uses its own scratch db
+npm run test:security      # 129 checks; needs a local mongod, uses its own scratch db
 ```
 
 `backend/scripts/security-smoke.js` is the regression suite. Every check in it stands for a hole that was open in this codebase, so a failure is a return of one, not a style disagreement. Re-run it after any auth, permission or scoping change.
@@ -159,6 +173,7 @@ Every user-uploaded file goes to Cloudinary; nothing is written to the local dis
 - The agent's bank account (`Agent.bank`) is encrypted; the agent changes it with the password, only Admin and Manager read the full number (`/agents/:id/bank`, audited).
 - Invoices to agents are the student invoice with another customer: `invoiceFields()` and `readProof()` in `routes/invoices.ts` serve both, `services/agentInvoices.ts` holds the rest. They live in `AgentInvoice`, apart from `ServiceInvoice` and `Payment`, so student lists and the payments overview never include them. An agent is charged only for the `SERVICES` (A, B, C or the package of all three), and every invoice names one student of that agent (`student_id`, required). Numbers are `AGT/` and `ARC/` (receipt), without `LE-`. Permission: `fees`, within the agent scope. `GET /api/agent/invoices` keeps the account holder's legal name.
 - Students of an agent get no emails: `trigger()` tells the agent instead (`services/agentNotify.ts`).
+- An agent may give two people of the office a login (`AgentStaff`, `/api/agent/team`; name, mobile, email, no email check) and ticks their rights (`STAFF_RIGHTS`). `STAFF_ROUTES` in `middleware/agent.ts` is the list of what staff may call; a route that is not in it is closed to them. Commission, bank, agreement, team and the general chat are never in it, and `/dashboard`, `/me` and notifications leave them out (`req.staff`).
 - Staff side: `routes/agentStaff.ts`, CRM `le/agents.tsx`. A counsellor sees only their own agents. Approval, pause and the commission structure are Admin only; commission entries are Admin and Manager. Changing the counsellor of an agent moves the agent's students too.
 
 ### The older layer (still mounted, not used by the apps)

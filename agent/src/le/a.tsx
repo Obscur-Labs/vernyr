@@ -11,11 +11,16 @@ import { showError } from './ui';
 export type Any = Record<string, any>;
 export interface AMe {
   id: string; code: string; name: string; company: string; email: string; signed: boolean; signed_at: string | null; country_code: string; phone: string;
-  details: { company: string; registration: string; address: string; email: string; phone: string; signatory: string; designation: string; code: string };
+  details: { company: string; registration: string; address: string; email: string; phone: string; signatory: string; designation: string; code: string } | null;
   /** set when a newer version waits for the signature */
   new_version: { version: string; constitution_version: string; by: string } | null;
+  /** one of the agent's own staff: sees only what the agent allowed, and never commission, bank or agreement */
+  staff?: boolean; rights?: string[];
   counsellor: { name: string } | null; bank: boolean; unread_chat: number; invoices_due: number; unread_news: number; idle_min: number;
 }
+/** May this person use it? The agent may do everything; staff what the agent ticked. The server checks it again. */
+export const may = (me: AMe | null, ...rights: string[]) => !me?.staff || rights.some((r) => me.rights?.includes(r));
+export const STAFF_RIGHTS: [string, string][] = [['students', 'Students: add and edit'], ['documents', 'Documents: upload and delete'], ['applications', 'Courses and applications: apply and follow'], ['chat', 'Chat about students'], ['invoices', 'Invoices: see and pay']];
 interface State { me: AMe | null; loaded: boolean; load: () => Promise<void> }
 export const useMe = create<State>((set) => ({
   me: null, loaded: false,

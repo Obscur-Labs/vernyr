@@ -1,17 +1,19 @@
 import { Router, type Response } from 'express';
 import crypto from 'crypto';
-import bcrypt from 'bcryptjs';
+import { verifyPassword } from '../services/hash';
 import PortalAccount, { type IPortalAccount } from '../models/PortalAccount';
 import University from '../models/University';
 import { getSetting } from '../models/Audit';
 import { UniCode, UniConsent, UniLoginAttempt } from '../models/Partner';
 import type { AuthRequest } from '../middleware/auth';
-import { loginLimiter, signupLimiter } from '../middleware/rateLimit';
+import { formLimiter, loginLimiter, signupLimiter } from '../middleware/rateLimit';
+import { evenTime, human } from '../middleware/human';
 import { ipAllowed, uniToken } from '../middleware/university';
 import { invalidateUser } from '../services/access';
 import { HttpError, bad, clean, handle, istDate } from '../services/crm';
-import { issueCode, checkCode, maskEmail, CodeError } from '../services/authCodes';
+import { issueCode, checkCode, decoyId, maskEmail, CodeError } from '../services/authCodes';
 import { passwordProblem } from '../services/passwords';
+import { LOCKED, Try, loginId, passwordOk, record, type Who } from '../services/loginGuard';
 import { sendSecurity } from '../services/email';
 import { notify, notifyAdmins } from '../services/tasks';
 import * as CONSENT from '../services/consent';
@@ -24,18 +26,15 @@ import { trigger, portalLink } from '../services/uemail';
 const router = Router();
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 const GENERIC = 'Invalid email or password';
-const LOCKED = 'Too many attempts. Your account is locked for 30 minutes. You can reset your password.';
 const EXPIRED = 'This link has expired. Please ask Vernyr to resend it.';
 const codeErr = (fn: (req: AuthRequest, res: Response) => Promise<void>) => async (req: AuthRequest, res: Response) => {
   try { await fn(req, res); } catch (e) { if (e instanceof CodeError) throw new HttpError(e.status, e.message, { errors: { code: e.message } }); throw e; }
 };
-const failuresSince = (ident: string, min: number) => UniLoginAttempt.countDocuments({ ident, success: false, createdAt: { $gt: new Date(Date.now() - min * 60_000) } });
-const ipFailures = (ip?: string) => UniLoginAttempt.countDocuments({ ip, success: false, createdAt: { $gt: new Date(Date.now() - 15 * 60_000) } });
 
 export const pwRule = (pw: string, who: (string | undefined)[] = []) => { const p = passwordProblem(String(pw ?? ''), 'partner', who); if (p) throw bad(p, { errors: { password: p } }); };
 export async function notReused(su: IPortalAccount, pw: string) {
   const hist = [...(su.pwHistory ?? []), su.password].filter(Boolean).slice(-5);
-  for (const h of hist) if (await bcrypt.compare(String(pw), h)) throw bad('New password cannot be the same as any of your last 5 passwords', { errors: { password: 'Used recently' } });
+  for (const h of hist) if (await verifyPassword(String(pw), h)) throw bad('New password cannot be the same as any of your last 5 passwords', { errors: { password: 'Used recently' } });
 }
 /** a new password: kept off the last five, and every token issued before it stops working */
 export async function setPassword(su: IPortalAccount, pw: string) {
@@ -44,8 +43,8 @@ export async function setPassword(su: IPortalAccount, pw: string) {
   await su.save();
   invalidateUser(String(su._id));
 }
-export const sendCode = async (su: IPortalAccount, purpose: 'login' | 'invite' | 'reset', subject: string) => {
-  const otp = await issueCode({ accountId: su._id as never, email: String(su.email), purpose, app: 'partner',
+export const sendCode = async (su: IPortalAccount, purpose: 'login' | 'invite' | 'reset', subject: string, quiet = false) => {
+  const otp = await issueCode({ accountId: su._id as never, email: String(su.email), purpose, app: 'partner', quiet,
     mail: { subject, text: (c) => `Your Vernyr partner portal code is ${c}.\n\nIt is valid for 10 minutes. Do not share this code with anyone.` } });
   return { code_id: otp, masked: maskEmail(String(su.email)) };
 };
@@ -61,7 +60,8 @@ export async function meOut(su: IPortalAccount) {
 }
 async function finishLogin(req: AuthRequest, res: Response, su: IPortalAccount, how: string) {
   const firstDevice = !!su.lastLoginAt && su.flags?.last_ua !== ua(req);
-  su.failedLogins = 0; su.lockedUntil = undefined; su.lastLoginAt = new Date(); su.flags = { ...(su.flags ?? {}), last_ua: ua(req) };
+  await record(req, { app: 'partner', kind: 'university', identifier: String(su.email), id: su._id, name: su.name, role: 'university' }, 'ok');
+  su.lastLoginAt = new Date(); su.flags = { ...(su.flags ?? {}), last_ua: ua(req) };
   await su.save();
   // new device alert (SE6)
   if (firstDevice) await sendSecurity({ to: String(su.email), subject: 'New login to your Vernyr partner portal account', text: `There was a new login to your Vernyr partner portal account on ${new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata' })} IST from ${ua(req).slice(0, 80)}.\nIf this was not you, reset your password now and tell Vernyr.` }).catch(() => {});
@@ -72,53 +72,41 @@ async function finishLogin(req: AuthRequest, res: Response, su: IPortalAccount, 
 
 router.get('/legal/:type', handle(async (req, res) => { const t = ['uni_terms', 'uni_dpa'].includes(req.params.type) ? req.params.type : 'uni_terms'; res.json((await CONSENT.publicDoc(t)) || {}); }));
 
-router.post('/login', loginLimiter, handle(async (req, res) => {
-  const em = String(req.body?.email || '').trim().toLowerCase().slice(0, 120);
-  const password = String(req.body?.password || '');
-  if (password.length > 200) throw new HttpError(401, GENERIC);
-  if ((await ipFailures(req.ip)) >= 30) throw new HttpError(429, 'Too many failed logins from this network. Please try again later.');
+router.post('/login', loginLimiter, evenTime(700, false), human, handle(async (req, res) => {
+  const em = loginId(req.body?.email, 'email');
+  if (!em) throw bad('Enter a valid email', { errors: { email: 'Enter a valid email' } });
   const su = await PortalAccount.findOne({ role: 'university', email: em });
+  const who: Who = { app: 'partner', identifier: em, kind: su ? 'university' : 'unknown', ...(su ? { id: su._id, name: su.name, role: 'university', email: em } : {}) };
+  const t = new Try(req, who);
+  if (!(await t.take())) throw new HttpError(423, LOCKED);
   const key = su ? String(su._id) : em;
-  const fail = async () => {
+  const refuse = async (): Promise<never> => {
+    const last = await t.wrong();
     await UniLoginAttempt.create({ ident: key, success: false, ip: req.ip });
     (req as any).auditAccountId = su?._id;
-    await P.uaudit(req as never, 'Failed login', 'UniversityUser', su?._id, em.replace(/^(.{2}).*(@.*)$/, '$1***$2'), null, null, su?.universityId);
-    throw new HttpError(401, GENERIC);
+    await P.uaudit(req as never, last && su ? 'Lockout' : 'Failed login', 'UniversityUser', su?._id, em.replace(/^(.{2}).*(@.*)$/, '$1***$2'), null, null, su?.universityId);
+    if (last && su) P.notifyUni(su.universityId, { roles: ['admin'] }, `Login locked after too many wrong passwords: ${su.name}`, '/users').catch((e: Error) => console.error('[login lock]', e.message));
+    throw last ? new HttpError(423, LOCKED) : new HttpError(401, GENERIC);
   };
-  // an unknown email is "locked" the same way, so a 423 never tells whether an account exists
-  if ((su?.lockedUntil && su.lockedUntil > new Date()) || (!su && (await failuresSince(key, 15)) >= 5)) throw new HttpError(423, LOCKED);
-  const ok = su ? await su.comparePassword(password) : await bcrypt.compare(password, '$2a$12$abcdefghijklmnopqrstuuJ8sCn4C1k7fUo7lHQyR9oQkPqq7k9Ge');
-  if (!ok || !su) {
-    const n = (await failuresSince(key, 15)) + 1;
-    if (su && n >= 5) {
-      su.lockedUntil = new Date(Date.now() + 30 * 60_000); await su.save();
-      await UniLoginAttempt.create({ ident: key, success: false, ip: req.ip });
-      (req as any).auditAccountId = su._id;
-      await P.uaudit(req as never, 'Lockout', 'UniversityUser', su._id, su.email, null, null, su.universityId);
-      await P.notifyUni(su.universityId, { roles: ['admin'] }, `Account locked after 5 wrong passwords: ${su.name}`, '/users');
-      const u = await University.findById(su.universityId).lean();
-      await notifyAdmins('university', `University user locked out: ${su.name} (${P.uniName(u)})`, '/admin/university');
-      await sendSecurity({ to: String(su.email), subject: 'Your Vernyr partner portal account was locked', text: `There were 5 wrong passwords on your Vernyr partner portal account, so it is locked for 30 minutes.\nIf this was not you, reset your password and tell Vernyr.` }).catch(() => {});
-      throw new HttpError(423, LOCKED);
-    }
-    await fail();
-  }
-  const u = await University.findById(su!.universityId);
-  if (su!.status === 'Invited') throw bad('Please finish setting up your account from the invite link in your email.');
-  if (su!.status !== 'Active' || !su!.isActive) await fail();
+  if (!(await passwordOk(req.body?.password, su, em)) || !su) return refuse();
+  const u = await University.findById(su.universityId);
+  if (su.status === 'Invited') { await t.release(); throw bad('Please finish setting up your account from the invite link in your email.'); }
+  if (su.status !== 'Active' || !su.isActive) return refuse();
+  await t.ok();
   if (!u || ['Suspended', 'Closed', 'Draft'].includes(String(u.portal_status))) throw new HttpError(403, 'Your access is paused. Please contact Vernyr.');
   if (!ipAllowed(u, req.ip)) throw new HttpError(403, 'Access from this network is not allowed for your institution.');
   await UniLoginAttempt.create({ ident: key, success: true, ip: req.ip });
-  // no 2FA (La Europa decision, Nov 2026): only a first login without a verified email gets a one-time email code
-  if (!su!.emailVerifiedAt) {
-    (req as any).auditAccountId = su!._id;
-    await P.uaudit(req as never, 'Login', 'UniversityUser', su!._id, 'Password OK, first-login email code sent', null, null, su!.universityId);
-    res.json({ need_2fa: true, method: 'email', first_login: true, ...(await sendCode(su!, 'login', 'Your Vernyr partner portal verification code')) });
+  // only a first login without a verified email gets a one-time email code
+  if (!su.emailVerifiedAt) {
+    (req as any).auditAccountId = su._id;
+    await P.uaudit(req as never, 'Login', 'UniversityUser', su._id, 'Password OK, first-login email code sent', null, null, su.universityId);
+    await record(req, who, 'code_sent');
+    res.json({ need_2fa: true, method: 'email', first_login: true, ...(await sendCode(su, 'login', 'Your Vernyr partner portal verification code')) });
     return;
   }
-  await finishLogin(req, res, su!, 'Login with password');
+  await finishLogin(req, res, su, 'Login with password');
 }));
-router.post('/2fa/verify', loginLimiter, handle(codeErr(async (req, res) => {
+router.post('/2fa/verify', formLimiter, handle(codeErr(async (req, res) => {
   const o = await checkCode(req.body?.code_id, String(req.body?.code || '').replace(/\s/g, ''), 'login');
   const su = await PortalAccount.findOne({ _id: o.accountId, role: 'university' });
   if (!su) throw bad('Please log in again.');
@@ -135,16 +123,16 @@ router.get('/invite/:token', handle(async (req, res) => {
   res.json({ valid: true, email: su.email, name: su.name, designation: su.designation ?? null, phone: su.phone ?? null, university: P.uniName(u), password_set: su.status === 'Active',
     terms: await CONSENT.publicDoc('uni_terms'), dpa: await CONSENT.publicDoc('uni_dpa') });
 }));
-router.post('/invite/:token/request-new', loginLimiter, handle(async (req, res) => {
+router.post('/invite/:token/request-new', formLimiter, handle(async (req, res) => {
   const su = await PortalAccount.findOne({ role: 'university', inviteTokenHash: sha(String(req.params.token)) }).lean();
   if (su) { const u = await University.findById(su.universityId).lean(); if (u?.partner_manager_id) await notify(u.partner_manager_id, 'university', `${su.name} (${P.uniName(u)}) asked for a new partner portal invite link`, '/admin/university'); }
   res.json({ message: 'Vernyr has been told and will send you a new link.' });
 }));
-router.post('/invite/:token/start', loginLimiter, handle(codeErr(async (req, res) => {
+router.post('/invite/:token/start', formLimiter, handle(codeErr(async (req, res) => {
   const su = await byInvite(req.params.token); if (!su) throw bad(EXPIRED);
   res.json(await sendCode(su, 'invite', 'Your Vernyr partner portal code'));
 })));
-router.post('/invite/:token/accept', loginLimiter, handle(codeErr(async (req, res) => {
+router.post('/invite/:token/accept', formLimiter, handle(codeErr(async (req, res) => {
   const su = await byInvite(req.params.token); if (!su) throw bad(EXPIRED);
   const b = req.body ?? {}; const errors: Record<string, string> = {};
   if (!clean(b.name)) errors.name = 'Full name is required';
@@ -168,14 +156,14 @@ router.post('/invite/:token/accept', loginLimiter, handle(codeErr(async (req, re
 })));
 
 // ---------- forgot / reset (2.10): a 6-digit code by email, the same answer whether or not the email exists ----------
-router.post('/forgot', signupLimiter, handle(codeErr(async (req, res) => {
+router.post('/forgot', signupLimiter, evenTime(700), human, handle(codeErr(async (req, res) => {
   const msg = 'If this email is registered, we have emailed a 6-digit code. It is valid for 10 minutes.';
-  const su = await PortalAccount.findOne({ role: 'university', email: String(req.body?.email || '').trim().toLowerCase(), status: 'Active' });
-  if (!su) { res.json({ message: msg, code_id: crypto.randomBytes(12).toString('hex') }); return; }
-  const s = await sendCode(su, 'reset', 'Your Vernyr partner portal password reset code');
+  const em = String(req.body?.email || '').trim().toLowerCase().slice(0, 120), su = await PortalAccount.findOne({ role: 'university', email: em, status: 'Active' });
+  if (!su) { res.json({ message: msg, code_id: await issueCode({ accountId: decoyId(em), email: '', purpose: 'reset', app: 'partner', decoy: true }) }); return; }
+  const s = await sendCode(su, 'reset', 'Your Vernyr partner portal password reset code', true);
   res.json({ message: msg, code_id: s.code_id });
 })));
-router.post('/reset', loginLimiter, handle(codeErr(async (req, res) => {
+router.post('/reset', formLimiter, handle(codeErr(async (req, res) => {
   const b = req.body ?? {};
   pwRule(b.password);
   if (b.password !== b.confirm) throw bad('Passwords do not match', { errors: { confirm: 'Does not match' } });
@@ -185,7 +173,7 @@ router.post('/reset', loginLimiter, handle(codeErr(async (req, res) => {
   if (!su) throw bad('This code has expired. Please request a new one.');
   pwRule(b.password, [su.email, su.name]);
   await notReused(su, b.password);
-  su.emailVerifiedAt ??= new Date(); su.lockedUntil = undefined; su.failedLogins = 0;
+  su.emailVerifiedAt ??= new Date(); // a 24-hour lock stays
   await setPassword(su, String(b.password));
   await sendSecurity({ to: String(su.email), subject: 'Your Vernyr partner portal password was changed', text: `Your partner portal password was changed.\nIf this was not you, contact Vernyr immediately.` }).catch(() => {});
   (req as any).auditAccountId = su._id;
@@ -194,7 +182,7 @@ router.post('/reset', loginLimiter, handle(codeErr(async (req, res) => {
 })));
 
 // "View as university" (read only, logged): a one-time code from La Europa Admin, exchanged for a 2-hour read-only token
-router.post('/preview', loginLimiter, handle(async (req, res) => {
+router.post('/preview', formLimiter, handle(async (req, res) => {
   const o: any = await UniCode.findOneAndUpdate({ code_hash: sha(String(req.body?.token || '')), purpose: 'preview', used: false, expires_at: { $gt: new Date() } }, { used: true });
   if (!o) throw bad('This preview link has expired.');
   const { uniPreviewToken } = await import('../middleware/university');
