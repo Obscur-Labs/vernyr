@@ -10,7 +10,7 @@ export default function Page() {
   const [ready, setReady] = useState(false);
   useEffect(() => { setReady(true); return onInstallChange(() => tick((n) => n + 1)); }, []);
   if (!ready) return null;
-  const app = 'La Europa CRM';
+  const app = 'Vernyr CRM';
   const can = canPrompt();
   const steps = isIOS() ? ['Open this page in Safari.', 'Tap the Share button (square with an arrow).', 'Tap "Add to Home Screen", then "Add".']
     : isAndroid() ? ['Tap "Install app" below, or open the Chrome menu (⋮).', 'Choose "Install app" or "Add to Home screen".', 'Open it from your home screen.']
@@ -18,7 +18,7 @@ export default function Page() {
   const install = async () => { const r = await promptInstall(); if (r === 'accepted') toast('Installed. Open it from your desktop or Start menu.', 'ok'); tick((n) => n + 1); };
   return (
     <>
-      <div className="page-head"><div><h1>Install the app</h1><div className="sub">La Europa CRM on your computer or phone</div></div></div>
+      <div className="page-head"><div><h1>Install the app</h1><div className="sub">Vernyr CRM on your computer or phone</div></div></div>
       <div className="card" style={{ maxWidth: 720 }}><div className="bd">
         {isInstalled() ? <div className="ok-box">The app is installed on this device. Open it from your desktop, Start menu or home screen.</div> : <>
           <p>Install <b>{app}</b> as an app on this computer or phone. You keep the same login and data; updates arrive by themselves.</p>

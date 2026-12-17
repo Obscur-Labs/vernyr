@@ -52,7 +52,7 @@ export const env = {
     /** sandbox = written to backend/outbox and the console, nobody is emailed. resend (HTTP API) or smtp = real sending. */
     provider: (['smtp', 'resend'].includes(process.env.MAIL_PROVIDER ?? '') ? process.env.MAIL_PROVIDER : 'sandbox') as 'smtp' | 'resend' | 'sandbox',
     resendKey: process.env.RESEND_API_KEY,
-    from: process.env.MAIL_FROM || 'La Europa <service@vernyr.com>',
+    from: (process.env.MAIL_FROM || 'Vernyr <service@vernyr.com>').replace(/La Europa( Education)?/, 'Vernyr'),
     host: process.env.SMTP_HOST,
     port: Number(process.env.SMTP_PORT) || 587,
     secure: process.env.SMTP_SECURE === '1' || Number(process.env.SMTP_PORT) === 465,

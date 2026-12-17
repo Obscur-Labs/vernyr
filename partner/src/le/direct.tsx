@@ -23,7 +23,7 @@ export function StudentTab({ v }: { v: Any }) {
     const can = d.can_send && canAct() && !v.withdrawn_at;
     const sent = (m: string) => { toast(m, 'ok'); st.reload(); };
     const message = () => formModal({ title: `Message to ${v.student_name}`, saveLabel: 'Send',
-      fields: [{ k: 'body', label: 'Message', type: 'textarea', rows: 5, maxlength: 3000, help: 'The student reads and answers it in the La Europa portal.', col: 6 }],
+      fields: [{ k: 'body', label: 'Message', type: 'textarea', rows: 5, maxlength: 3000, help: 'The student reads and answers it in the Vernyr portal.', col: 6 }],
       save: async (x) => { await POST(`/applications/${v.id}/student/message`, x); sent('Sent to the student'); return true; } });
     const invoice = () => {
       const lines: Line[] = [{ description: 'Tuition fee (first year)', amount: df.tuition ?? v.offer?.fee?.total_amount ?? '' }, ...(df.other_fees || []).map((x: Any) => ({ description: x.label, amount: x.amount }))];
@@ -69,7 +69,7 @@ export function StudentTab({ v }: { v: Any }) {
         ...(kind === 'agreement' ? [{ k: 'needs_acceptance', label: 'The student must accept it online (typed name, IP address and time are recorded)', type: 'checkbox' } as Field] : [])],
       save: async (x) => { await SEND('post', `/applications/${v.id}/student/document`, toFormData({ ...x, kind, needs_acceptance: kind === 'agreement' ? !!x.needs_acceptance : undefined })); sent('Sent to the student'); return true; } });
     return (<>
-      <div className="banner" style={{ marginBottom: 12 }}>Send things <b>directly to the student</b>: they appear in the student&apos;s La Europa portal and the student gets an email. La Europa (and the student&apos;s agency) always gets a copy. The student&apos;s phone and email stay private.</div>
+      <div className="banner" style={{ marginBottom: 12 }}>Send things <b>directly to the student</b>: they appear in the student&apos;s Vernyr portal and the student gets an email. Vernyr (and the student&apos;s agency) always gets a copy. The student&apos;s phone and email stay private.</div>
       {can ? <>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
           <button className="btn sm primary" onClick={message}>💬 Message the student</button>
@@ -165,7 +165,7 @@ export function Pipeline() {
     const t = String(q.q || '').toLowerCase();
     const rows = (d.rows as Any[]).filter((r) => !t || `${r.student} ${r.code} ${r.course}`.toLowerCase().includes(t));
     return (<>
-      <div className="page-head"><div><h1>Student pipeline</h1><div className="sub">Every student who applied through La Europa, by status. Open a card to act, message the student or send documents.</div></div><span className="grow" />
+      <div className="page-head"><div><h1>Student pipeline</h1><div className="sub">Every student who applied through Vernyr, by status. Open a card to act, message the student or send documents.</div></div><span className="grow" />
         <input className="input" type="search" placeholder="Search student, application ID or course" style={{ maxWidth: 280 }} value={search} onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') go('/pipeline' + (search ? '?q=' + encodeURIComponent(search) : '')); }} onBlur={() => go('/pipeline' + (search ? '?q=' + encodeURIComponent(search) : ''))} /></div>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>{cols.map((s) => <span key={s} className="small"><UStatus s={s} /> <b>{rows.filter((r) => r.status === s).length}</b></span>)}</div>

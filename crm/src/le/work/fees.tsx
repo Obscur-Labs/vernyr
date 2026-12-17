@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DEL, GET, POST, SEND, download } from '../api';
 import { M } from '../meta';
-import { ago, fmtDate, fmtDT, istToday, money } from '../format';
+import { ago, fmtDate, fmtDT, istToday, money, vn } from '../format';
 import { formModal, toFormData, type Field, type Vals } from '../form';
 import { confirmBox, showError, toast } from '../ui';
 import { confirmSilent } from '../notify';
@@ -101,7 +101,7 @@ function PaymentProofs({ s, reload }: { s: Any; reload: () => void }) {
     <div className="card"><div className="hd"><h2>Payment proofs from the student portal</h2><span className="muted small">Not payments until recorded</span></div><div className="bd flush">
       <table className="t cards"><thead><tr><th>Submitted</th><th>For</th><th>Amount</th><th>Date / mode / ref</th><th>Receipt</th><th>Status</th><th /></tr></thead><tbody>{rows.map((x) => (
         <tr key={x.id}>
-          <td>{ago(x.created_at)}</td><td>{x.payment_for}{x.application_code ? <div className="small mono">{x.application_code}</div> : null}</td><td><b>{money(x.amount, x.currency)}</b></td>
+          <td>{ago(x.created_at)}</td><td>{vn(x.payment_for)}{x.application_code ? <div className="small mono">{x.application_code}</div> : null}</td><td><b>{money(x.amount, x.currency)}</b></td>
           <td className="small">{fmtDate(x.payment_date)} · {x.mode}<div className="mono">{x.reference_no || ''}</div>{x.note ? <div>{x.note}</div> : null}</td>
           <td>{x.receipt_url ? <a href="#" onClick={(e) => { e.preventDefault(); openFile(x.receipt_url); }}>View</a> : '-'}</td>
           <td><span className={`badge ${x.status === 'Recorded' ? 'green' : x.status === 'Rejected' ? 'red' : 'orange'}`}>{x.status}</span>{x.reject_reason ? <div className="small">{x.reject_reason}</div> : null}</td>
@@ -122,7 +122,7 @@ export function FeesTab({ s, P, reload: reloadFrame }: Ctx) {
   const reload = () => { load(); reloadFrame(); };
   if (!d) return <div className="empty">Loading...</div>;
   const payFields = (): Field[] => [
-    { k: 'payment_for', label: 'Payment for', type: 'select', req: true, opts: d.tuition_only ? ['Tuition fee / deposit'] : ['Tuition fee / deposit', 'Application fee', 'La Europa service fee', 'Other'], col: 3 },
+    { k: 'payment_for', label: 'Payment for', type: 'select', req: true, opts: d.tuition_only ? ['Tuition fee / deposit'] : ['Tuition fee / deposit', 'Application fee', ['La Europa service fee', 'Vernyr service fee'], 'Other'], col: 3 },
     { k: 'application_id', label: 'Application', type: 'select', req: true, opts: apps.map((a) => [a.id, `${a.application_code} - ${a.university}`] as [string, string]), col: 3, show: (v) => ['Tuition fee / deposit', 'Application fee'].includes(v.payment_for) },
     { k: 'amount', label: 'Amount', type: 'number', req: true, min: 0.01, step: 0.01 }, { k: 'currency', label: 'Currency', type: 'select', req: true, noBlank: true, opts: CUR },
     { k: 'payment_date', label: 'Payment date', type: 'date', req: true, max: undefined }, { k: 'mode', label: 'Payment mode', type: 'select', req: true, opts: M.list('payment_mode').map((x) => [x.name, x.name] as [string, string]) },
@@ -148,7 +148,7 @@ export function FeesTab({ s, P, reload: reloadFrame }: Ctx) {
     if (r) load();
   };
   const service = async () => {
-    const r = await formModal<Any>({ title: 'La Europa service fee', values: d.service?.summary || {}, save: (v) => POST(`/students/${s.id}/fee-summary`, { ...v, fee_kind: 'service' }),
+    const r = await formModal<Any>({ title: 'Vernyr service fee', values: d.service?.summary || {}, save: (v) => POST(`/students/${s.id}/fee-summary`, { ...v, fee_kind: 'service' }),
       fields: [{ k: 'package_id', label: 'Package / service', type: 'select', opts: M.list('service_package'), col: 3 }, { k: 'total_amount', label: 'Total service fee agreed (INR)', type: 'number', req: true, min: 0, col: 3 },
         { k: 'discount', label: 'Discount (INR)', type: 'number', min: 0, col: 3, help: 'Above your approval limit it waits for approval' }, { k: 'next_instalment_due', label: 'Next instalment due date', type: 'date', col: 3 },
         { k: 'discount_reason', label: 'Discount reason (internal, never shown to the student)', show: (x) => Number(x.discount) > 0 }] });
@@ -173,7 +173,7 @@ export function FeesTab({ s, P, reload: reloadFrame }: Ctx) {
           ))}</tbody></table></div> : <div className="empty">No applications yet</div>}</div>
       </div>
       {d.service ? (
-        <div className="card"><div className="hd"><h2>La Europa service fee</h2><span className="grow" />{P.fees_edit ? <button className="btn sm" onClick={service}>Edit service fee</button> : null}</div><div className="bd"><div className="kv">
+        <div className="card"><div className="hd"><h2>Vernyr service fee</h2><span className="grow" />{P.fees_edit ? <button className="btn sm" onClick={service}>Edit service fee</button> : null}</div><div className="bd"><div className="kv">
           {kv('Package / service', d.service.summary?.package_name ?? '')}{kv('Total agreed', d.service.summary ? money(d.service.summary.total_amount, 'INR') : '')}
           {kv('Discount', d.service.summary?.discount ? <>{money(d.service.summary.discount, 'INR')} {d.service.summary.discount_approved ? <span className="badge green">approved</span> : <><span className="badge orange">waiting for Admin approval</span>{M.admin() ? <> <button className="btn xs" onClick={() => approve(d.service.summary.id)}>Approve</button></> : null}</>}</> : '')}
           {kv('Paid', money(d.service.paid, 'INR'))}{kv('Pending', d.service.pending === null ? '' : money(d.service.pending, 'INR'))}{kv('Next instalment due', fmtDate(d.service.summary?.next_instalment_due))}
@@ -181,14 +181,14 @@ export function FeesTab({ s, P, reload: reloadFrame }: Ctx) {
       ) : null}
       <ServiceInvoices s={s} reload={load} />
       <div className="card">
-        <div className="hd"><h2>Payments</h2>{d.totals.length ? <><span className="grow" />{d.totals.map((t: Any, i: number) => <span key={i} className="badge blue">{t.payment_for}: {money(t.amount, t.currency)}</span>)}</> : null}</div>
+        <div className="hd"><h2>Payments</h2>{d.totals.length ? <><span className="grow" />{d.totals.map((t: Any, i: number) => <span key={i} className="badge blue">{vn(t.payment_for)}: {money(t.amount, t.currency)}</span>)}</> : null}</div>
         <div className="bd flush">
           <div style={{ margin: 12 }}><PaymentProofs s={s} reload={load} /></div>
           {d.payments.length ? <div className="table-wrap"><table className="t cards"><thead><tr><th>Date</th><th>For</th><th>Amount</th><th>Mode</th><th>Paid by / ref</th><th>Receipt</th><th>By</th><th /></tr></thead><tbody>
             {d.payments.map((p: Any) => (
               <tr key={p.id}>
                 <td data-label="Date" className="nowrap">{fmtDate(p.payment_date)}</td>
-                <td data-label="For">{p.payment_for}{p.application_code ? <div className="small mono muted">{p.application_code}</div> : null}{p.instalment_no ? <div className="small muted">Instalment {p.instalment_no}</div> : null}</td>
+                <td data-label="For">{vn(p.payment_for)}{p.application_code ? <div className="small mono muted">{p.application_code}</div> : null}{p.instalment_no ? <div className="small muted">Instalment {p.instalment_no}</div> : null}</td>
                 <td data-label="Amount"><b>{money(p.amount, p.currency)}</b></td><td data-label="Mode" className="small">{p.mode}</td>
                 <td data-label="Paid by" className="small">{p.paid_by || ''}<div className="mono">{p.reference_no || ''}</div></td>
                 <td data-label="Receipt">{p.receipt_url ? <a href="#" onClick={(e) => { e.preventDefault(); openFile(p.receipt_url); }}>View</a> : '-'}</td>

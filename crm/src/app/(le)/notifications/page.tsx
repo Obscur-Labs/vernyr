@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { GET, POST } from '@/le/api';
-import { fmtDT } from '@/le/format';
+import { fmtDT, vn } from '@/le/format';
 import { showError } from '@/le/ui';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -18,7 +18,7 @@ export default function Notifications() {
       <div className="card"><div className="bd flush">
         {!rows ? <div className="empty">Loading...</div> : rows.length ? rows.map((n) => (
           <Link key={n.id} className={`notif ${n.is_read ? '' : 'unread'}`} href={String(n.link || '/notifications').replace(/^#/, '')} onClick={() => { POST('/notifications/read', { ids: [n.id] }).catch(() => {}); }}>
-            {n.title}<div className="when">{fmtDT(n.created_at)}</div>
+            {vn(n.title)}<div className="when">{fmtDT(n.created_at)}</div>
           </Link>
         )) : <div className="empty">No notifications (kept for 90 days)</div>}
       </div></div>

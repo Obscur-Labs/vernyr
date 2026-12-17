@@ -43,7 +43,7 @@ export async function record(ua: Any, type: string, data: Any, actor: Actor, toS
   await UniversityApplication.updateOne({ _id: ua._id }, set);
   const act = await UniAction.create({ uapp_id: ua._id, university_id: ua.university_id, application_id: a._id, type, data: data || {}, from_status: ua.status, to_status: toStatus || undefined,
     by_account_id: actor.su?._id, by_staff_id: actor.staff?.id, processing, forced_review: forced });
-  const who = actor.su ? `${P.uniName(u)}: ${actor.su.name}` : `La Europa on behalf of ${P.uniName(u)}`;
+  const who = actor.su ? `${P.uniName(u)}: ${actor.su.name}` : `Vernyr on behalf of ${P.uniName(u)}`;
   await timeline({ student_id: s._id, type: 'stage', description: `University portal: ${DECISION_LABEL[type] || type} on ${a.application_code} (${who})${processing === 'Pending review' ? ' - waiting for counsellor review' : ''}`, user_id: actor.staff?.id });
   // La Europa staff notifications (12.10)
   const hs = (await P.handlers(a)).map(String);

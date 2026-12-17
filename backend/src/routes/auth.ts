@@ -320,7 +320,7 @@ router.post('/signup', signupLimiter, async (req: AuthRequest, res: Response): P
   }
   if (!b.consent_terms) errors.consent_terms = 'Required';
   if (!b.consent_comm) errors.consent_comm = 'Required';
-  if (age === 'child') { res.status(400).json({ message: 'Students under 13 cannot create an account. Please ask your parent to contact La Europa.' }); return; }
+  if (age === 'child') { res.status(400).json({ message: 'Students under 13 cannot create an account. Please ask your parent to contact Vernyr.' }); return; }
   if (Object.keys(errors).length) { res.status(400).json({ message: 'Please check the highlighted fields.', errors }); return; }
 
   try {

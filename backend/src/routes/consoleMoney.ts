@@ -180,7 +180,7 @@ router.get('/console/reconciliation/export', handle(async (req, res) => {
   const rows = await recon(req.query as Record<string, string>);
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Reconciliation');
-  ws.addRow(['Application', 'Student', 'University', 'Course', 'Intake', 'Enrolled', 'Uni expected', 'Uni invoiced', 'Uni received', 'Uni currency', 'Net to La Europa', 'Status', 'Exception']).font = { bold: true };
+  ws.addRow(['Application', 'Student', 'University', 'Course', 'Intake', 'Enrolled', 'Uni expected', 'Uni invoiced', 'Uni received', 'Uni currency', 'Net to Vernyr', 'Status', 'Exception']).font = { bold: true };
   for (const x of rows) ws.addRow([x.application_code, x.student, x.university, x.course, x.intake, x.enrolled ? new Date(x.enrolled).toISOString().slice(0, 10) : '', x.uni.expected, x.uni.invoiced, x.uni.received, x.uni.currency, x.net, x.status, x.exception || '']);
   ws.columns.forEach((c) => { c.width = 16; });
   await audit(req, 'Export', 'Reconciliation', null, `${rows.length} row(s)`);

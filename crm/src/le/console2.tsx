@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { GET, POST, PUT, download } from './api';
-import { fmtDate, fmtDT, qs } from './format';
+import { fmtDate, fmtDT, qs, vn } from './format';
 import { Options, formModal, type Field, type Vals } from './form';
 import { Modal, confirmBox, openOverlay, showError, toast } from './ui';
 import { Kv, Loading, Pill, act, amt, formErrs, useConsole, useLoad, type Any, type Q } from './console';
@@ -28,7 +28,7 @@ export function Reconciliation() {
         <span className="grow" /><button type="button" className="btn sm" onClick={() => file('/console/reconciliation/export' + qs(q), 'reconciliation.xlsx')}>Export Excel</button>
       </div>
       <div className="money-tiles">{[['University commission received', amt(d.cards.received)], ['Exceptions', d.cards.exceptions]].map(([l, v]) => <div key={l} className="t"><div className="l">{l}</div><div className="v">{String(v)}</div></div>)}</div>
-      <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr><th>Enrolment</th><th>University commission<br /><span className="small muted">expected / invoiced / received</span></th>{d.show_net ? <th>Net to La Europa</th> : null}<th>Status</th><th /></tr></thead><tbody>
+      <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr><th>Enrolment</th><th>University commission<br /><span className="small muted">expected / invoiced / received</span></th>{d.show_net ? <th>Net to Vernyr</th> : null}<th>Status</th><th /></tr></thead><tbody>
         {d.rows.length ? d.rows.map((x: Any) => (
           <tr key={x.application_id}><td><b>{x.student}</b><div className="small muted">{x.application_code} · {x.university || ''} · {x.intake || ''}{x.enrolled ? ' · enrolled ' + fmtDate(x.enrolled) : ''}</div></td>
             <td className="small">{x.uni.expected} / {x.uni.invoiced} / <b>{x.uni.received}</b> {x.uni.currency}</td>
@@ -46,7 +46,7 @@ function Packages() {
   const [d, load, err] = useLoad('/console/packages');
   if (!d) return <Loading err={err} />;
   const fields: Field[] = [{ k: 'name', label: 'Package name', req: true, col: 3 }, { k: 'default_fee', label: 'Default fee (INR)', type: 'number', req: true, col: 3 }, { k: 'gst_percent', label: 'GST % (empty = global setting)', type: 'number', col: 3 }, { k: 'active', label: 'Active', type: 'checkbox', col: 3 },
-    { k: 'inst', label: 'Instalments: one per line as name | % or amount | due rule (e.g. On registration | 50% | on registration)', type: 'textarea', rows: 4 }, { k: 'refund_policy', label: 'Refund policy text (by La Europa)', type: 'textarea' }];
+    { k: 'inst', label: 'Instalments: one per line as name | % or amount | due rule (e.g. On registration | 50% | on registration)', type: 'textarea', rows: 4 }, { k: 'refund_policy', label: 'Refund policy text (by Vernyr)', type: 'textarea' }];
   const toBody = (v: Vals) => ({ ...v, instalments: String(v.inst || '').split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((x) => x[0])
     .map(([name, val, due]) => ({ name, percent: /%$/.test(val || '') ? parseFloat(val) : null, amount: val && !/%$/.test(val) ? parseFloat(val) : null, due_rule: due })) });
   const edit = (p: Any | null) => act(async () => {
@@ -58,7 +58,7 @@ function Packages() {
       {d.rows.length ? d.rows.map((p: Any) => (
         <tr key={p.id}><td><b>{p.name}</b>{p.active ? null : <> <span className="badge grey">Inactive</span></>}<div className="small muted">{(p.instalments || []).map((i: Any) => `${i.name}: ${i.percent ? i.percent + '%' : i.amount ? 'INR ' + i.amount : ''} ${i.due_rule || ''}`).join(' · ')}</div></td>
           <td className="right">INR {Number(p.default_fee || 0).toLocaleString('en-IN')}</td><td>{can('fees', 'edit') ? <button className="btn xs" onClick={edit(p)}>Edit</button> : null}</td></tr>
-      )) : <tr><td className="empty">No packages. Names and fees are entered by La Europa.</td></tr>}</tbody></table></div></div>
+      )) : <tr><td className="empty">No packages. Names and fees are entered by Vernyr.</td></tr>}</tbody></table></div></div>
   );
 }
 function Payments({ tab }: { tab: string }) {
@@ -77,20 +77,20 @@ function Payments({ tab }: { tab: string }) {
   const refund = act(async () => {
     if (await formModal({ title: 'Record refund (needs approval)', intro: <p className="small muted">A refund is a negative payment. It counts only after a Finance Admin or Super Admin approves it.</p>, values: { currency: 'INR', payment_for: 'La Europa service fee' },
       fields: [{ k: 'student_code', label: 'Student ID (e.g. LE-S-2026-00001)', req: true, col: 3 }, { k: 'amount', label: 'Amount', type: 'number', req: true, col: 3 }, { k: 'currency', label: 'Currency', type: 'select', noBlank: true, opts: ['INR', 'EUR'], col: 3 },
-        { k: 'payment_for', label: 'For', type: 'select', noBlank: true, opts: ['La Europa service fee', 'Tuition fee / deposit', 'Application fee', 'Other'], col: 3 }, { k: 'reason', label: 'Reason', req: true }],
+        { k: 'payment_for', label: 'For', type: 'select', noBlank: true, opts: [['La Europa service fee', 'Vernyr service fee'], 'Tuition fee / deposit', 'Application fee', 'Other'], col: 3 }, { k: 'reason', label: 'Reason', req: true }],
       save: (v) => POST('/console/refunds', v) })) { toast('Refund sent for approval', 'ok'); load(); }
   });
   return (
     <>
       <div className="filters"><input type="date" {...f('from')} /><input type="date" {...f('to')} />
-        <select {...f('payment_for')}><option value="">All payments</option><Options list={['La Europa service fee', 'Tuition fee / deposit', 'Application fee', 'Visa fee', 'Other']} /></select>
+        <select {...f('payment_for')}><option value="">All payments</option><Options list={[['La Europa service fee', 'Vernyr service fee'], 'Tuition fee / deposit', 'Application fee', 'Visa fee', 'Other']} /></select>
         <span className="grow" />{d.can_refund ? <button type="button" className="btn sm" onClick={refund}>Record refund</button> : null}</div>
-      <div className="money-tiles">{d.totals.map((x: Any, i: number) => <div key={i} className="t"><div className="l">{x.payment_for}</div><div className="v">{Number(x.amount).toLocaleString('en-IN')} {x.currency}</div></div>)}</div>
+      <div className="money-tiles">{d.totals.map((x: Any, i: number) => <div key={i} className="t"><div className="l">{vn(x.payment_for)}</div><div className="v">{Number(x.amount).toLocaleString('en-IN')} {x.currency}</div></div>)}</div>
       {d.proofs.length ? <div className="banner warn">{d.proofs.length} student payment proof(s) waiting more than 2 working days: {d.proofs.slice(0, 5).map((p: Any, i: number) => <span key={i}>{i ? ', ' : ''}<Link href={`/students/${p.student_id}/fees`}>{p.student}</Link></span>)}</div> : null}
       <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr><th>Date</th><th>Student</th><th>For</th><th className="right">Amount</th><th>Mode</th><th>Recorded by</th><th /></tr></thead><tbody>
         {d.rows.length ? d.rows.map((x: Any) => (
           <tr key={x.id}><td className="small">{fmtDate(x.date)}</td><td><Link href={`/students/${x.student_id}/fees`}>{x.student}</Link></td>
-            <td className="small">{x.payment_for}{x.is_refund ? <> <Pill s={'Refund ' + (x.refund_status || '')} c={x.refund_status === 'Approved' ? 'green' : 'orange'} /><div className="muted">{x.refund_reason || ''}</div></> : null}</td>
+            <td className="small">{vn(x.payment_for)}{x.is_refund ? <> <Pill s={'Refund ' + (x.refund_status || '')} c={x.refund_status === 'Approved' ? 'green' : 'orange'} /><div className="muted">{x.refund_reason || ''}</div></> : null}</td>
             <td className="right">{Number(x.amount).toLocaleString('en-IN')} {x.currency}</td><td className="small">{x.mode}{x.reference ? ' · ' + x.reference : ''}</td><td className="small">{x.by || ''}</td>
             <td>{x.payment_for === 'La Europa service fee' && !x.is_refund ? <button className="btn xs" onClick={() => file(`/console/payments/${x.id}/receipt`)}>Receipt</button> : null}</td></tr>
         )) : <tr><td colSpan={7} className="empty">No payments</td></tr>}</tbody></table></div></div>

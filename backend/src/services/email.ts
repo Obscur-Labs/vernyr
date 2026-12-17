@@ -11,7 +11,7 @@ import { StudentDocument } from '../models/Work';
 import { MasterItem } from '../models/Master';
 import { audit, getSetting } from '../models/Audit';
 import { send, HardBounce } from './mailer';
-import { page, esc } from './emailTheme';
+import { page, esc, vernyr } from './emailTheme';
 import { timeline, fullName } from './crm';
 import { notify, notifyAdmins } from './tasks';
 import { env } from '../config/env';
@@ -22,11 +22,11 @@ export const HARD_CC = 'laeuropaapplication@gmail.com';
 export { esc };
 
 export const TEMPLATES: Record<string, [string, string, string]> = {
-  E01: ['New lead added with email', 'Thank you for contacting La Europa Education',
-    '<p>Thank you for your interest in studying abroad with La Europa Education. We have received your inquiry for {interested_country}. Your counsellor {counsellor_name} will contact you soon to understand your profile and plans.</p>'],
-  E02: ['Lead converted to student (registration)', 'Welcome to La Europa Education',
-    '<p>Welcome to La Europa Education! You are now registered with us. Your student ID is <b>{student_id}</b> and your counsellor is {counsellor_name}.</p><p>All updates about your profile, course options, applications, documents, fees and visa will come to you in this same email thread, so please keep it safe.</p><p>Next step: {next_step}</p>'],
-  E03: ['Follow-up call / meeting scheduled', 'Your next discussion with La Europa',
+  E01: ['New lead added with email', 'Thank you for contacting Vernyr',
+    '<p>Thank you for your interest in studying abroad with Vernyr. We have received your inquiry for {interested_country}. Your counsellor {counsellor_name} will contact you soon to understand your profile and plans.</p>'],
+  E02: ['Lead converted to student (registration)', 'Welcome to Vernyr',
+    '<p>Welcome to Vernyr! You are now registered with us. Your student ID is <b>{student_id}</b> and your counsellor is {counsellor_name}.</p><p>All updates about your profile, course options, applications, documents, fees and visa will come to you in this same email thread, so please keep it safe.</p><p>Next step: {next_step}</p>'],
+  E03: ['Follow-up call / meeting scheduled', 'Your next discussion with Vernyr',
     '<p>We have scheduled our next discussion with you on {followup_date} at {followup_time}. {counsellor_name} will call you on {student_phone}. If this time does not suit you, please reply to this email.</p>'],
   E21: ['Lead status changed (Contacted, Interested, Not interested)', 'Update on your inquiry',
     '<p>Thank you for speaking with us. The status of your inquiry is now: <b>{lead_status_label}</b>.</p><p>{status_message}</p>'],
@@ -50,8 +50,8 @@ export const TEMPLATES: Record<string, [string, string, string]> = {
     '<p>To move forward with your application, please send us the following documents:</p>{requested_documents_list}<p>Tips: Please send clear PDF scans. All semester marksheets should be merged into one PDF.</p><p>Please send them by {due_date}.</p>'],
   E12: ['Tuition fee / deposit payment recorded', 'Payment recorded: {university}',
     '<p>We have recorded your payment for {university}:</p><p>Amount: <b>{amount} {currency}</b><br>Date: {payment_date}<br>Pending amount (as per our records): {pending_amount} {currency}</p><p>Please keep your payment receipt safe.</p>'],
-  E13: ['La Europa service fee payment recorded', 'Payment received: thank you',
-    '<p>Thank you! We have received your payment of <b>{amount} {currency}</b> on {payment_date} towards La Europa Education services. Pending amount: {pending_amount} {currency}.</p>'],
+  E13: ['Vernyr service fee payment recorded', 'Payment received: thank you',
+    '<p>Thank you! We have received your payment of <b>{amount} {currency}</b> on {payment_date} towards Vernyr services. Pending amount: {pending_amount} {currency}.</p>'],
   E14: ['Visa stage changed', 'Visa update: {visa_stage}',
     '<p>Here is an update on your visa process for {country}:</p><p>New status: <b>{visa_stage}</b></p><p>{visa_stage_message}</p>'],
   E15: ['Visa appointment booked', 'Your visa appointment is booked',
@@ -64,15 +64,15 @@ export const TEMPLATES: Record<string, [string, string, string]> = {
     '<p>There is a new action for you:</p><p><b>{task_title}</b></p><p>{task_description}</p><p>Please complete it by {due_date}.</p>'],
   E19: ['Student action task marked done', 'Thank you: {task_title} completed',
     '<p>Thank you for completing "{task_title}". We will now move to the next step.</p>'],
-  E20: ['Counsellor changed (student transferred)', 'Your new La Europa counsellor',
-    '<p>From today, {new_counsellor_name} will be your counsellor at La Europa Education. You can reach them at {counsellor_phone} or by replying to this email. All your previous details stay safe with us.</p>'],
+  E20: ['Counsellor changed (student transferred)', 'Your new Vernyr counsellor',
+    '<p>From today, {new_counsellor_name} will be your counsellor at Vernyr. You can reach them at {counsellor_phone} or by replying to this email. All your previous details stay safe with us.</p>'],
   E23: ['Student sent an Apply Now request', 'We have received your application request',
     '<p>We have received your request for <b>{course}</b> at <b>{university}</b> ({intake}). Your counsellor {counsellor_name} will review it and apply on your behalf. You do not need to contact the university.</p><p>Request number: <b>{request_id}</b>.</p>'],
   E24: ['Apply Now request declined by counsellor', 'Update on your application request',
     '<p>Your request for {course} at {university} ({intake}) has not been taken forward.</p><p>Reason: {decline_reason}</p><p>Your counsellor will discuss other options with you.</p>'],
   E25: ['Profile change request rejected', 'Your profile change request',
     '<p>We could not make the change you requested to <b>{field_label}</b>.</p><p>Reason: {reject_reason}</p><p>Please message your counsellor if you have questions.</p>'],
-  E26: ['Student portal invite', 'Your La Europa student portal is ready',
+  E26: ['Student portal invite', 'Your Vernyr student portal is ready',
     '<p>You can now see your applications, documents and updates online. Click the button to set up your account:</p><p><a href="{portal_invite_link}" style="background:#5B56E9;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block">Set up my account</a></p><p>For your safety, we will send a code to your email (in a separate security email) when you open the link. The link is valid for 7 days.</p>'],
   E27: ['Student accepted an offer in the portal', 'We have received your offer acceptance',
     '<p>We have received your wish to accept the offer from <b>{university}</b> for {course} ({intake}). Your counsellor will confirm the acceptance with the university and tell you the next step.</p><p>Please do not make any payment to the university before talking to your counsellor.</p>'],
@@ -81,13 +81,13 @@ export const TEMPLATES: Record<string, [string, string, string]> = {
   E29: ['Payment reminder (deposit or service fee due)', 'Payment reminder: {payment_item}',
     '<p>This is a reminder that <b>{amount} {currency}</b> for {payment_item} is due on <b>{due_date}</b>.</p><p>If you have already paid, please upload the receipt in the portal.</p>'],
   E30: ['Unread chat message from counsellor', 'New message from {counsellor_name}',
-    '<p>You have {unread_count} new message(s) from {counsellor_name} in your La Europa student portal. Log in to read and reply.</p>'],
+    '<p>You have {unread_count} new message(s) from {counsellor_name} in your Vernyr student portal. Log in to read and reply.</p>'],
   E42: ['University acceptance letter for visa shared', 'Your acceptance letter from {university} is ready',
     '<p>Good news! {university} has issued your {letter_type} for {course} ({intake}). You can download it from the "Shared with me" section of your student portal. Your counsellor will use it for your visa file and guide you on the next steps.</p>'],
   E43: ['Application waitlisted by the university', 'Application update: {university}',
     '<p>Here is an update on your application to {university} for {course} ({intake}). The university has placed your application on its waiting list. This means a decision will come later. Your counsellor will keep you updated and discuss other options with you.</p>'],
   E49: ['Consent needed to share the application with a university', 'Your permission to share your application with {university}',
-    '<p>La Europa would like to send your application for {course} at {university} ({country}). To do this we need your permission to share your profile details and documents with the university.</p><p>Please log in to your student portal and confirm, or reply to your counsellor. The university will receive only what is needed for admission, and never your phone number or personal email unless needed and agreed.</p>'],
+    '<p>Vernyr would like to send your application for {course} at {university} ({country}). To do this we need your permission to share your profile details and documents with the university.</p><p>Please log in to your student portal and confirm, or reply to your counsellor. The university will receive only what is needed for admission, and never your phone number or personal email unless needed and agreed.</p>'],
 };
 const DEFAULT_OFF = new Set(['E19']);
 /** Where each trigger points in the student portal (in-app notification). */
@@ -148,7 +148,7 @@ export async function getTemplate(code: string) { await seedTemplates(); return 
 // ---------- base context ----------
 async function counsellorCtx(userId: unknown) {
   const u = userId ? await User.findById(userId).lean() : null;
-  return { counsellor_name: u?.name ?? 'La Europa Education', counsellor_designation: u?.designation ?? '', counsellor_id: u?.staff_code ?? '', counsellor_phone: u?.phone ?? '', counsellor_email: u?.email ?? '' };
+  return { counsellor_name: u?.name ?? 'Vernyr', counsellor_designation: u?.designation ?? '', counsellor_id: u?.staff_code ?? '', counsellor_phone: u?.phone ?? '', counsellor_email: u?.email ?? '' };
 }
 async function pendingDocs(studentId: unknown) {
   const docs = await StudentDocument.find({ student_id: studentId, is_deleted: false, status: { $in: ['Pending', 'Rejected'] } }).lean();
@@ -189,16 +189,16 @@ export async function trigger(code: string, opts: TriggerOpts) {
   const ctx = safeCtx(opts.ctx || {});
   const su = await studentUserFor(student);
   // student-facing event: in-app notification in the portal, even when the email trigger is Off
-  if (su && PORTAL_LINK[code] && !opts.noInApp) await studentNotify(su._id, opts.inAppTitle || render(tpl.update_title, { ...(await baseCtx({ student, lead })), ...ctx }), PORTAL_LINK[code]);
+  if (su && PORTAL_LINK[code] && !opts.noInApp) await studentNotify(su._id, opts.inAppTitle || render(vernyr(tpl.update_title), { ...(await baseCtx({ student, lead })), ...ctx }), PORTAL_LINK[code]);
   if (!tpl.is_active && !opts.force) return { queued: false, reason: 'trigger off' };
   const to = student ? student.email : lead!.email;
   if (!to) return { queued: false, reason: 'no email' };
   if (student?.emails_paused) {
-    await timeline({ student_id: student._id, type: 'email', description: `Email not sent (student emails paused): ${render(tpl.update_title, ctx)}`, user_id: opts.userId });
+    await timeline({ student_id: student._id, type: 'email', description: `Email not sent (student emails paused): ${render(vernyr(tpl.update_title), ctx)}`, user_id: opts.userId });
     return { queued: false, reason: 'paused' };
   }
   if (student?.email_status === 'Bounced') {
-    await timeline({ student_id: student._id, type: 'email', description: `Email not sent (address bounced, please correct): ${tpl.update_title}`, user_id: opts.userId });
+    await timeline({ student_id: student._id, type: 'email', description: `Email not sent (address bounced, please correct): ${vernyr(tpl.update_title)}`, user_id: opts.userId });
     return { queued: false, reason: 'bounced' };
   }
   const part: EmailPart = { code, ctx, message: opts.message ? String(opts.message).slice(0, 500) : null, at: new Date() };
@@ -244,22 +244,22 @@ export async function build(log: Pick<IEmailLog, 'student_id' | 'lead_id' | 'par
     const ctx: Record<string, unknown> = { ...base, ...p.ctx };
     if (p.ctx.verified_documents_items) ctx.verified_documents_list = ul(p.ctx.verified_documents_items as string[]);
     ctx.optional_counsellor_message = p.message ? `<p style="background:#F5F6FB;border:1px solid #E6E8F0;padding:12px 14px;border-radius:14px"><b>Message from ${esc(base.counsellor_name)}:</b> ${esc(p.message)}</p>` : '';
-    const title = render(tpl.update_title, ctx);
-    return { code: p.code, title, body: render(tpl.body_html, { ...ctx, update_title: title }) + ctx.optional_counsellor_message };
+    const title = render(vernyr(tpl.update_title), ctx);
+    return { code: p.code, title, body: render(vernyr(tpl.body_html), { ...ctx, update_title: title }) + ctx.optional_counsellor_message };
   }));
   const updateTitle = rendered.length === 1 ? rendered[0].title : `${rendered[0]?.title ?? ''} (+${rendered.length - 1} more update${rendered.length > 2 ? 's' : ''})`;
   const bodyInner = rendered.length === 1 ? rendered[0].body
     : rendered.map((r, i) => `<h3 style="margin:20px 0 6px;font-size:16px;color:#5B56E9">${i + 1}. ${esc(r.title)}</h3>${r.body}`).join('<hr style="border:none;border-top:1px solid #E6E8F0">');
   const person = (student ?? lead)!;
-  const subject = person.email_thread_subject || `La Europa Education | ${base.student_name} (${base.student_id}) | Your Study Abroad Updates`;
-  const footer = render(String((await getSetting('email_footer')) ?? ''), base);
+  const subject = person.email_thread_subject || `Vernyr | ${base.student_name} (${base.student_id}) | Your Study Abroad Updates`;
+  const footer = render(vernyr(await getSetting('email_footer')), base);
   const su = await studentUserFor(student);
   const firstLink = PORTAL_LINK[log.parts?.[0]?.code ?? ''];
   const viewUrl = su && firstLink && !log.parts.some((p) => p.code === 'E26') ? `${env.portalUrl}${firstLink}` : null;
   const html = page({ title: updateTitle, preheader: updateTitle, greeting: `Dear ${esc(base.student_first_name)},`, body: bodyInner,
     cta: viewUrl ? { url: viewUrl, label: 'View in your student portal' } : null,
     signature: `<p style="margin:0 0 10px">If you have any questions, simply reply to this email${base.counsellor_phone ? ` or call me on ${esc(base.counsellor_phone)}` : ''}.</p>
-<p style="margin:0">Warm regards,<br><b>${esc(base.counsellor_name)}</b>${base.counsellor_designation ? `<br><span style="color:#5B6478">${esc(base.counsellor_designation)}</span>` : ''}<br>La Europa Education${base.counsellor_id ? `<br><span style="color:#5B6478">Counsellor ID: ${esc(base.counsellor_id)}</span>` : ''}${base.counsellor_phone ? `<br><span style="color:#5B6478">Phone: ${esc(base.counsellor_phone)}</span>` : ''}</p>`,
+<p style="margin:0">Warm regards,<br><b>${esc(base.counsellor_name)}</b>${base.counsellor_designation ? `<br><span style="color:#5B6478">${esc(base.counsellor_designation)}</span>` : ''}<br>Vernyr${base.counsellor_id ? `<br><span style="color:#5B6478">Counsellor ID: ${esc(base.counsellor_id)}</span>` : ''}${base.counsellor_phone ? `<br><span style="color:#5B6478">Phone: ${esc(base.counsellor_phone)}</span>` : ''}</p>`,
     footer });
   const text = htmlToText(html.replace(/<title>[\s\S]*?<\/title>/, '').replace(/<div style="display:none[\s\S]*?<\/div>/, ''));
   return { subject, html, text, updateTitle, base, student, lead };
@@ -306,7 +306,7 @@ async function sendOne(log: IEmailLog) {
   const references = root ? [root, ...refs.filter((r) => r !== root)].slice(-10).join(' ') : undefined;
   const counsellorId = b.student ? b.student.primary_counsellor_id : b.lead!.assigned_user_id;
   const c = await counsellorCtx(counsellorId);
-  const fromName = render(String((await getSetting('display_name_format')) ?? '{counsellor_name} | La Europa Education'), c).replace(/"/g, '');
+  const fromName = render(vernyr((await getSetting('display_name_format')) ?? '{counsellor_name} | Vernyr'), c).replace(/"/g, '');
   const fromAddr = env.mail.from.match(/<([^>]+)>/)?.[1] ?? env.mail.from;
   const from = `"${fromName}" <${fromAddr}>`;
   const cc = [HARD_CC];
@@ -355,7 +355,7 @@ async function sendPrebuilt(log: IEmailLog) {
   }
 }
 /** A branded email through the normal queue (announcements): always with the hard CC. */
-export const quickPage = (title: string, html: string) => page({ title, preheader: title, body: html, signature: '<p style="margin:0">Kind regards,<br><b>La Europa Education</b><br><span style="color:#5B6478">Euroverse Service LLP, trading as La Europa Education</span></p>' });
+export const quickPage = (title: string, html: string) => page({ title, preheader: title, body: html, signature: '<p style="margin:0">Kind regards,<br><b>Vernyr</b></p>' });
 /** cc: false sends without the hard CC (admin emails send the CC inbox one copy instead). */
 export async function quickEmail(o: { to: (string | undefined | null)[]; subject: string; title: string; html: string; kind?: string; by?: string; cc?: boolean; code?: string }) {
   const list = [...new Set(o.to.filter(Boolean).map((x) => String(x).toLowerCase()))];
@@ -393,9 +393,9 @@ export async function sendTest(code: string, admin: { id: string; name: string; 
     visa_documents_list: ul(['Blocked account confirmation']), task_title: 'Send SOP draft', task_description: 'Please send your SOP draft.', due_date: '20 Nov 2026',
     next_step: 'Your counsellor will call you.', changed_fields_list: ul(['12th percentage']),
     shortlist_table: '<table border="1" cellpadding="6"><tr><td>Germany</td><td>TU Munich</td><td>MSc Data Science</td></tr></table>', include_reason_if_ticked: '' };
-  const title = render(tpl.update_title, sample);
-  const html = page({ title, tag: 'TEST', greeting: 'Dear Riya,', body: render(tpl.body_html, sample), signature: `<p style="margin:0">Warm regards,<br><b>${esc(String(sample.counsellor_name))}</b></p>` });
-  const r = await send({ to: admin.email, cc: [HARD_CC], subject: `[TEST ${code}] La Europa Education | Riya Shah (LE-S-2026-00012) | Your Study Abroad Updates`, html, text: htmlToText(html) });
+  const title = render(vernyr(tpl.update_title), sample);
+  const html = page({ title, tag: 'TEST', greeting: 'Dear Riya,', body: render(vernyr(tpl.body_html), sample), signature: `<p style="margin:0">Warm regards,<br><b>${esc(String(sample.counsellor_name))}</b></p>` });
+  const r = await send({ to: admin.email, cc: [HARD_CC], subject: `[TEST ${code}] Vernyr | Riya Shah (LE-S-2026-00012) | Your Study Abroad Updates`, html, text: htmlToText(html) });
   return { ...r, cc: HARD_CC };
 }
 

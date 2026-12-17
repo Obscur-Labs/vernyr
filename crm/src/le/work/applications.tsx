@@ -40,7 +40,7 @@ function appFields(isNew: boolean): Field[] {
     { k: 'portal_secret', label: 'Portal password (stored encrypted)', type: 'password', help: 'Optional. Shown only on Reveal (logged)' },
     { k: 'app_fee', label: 'Application fee', type: 'number', min: 0, col: 1 }, { k: 'app_fee_currency', label: 'Currency', type: 'select', noBlank: true, opts: CUR, col: 1 },
     { k: 'app_fee_paid', label: 'Application fee paid?', type: 'yesno', req: true },
-    { k: 'app_fee_paid_date', label: 'Paid date', type: 'date', req: true, show: (v) => !!v.app_fee_paid }, { k: 'app_fee_paid_by', label: 'Paid by', type: 'select', opts: ['Student', 'La Europa'], show: (v) => !!v.app_fee_paid },
+    { k: 'app_fee_paid_date', label: 'Paid date', type: 'date', req: true, show: (v) => !!v.app_fee_paid }, { k: 'app_fee_paid_by', label: 'Paid by', type: 'select', opts: ['Student', ['La Europa', 'Vernyr']], show: (v) => !!v.app_fee_paid },
     ...(isNew ? [] : [{ k: 'interview_link', label: 'Interview mode / link' } as Field, { k: 'offer_deadline', label: 'Offer acceptance deadline', type: 'date', help: 'Reminder task 3 days before' } as Field]),
     { k: 'deposit_required', label: 'Deposit / tuition required', type: 'number', col: 1 }, { k: 'deposit_currency', label: 'Currency', type: 'select', noBlank: true, opts: CUR, col: 1 },
     { k: 'handled_by', label: 'Counsellor', type: 'select', opts: M.users(['counsellor', 'manager', 'admin']).map((u) => [u.id, u.name] as [string, string]) },
@@ -192,7 +192,7 @@ function AppPortalBox({ app, reload }: { app: Any; reload: () => void }) {
   const instr = async (i: Any | null) => {
     const r = await formModal({
       title: 'Fee deposit instructions for student', size: 'lg', values: i || { amount: app.deposit_required, currency: app.deposit_currency || 'EUR' },
-      intro: <div className="warn-box small">Students always see: &quot;Always check payment details with your counsellor before paying. La Europa will never ask you to pay university fees to a personal account.&quot;</div>,
+      intro: <div className="warn-box small">Students always see: &quot;Always check payment details with your counsellor before paying. Vernyr will never ask you to pay university fees to a personal account.&quot;</div>,
       fields: [{ k: 'amount', label: 'Amount to pay', type: 'number', req: true, col: 2 }, { k: 'currency', label: 'Currency', type: 'select', noBlank: true, opts: CUR, col: 1 },
         { k: 'due_date', label: 'Pay by (deadline)', type: 'date', req: true, col: 3 }, { k: 'pay_to', label: 'Pay to', req: true, col: 6, placeholder: 'e.g. University (as per offer letter)' },
         { k: 'instructions_html', label: 'Instructions (how to pay, reference, bank details as given by the university)', type: 'textarea', rows: 6, req: true, col: 6 },

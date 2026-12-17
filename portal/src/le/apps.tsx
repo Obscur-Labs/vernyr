@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ApiError, GET, POST, SEND } from './api';
-import { ago, fmtDate, fmtDT, istToday, money } from './format';
+import { ago, fmtDate, fmtDT, istToday, money, vn } from './format';
 import { Options } from './form';
 import { Modal, confirmBox, openOverlay, showError, toast } from './ui';
 import { LockedCard, openLink, t, type Any } from './p';
@@ -12,7 +12,7 @@ import { ShareConsents } from './share';
 
 /** The client's applications, payments, visa and tasks (legacy/public/portal/js/apps.js). */
 
-const Safety = () => <div className="safety">⚠ {t('Always check payment details with your counsellor before paying. La Europa will never ask you to pay university fees to a personal account.')}</div>;
+const Safety = () => <div className="safety">⚠ {t('Always check payment details with your counsellor before paying. Vernyr will never ask you to pay university fees to a personal account.')}</div>;
 const Loading = () => <div className="empty-p">{t('Loading...')}</div>;
 const ss = (k: string, d: string) => { try { return sessionStorage.getItem(k) || d; } catch { return d; } };
 const ssSet = (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* storage blocked */ } };
@@ -45,10 +45,10 @@ export function ApplicationsList() {
             <span className="badge solid" style={{ background: a.stage_color }}>{t(a.stage_name)}</span></Link>
         )) : <div className="empty-p">{t('No applications here yet.')}<br /><Link className="btn primary" href="/courses" style={{ marginTop: 10 }}>{t('Explore courses')}</Link></div>}</div></div>
       </>}
-      <h2 style={{ margin: '20px 0 10px' }}>{t('Requests sent to La Europa')}</h2>
+      <h2 style={{ margin: '20px 0 10px' }}>{t('Requests sent to Vernyr')}</h2>
       <div className="p-card"><div className="bd flush">{d.requests.length ? d.requests.map((q: Any) => (
         <div key={q.id} className="rowx"><div className="grow"><div className="t">{q.course} · {q.university}</div>
-          <div className="s">{q.intake} · <span className="mono">{q.code}</span> · {t('Sent to La Europa on')} {fmtDate(q.requested_at)}</div>
+          <div className="s">{q.intake} · <span className="mono">{q.code}</span> · {t('Sent to Vernyr on')} {fmtDate(q.requested_at)}</div>
           <div className="s">{t('Status:')} <b>{t(q.status_label)}</b>{q.decline_reason ? ` · ${t('Your counsellor has not taken this request forward. Reason:')} ${q.decline_reason}` : ''}</div></div>
           {q.can_cancel ? <button className="btn sm" onClick={() => cancel(q.id)}>{t('Cancel request')}</button> : ['In review', 'Info needed'].includes(q.status) ? <span className="small muted">{t('Please message your counsellor to cancel.')}</span> : null}</div>
       )) : <div className="empty-p">{t('No requests yet. Use Apply Now on a course.')}</div>}</div></div>
@@ -163,10 +163,10 @@ export function ApplicationDetail({ id }: { id: string }) {
         ))}</ul></div></div>
         {cases.length ? <VisaCards cases={cases} predeparture={visa?.predeparture ?? []} reload={load} /> : null}
         <div className="p-card"><div className="hd"><h2>{t('From the university')}</h2><span className="grow" /><Link className="small" href="/documents?tab=institution">{t('All documents')}</Link></div><div className="bd flush">
-          {a.university_documents.length ? a.university_documents.map((x: Any) => <div key={x.id} className="rowx"><div className="grow"><div className="t">{t(x.name)}</div><div className="s">{fmtDate(x.date)}</div></div>
+          {a.university_documents.length ? a.university_documents.map((x: Any) => <div key={x.id} className="rowx"><div className="grow"><div className="t">{t(vn(x.name))}</div><div className="s">{fmtDate(x.date)}</div></div>
             <a className="btn xs" href={x.view_url} target="_blank" rel="noopener noreferrer">{t('View')}</a><a className="btn xs" href={x.download_url}>{t('Download')}</a></div>)
             : <div className="empty-p small">{t('Offer letters, invoices and other documents from this university will appear here and in Documents.')}</div>}</div></div>
-        <div className="p-banner info" style={{ margin: 0 }}><span className="grow">{t('Your documents are uploaded once, in Documents. La Europa uses the same documents for every university.')}</span><Link className="btn sm" href="/documents">{t('Documents')}</Link></div>
+        <div className="p-banner info" style={{ margin: 0 }}><span className="grow">{t('Your documents are uploaded once, in Documents. Vernyr uses the same documents for every university.')}</span><Link className="btn sm" href="/documents">{t('Documents')}</Link></div>
       </div><div className="p-grid">
         {a.offer_letter || a.offer_conditions || a.conditions.length || offerStage ? <div className="p-card"><div className="hd"><h2>{t('Offer')}</h2></div><div className="bd">
           {a.offer_letter ? <div className="row" style={{ marginBottom: 10 }}><b className="grow">{t('Offer letter')}</b><a className="btn sm" href={a.offer_letter.view_url} target="_blank" rel="noopener noreferrer">{t('View')}</a><a className="btn sm" href={a.offer_letter.download_url}>{t('Download')}</a></div>
@@ -193,7 +193,7 @@ export function ApplicationDetail({ id }: { id: string }) {
           {a.interview_at ? <div><div className="k">{t('Interview')}</div><div className="v">{fmtDT(a.interview_at)}{a.interview_link ? <><br />{a.interview_link}</> : null}</div></div> : null}
           {a.app_fee !== null && a.app_fee !== undefined ? <div><div className="k">{t('Application fee')}</div><div className="v">{money(a.app_fee, a.app_fee_currency)} {a.app_fee_paid ? <span className="badge green">{t('paid')}</span> : null}</div></div> : null}
         </div></div></div>
-        <div className="p-card"><div className="hd"><h2>{t('Updates')}</h2></div><div className="bd flush">{a.updates.length ? a.updates.map((u: Any, i: number) => <div key={i} className="rowx"><div className="grow"><div>{u.title}</div><div className="s">{ago(u.created_at)}</div></div></div>) : <div className="empty-p">-</div>}</div></div>
+        <div className="p-card"><div className="hd"><h2>{t('Updates')}</h2></div><div className="bd flush">{a.updates.length ? a.updates.map((u: Any, i: number) => <div key={i} className="rowx"><div className="grow"><div>{vn(u.title)}</div><div className="s">{ago(u.created_at)}</div></div></div>) : <div className="empty-p">-</div>}</div></div>
       </div></div>
     </>
   );
@@ -202,7 +202,7 @@ export function ApplicationDetail({ id }: { id: string }) {
 // ---------- payments (SP16) ----------
 function Hist({ rows }: { rows: Any[] }) {
   return rows.length ? <table className="t cards"><thead><tr><th>{t('Date')}</th><th>{t('Amount')}</th><th>{t('Mode')}</th><th>{t('Reference')}</th><th>{t('Receipt')}</th></tr></thead><tbody>{rows.map((p, i) => (
-    <tr key={p.id ?? i}><td data-label={t('Date')}>{fmtDate(p.date)}</td><td data-label={t('Amount')}><b>{money(p.amount, p.currency)}</b><div className="small muted">{t(p.payment_for)}</div></td>
+    <tr key={p.id ?? i}><td data-label={t('Date')}>{fmtDate(p.date)}</td><td data-label={t('Amount')}><b>{money(p.amount, p.currency)}</b><div className="small muted">{t(vn(p.payment_for))}</div></td>
       <td data-label={t('Mode')} className="small">{p.mode}</td><td data-label={t('Reference')} className="mono small">{p.reference_no || ''}</td>
       <td data-label={t('Receipt')}>{p.receipt_url ? <a href="#" onClick={(e) => { e.preventDefault(); openLink(p.receipt_url); }}>{t('View')}</a> : '-'}</td></tr>
   ))}</tbody></table> : <div className="empty-p small">{t('No payments recorded yet')}</div>;
@@ -278,7 +278,7 @@ function PayDialog({ d, close, done }: { d: Any; close: () => void; done: () => 
   return (
     <Modal title={t('I have made a payment')} close={close} foot={<><button className="btn" onClick={close}>{t('Cancel')}</button><button className="btn primary" onClick={() => send()}>{t('Submit proof')}</button></>}>
       <form noValidate onSubmit={(e) => e.preventDefault()}><div className="form-grid">
-        {F('payment_for', <>{t('Payment for')}{req}</>, <select value={v.payment_for} onChange={set('payment_for')}><Options list={[['Tuition fee / deposit', t('Tuition fee / deposit')], ['Application fee', t('Application fee')], ['La Europa service fee', t('La Europa service fee')], ['Other', t('Other')]]} /></select>)}
+        {F('payment_for', <>{t('Payment for')}{req}</>, <select value={v.payment_for} onChange={set('payment_for')}><Options list={[['Tuition fee / deposit', t('Tuition fee / deposit')], ['Application fee', t('Application fee')], ['La Europa service fee', t('Vernyr service fee')], ['Other', t('Other')]]} /></select>)}
         {F('application_id', t('Application'), <select value={v.application_id} onChange={set('application_id')}><option value="">{t('Select...')}</option><Options list={d.applications.map((a: Any) => [a.id, a.label] as [string, string])} /></select>)}
         {F('amount', <>{t('Amount')}{req}</>, <input type="number" step="0.01" inputMode="decimal" value={v.amount} onChange={set('amount')} />, 2)}
         {F('currency', t('Currency'), <select value={v.currency} onChange={set('currency')}><Options list={['EUR', 'INR', 'CNY', 'USD']} /></select>, 1)}
@@ -288,7 +288,7 @@ function PayDialog({ d, close, done }: { d: Any; close: () => void; done: () => 
         {F('receipt', <>{t('Receipt / proof')}{req} (PDF / JPG / PNG, 10 MB)</>, <input type="file" accept=".pdf,.jpg,.jpeg,.png" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />, 6)}
         <div className="f c6"><label>{t('Note')}</label><textarea rows={2} value={v.note} onChange={set('note')} /></div>
       </div></form>
-      <p className="small muted">{t('This is not recorded until La Europa confirms it.')}</p>
+      <p className="small muted">{t('This is not recorded until Vernyr confirms it.')}</p>
     </Modal>
   );
 }
@@ -300,7 +300,7 @@ export function Payments() {
   const { d, iv } = all;
   if (d.locked) return <><div className="p-head"><h1>{t('Payments')}</h1></div><LockedCard /></>;
   const waiting = d.submissions.filter((s: Any) => s.status === 'Submitted').length;
-  const doc = (i: Any) => <div key={i.url + i.name} className="row"><a href="#" onClick={(e) => { e.preventDefault(); openLink(i.url, i.name); }}>{i.name}</a><span className="small muted">{fmtDate(i.date)}</span></div>;
+  const doc = (i: Any) => <div key={i.url + i.name} className="row"><a href="#" onClick={(e) => { e.preventDefault(); openLink(i.url, i.name); }}>{vn(i.name)}</a><span className="small muted">{fmtDate(i.date)}</span></div>;
   return (
     <>
       <div className="p-head"><h1>{t('Payments')}</h1><span className="grow" /><button className="btn primary" onClick={() => openOverlay((close) => <PayDialog d={d} close={close} done={load} />)}>{t('I have made a payment')}</button></div>
@@ -319,7 +319,7 @@ export function Payments() {
           <details style={{ marginTop: 8 }}><summary className="small">{t('Payment history')}</summary><Hist rows={x.history} /></details>
         </div></div>
       )) : <div className="empty-p">{t('Tuition fees appear here after you have an application.')}</div>}
-      <h2 style={{ margin: '20px 0 10px' }}>{t('La Europa service fee')}</h2>
+      <h2 style={{ margin: '20px 0 10px' }}>{t('Vernyr service fee')}</h2>
       <div className="p-card"><div className="bd">
         {d.service ? <>{d.service.package ? <p>{d.service.package}</p> : null}
           <div className="money-row"><span>{t('Total service fee')}</span><b>{money(d.service.total, 'INR')}</b></div><div className="money-row"><span>{t('Paid')}</span><b className="st-Verified">{money(d.service.paid, 'INR')}</b></div>
@@ -329,7 +329,7 @@ export function Payments() {
         {d.receipts.length ? <><h4 style={{ marginTop: 12 }}>{t('Receipts')}</h4>{d.receipts.map(doc)}</> : null}
       </div></div>
       {d.submissions.length ? <><h2 style={{ margin: '20px 0 10px' }}>{t('My payment proofs')}</h2><div className="p-card"><div className="bd flush">{d.submissions.map((s: Any) => (
-        <div key={s.id} className="rowx"><div className="grow"><div className="t">{money(s.amount, s.currency)} · {t(s.payment_for)}</div><div className="s">{fmtDate(s.payment_date)}{s.university ? ' · ' + s.university : ''}{s.reference_no ? ' · ' + s.reference_no : ''}</div>
+        <div key={s.id} className="rowx"><div className="grow"><div className="t">{money(s.amount, s.currency)} · {t(vn(s.payment_for))}</div><div className="s">{fmtDate(s.payment_date)}{s.university ? ' · ' + s.university : ''}{s.reference_no ? ' · ' + s.reference_no : ''}</div>
           {s.reject_reason ? <div className="s days-red">{s.reject_reason}</div> : null}</div><span className={`badge ${s.status === 'Recorded' ? 'green' : s.status === 'Rejected' ? 'red' : 'blue'}`}>{t(s.status_label)}</span></div>
       ))}</div></div></> : null}
     </>

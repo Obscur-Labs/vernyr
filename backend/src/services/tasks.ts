@@ -20,7 +20,7 @@ export async function notify(userId: unknown, type: string, title: string, link?
     getIo()?.to(`user:${userId}`).emit('notification', n.toObject());
     const u = await User.findById(userId).select('email isActive notify_email').lean();
     const prefs = u?.notify_email ?? { task_assigned: true, email_failed: true };
-    if (u?.isActive && u.email && prefs[type]) await sendMail({ to: u.email, subject: 'La Europa CRM: ' + title, text: title + (link ? `\n\nOpen: ${env.crmUrl}${link}` : '') }).catch(() => {});
+    if (u?.isActive && u.email && prefs[type]) await sendMail({ to: u.email, subject: 'Vernyr CRM: ' + title, text: title + (link ? `\n\nOpen: ${env.crmUrl}${link}` : '') }).catch(() => {});
   } catch { /* a notification never breaks the request */ }
 }
 export async function notifyAdmins(type: string, title: string, link?: string | null) {

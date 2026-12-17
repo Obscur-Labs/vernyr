@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 
 export const metadata: Metadata = {
-  title: 'La Europa Partner Portal',
-  description: 'University partner portal by La Europa Education',
+  title: 'Vernyr Partner Portal',
+  description: 'University partner portal by Vernyr',
   robots: { index: false, follow: false },
   icons: { icon: '/brand/vernyr-icon.svg' },
 };

@@ -175,7 +175,7 @@ export function InfoForm(cfg: Cfg) {
     <div className="if-wrap">
       {cfg.title ? <h2 style={{ margin: '0 0 4px' }}>{cfg.title}</h2> : null}
       {cfg.intro ? <p className="if-note">{cfg.intro}</p> : null}
-      <div className="if-top"><div className="if-bar"><i style={{ width: `${st.completion.percent}%` }} /></div><b>{st.completion.percent}% complete</b>{st.submitted ? <span className="if-ok">✓ Sent to La Europa</span> : null}</div>
+      <div className="if-top"><div className="if-bar"><i style={{ width: `${st.completion.percent}%` }} /></div><b>{st.completion.percent}% complete</b>{st.submitted ? <span className="if-ok">✓ Sent to Vernyr</span> : null}</div>
       {st.email || st.phone ? <p className="if-note">Email: <b>{st.email || '-'}</b>{st.phone ? <> · Mobile: <b>{st.phone}</b></> : null}</p> : null}
       <div className="if-chips">{st.form.map((s: Any) => (
         <span key={s.key} className={`if-chip ${st.completion.sections[s.key] ? 'ok' : ro ? '' : 'todo'}`} onClick={() => go(s.key)}>{st.completion.sections[s.key] ? '✓ ' : ''}{String(s.title).replace(/ \(.*\)$/, '')}</span>
@@ -184,7 +184,7 @@ export function InfoForm(cfg: Cfg) {
       {cfg.onSubmit && !st.submitted ? (
         <div className="if-sec"><div className="b">
           <label className="if-check"><input type="checkbox" checked={decl} onChange={(e) => setDecl(e.target.checked)} /> I confirm that the information above is true and complete.</label>
-          <div style={{ marginTop: 10 }}><button className="if-btn pri" onClick={submit}>Send my information to La Europa</button></div>
+          <div style={{ marginTop: 10 }}><button className="if-btn pri" onClick={submit}>Send my information to Vernyr</button></div>
           <div style={{ marginTop: 10 }}>{subErr}</div>
         </div></div>
       ) : null}

@@ -27,7 +27,7 @@ export function Dashboard() {
     const fmax = Math.max(1, ...d.funnel.map((f: Any) => f.count));
     const withdrawn = d.cards.find((c: Any) => c.key === 'withdrawn');
     return (<>
-      <div className="page-head"><h1>Dashboard</h1><span className="grow" /><span className="small muted">Applications La Europa submitted to you</span></div>
+      <div className="page-head"><h1>Dashboard</h1><span className="grow" /><span className="small muted">Applications Vernyr submitted to you</span></div>
       <form className="filters" onSubmit={(e) => e.preventDefault()}>
         <select value={q.intake || ''} onChange={(e) => setF('intake', e.target.value)}><option value="">All intakes</option><Options list={d.filters.intakes} /></select>
         <select value={q.course || ''} onChange={(e) => setF('course', e.target.value)}><option value="">All courses</option><Options list={d.filters.courses.map((c: Any) => [c.id, c.name])} /></select>
@@ -110,7 +110,7 @@ export function Inbox() {
             <select className="input" style={{ width: 'auto' }} value={String(d.size)} onChange={(e) => setQ({ size: e.target.value, page: '' })}><Options list={['25', '50', '100']} /></select>
             <button className="btn sm" disabled={d.page <= 1} onClick={() => setQ({ page: d.page - 1 })}>‹ Prev</button>
             <button className="btn sm" disabled={d.page * d.size >= d.total} onClick={() => setQ({ page: d.page + 1 })}>Next ›</button></div></div></div>
-      <p className="small muted">Light red = new for more than 3 working days. Light blue = La Europa answered a document request you have not opened yet.</p>
+      <p className="small muted">Light red = new for more than 3 working days. Light blue = Vernyr answered a document request you have not opened yet.</p>
     </>); }}</Page>;
 }
 
@@ -140,8 +140,8 @@ export function Detail({ id }: { id: string }) {
     };
     return (<>
       <div className="page-head"><Link className="btn ghost sm" href="/applications">← Applications</Link></div>
-      {v.withdrawn_at ? <div className="banner warn">Withdrawn by La Europa on {fmtDate(v.withdrawn_at)}. This application is read-only.</div> : null}
-      {v.flags.docs_requested ? <div className="banner warn">Documents requested from La Europa: waiting for their answer.</div> : null}
+      {v.withdrawn_at ? <div className="banner warn">Withdrawn by Vernyr on {fmtDate(v.withdrawn_at)}. This application is read-only.</div> : null}
+      {v.flags.docs_requested ? <div className="banner warn">Documents requested from Vernyr: waiting for their answer.</div> : null}
       <div className="card uni-head"><div className="bd"><div className="row" style={{ gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <div className="grow" style={{ minWidth: 'min(100%, 260px)' }}>
           <div className="small muted">{v.application_code} · submitted {fmtDate(v.submitted_at)} · {v.days_in_status} day(s) in status</div>
@@ -149,7 +149,7 @@ export function Detail({ id }: { id: string }) {
           <div>{v.course} ({v.level}){v.campus ? ' · ' + v.campus : ''} · <b>{v.intake}</b></div>
           <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}><UStatus s={v.status} />{v.flags.waitlisted ? <span className="badge grey">Waitlisted</span> : null}
             <span className="small">Your reference: <b>{v.university_ref || '-'}</b> {canAct() && !v.withdrawn_at ? <a href="#" className="small" onClick={editRef}>edit</a> : null}</span></div>
-          <div className="small muted" style={{ marginTop: 8 }}>La Europa contact: {v.la_europa_contacts.map((c: Any) => `${c.name} (${c.email}${c.phone ? ', ' + c.phone : ''})`).join('; ') || '-'}{v.partner_manager ? ` · Partner manager: ${v.partner_manager.name}` : ''}</div>
+          <div className="small muted" style={{ marginTop: 8 }}>Vernyr contact: {v.la_europa_contacts.map((c: Any) => `${c.name} (${c.email}${c.phone ? ', ' + c.phone : ''})`).join('; ') || '-'}{v.partner_manager ? ` · Partner manager: ${v.partner_manager.name}` : ''}</div>
         </div>
         <div className="uni-actions">{acts.length ? acts.map((a: string) => <button key={a} className={`btn ${PRIMARY.includes(a) ? 'primary' : a === 'reject' ? 'danger' : ''} sm`} onClick={() => actionDialog(v, a, st.reload)}>{ACTION_LABEL[a]}</button>)
           : <span className="small muted">{me?.role === 'viewer' ? 'View only' : 'No actions in this status'}</span>}</div>
@@ -159,7 +159,7 @@ export function Detail({ id }: { id: string }) {
       <div>
         {tab === 'summary' ? <Summary v={v} /> : null}
         {tab === 'form' ? <>
-          <div className="row" style={{ marginBottom: 10 }}><span className="small muted grow">Filled by the student, the agent or La Europa in one common form. Contact and finance details stay with La Europa.</span>
+          <div className="row" style={{ marginBottom: 10 }}><span className="small muted grow">Filled by the student, the agent or Vernyr in one common form. Contact and finance details stay with Vernyr.</span>
             <button className="btn sm primary" onClick={() => download(`/applications/${id}/application-form.pdf`, `application-form-${v.application_code}.pdf`, undefined, true).catch(showError)}>⬇ Download PDF</button></div>
           <div className="card"><div className="bd"><InfoForm mode="university" load={() => GET(`/applications/${id}/application-form`)} save={async () => ({})} /></div></div>
         </> : null}
@@ -168,7 +168,7 @@ export function Detail({ id }: { id: string }) {
             {v.academic.length ? v.academic.map((a: Any, i: number) => <tr key={i}><td data-label="Level"><b>{a.level}</b></td><td data-label="Course">{a.course || '-'}</td><td data-label="Board">{a.board || '-'}</td>
               <td data-label="Score">{a.score ?? '-'} {a.scale === '%' ? '%' : a.scale}</td><td data-label="%">{a.percent !== null && a.percent !== undefined ? a.percent + '%' : '-'}</td><td data-label="Year">{a.year || '-'}</td>
               <td data-label="Backlogs">{a.backlogs_total ?? '-'} / {a.backlogs_active ?? '-'}</td></tr>) : <tr><td colSpan={7} className="empty">No records</td></tr>}</tbody></table></div></div>
-          <p className="small muted">% equivalent of CGPA uses La Europa&apos;s conversion factor.</p>
+          <p className="small muted">% equivalent of CGPA uses Vernyr&apos;s conversion factor.</p>
         </> : null}
         {tab === 'english' ? <div className="grid two">
           <div className="card"><div className="hd"><h2>English tests</h2></div><div className="table-wrap"><table className="tbl"><thead><tr><th>Test</th><th>Overall</th><th>L / R / W / S</th><th>Date</th><th>TRF / ref.</th></tr></thead><tbody>
@@ -183,7 +183,7 @@ export function Detail({ id }: { id: string }) {
         {tab === 'student' ? <StudentTab v={v} /> : null}
         {tab === 'timeline' ? <>
           <div className="card"><div className="bd"><ul className="tl">{v.timeline.map((e: Any, i: number) => (
-            <li key={i}><span className="dot" /><div><b>{e.text}</b>{e.by ? <> <span className="small muted">by {e.by}</span></> : null}{e.received ? <> <span className="badge green">Received by La Europa</span></> : null}
+            <li key={i}><span className="dot" /><div><b>{e.text}</b>{e.by ? <> <span className="small muted">by {e.by}</span></> : null}{e.received ? <> <span className="badge green">Received by Vernyr</span></> : null}
               <div className="small muted">{e.info ? '' : fmtDT(e.at)}</div></div></li>))}</ul></div></div>
           <div className="card" style={{ marginTop: 12 }}><div className="hd"><h2>Document requests</h2></div><div className="bd"><Requests v={v} reload={st.reload} /></div></div>
         </> : null}
@@ -202,12 +202,12 @@ function Summary({ v }: { v: Any }) {
           <KV k="Passport" v={<>{i.passport || '-'}{i.passport_masked && i.passport ? <> <span className="small muted">(masked)</span></> : null}</>} /><KV k="Passport expiry" v={fmtDate(i.passport_expiry)} />
           <KV k="Residence" v={[i.city, i.state, i.country].filter(Boolean).join(', ')} />
         </div>
-        {v.contact ? <div className="banner" style={{ marginTop: 12 }}>Contact (shared by La Europa): {v.contact.phone} · {v.contact.email}</div> : <p className="small muted" style={{ marginTop: 12 }}>{v.contact_note}</p>}
+        {v.contact ? <div className="banner" style={{ marginTop: 12 }}>Contact (shared by Vernyr): {v.contact.phone} · {v.contact.email}</div> : <p className="small muted" style={{ marginTop: 12 }}>{v.contact_note}</p>}
         {v.visa_outcome ? <p className="small">Visa: <b>{v.visa_outcome.outcome}</b> ({fmtDate(v.visa_outcome.date)})</p> : null}
       </div></div>
       <div className="grid" style={{ gap: 14 }}>
         <div className="card"><div className="hd"><h2>Academic summary</h2></div><div className="bd"><p style={{ margin: 0, lineHeight: 1.7 }}>{String(v.summary_line || '').split(' | ').filter(Boolean).map((x: string, k: number) => <span key={k}><span className="chip-line">{x}</span> </span>)}</p></div></div>
-        {v.cover_note ? <div className="card"><div className="hd"><h2>Cover note from La Europa</h2></div><div className="bd" style={{ whiteSpace: 'pre-wrap' }}>{v.cover_note}</div></div> : null}
+        {v.cover_note ? <div className="card"><div className="hd"><h2>Cover note from Vernyr</h2></div><div className="bd" style={{ whiteSpace: 'pre-wrap' }}>{v.cover_note}</div></div> : null}
         {v.offer ? <div className="card"><div className="hd"><h2>Current offer</h2></div><div className="bd small">
           {String(v.offer.type || '').replace('_', ' ')}{v.offer.deadline ? ` · acceptance deadline ${fmtDate(v.offer.deadline)}` : ''}
           {v.offer.fee ? <div>Tuition: {money(v.offer.fee.total_amount, v.offer.fee.currency)}{v.offer.fee.deposit_required ? ` · deposit ${money(v.offer.fee.deposit_required, v.offer.fee.currency)}` : ''}</div> : null}
@@ -215,8 +215,8 @@ function Summary({ v }: { v: Any }) {
           {v.offer.letters.length ? <div className="muted">Letters: {v.offer.letters.map((l: Any) => `${l.type} (${fmtDate(l.issue_date)})`).join(', ')}</div> : null}
         </div></div> : null}
         {v.interview ? <div className="card"><div className="hd"><h2>Interview</h2></div><div className="bd small">{fmtDT(v.interview.at)} · {v.interview.link || ''}</div></div> : null}
-        <div className="card"><div className="hd"><h2>Received by La Europa</h2></div><div className="bd small">
-          {v.received.length ? v.received.map((x: Any) => <div key={x.id}>{x.label} · {fmtDT(x.created_at)} {x.received ? <span className="badge green">✓ Received by La Europa</span> : <span className="badge grey">Sent</span>}</div>) : 'No actions yet'}
+        <div className="card"><div className="hd"><h2>Received by Vernyr</h2></div><div className="bd small">
+          {v.received.length ? v.received.map((x: Any) => <div key={x.id}>{x.label} · {fmtDT(x.created_at)} {x.received ? <span className="badge green">✓ Received by Vernyr</span> : <span className="badge grey">Sent</span>}</div>) : 'No actions yet'}
         </div></div>
       </div>
     </div>
@@ -249,19 +249,19 @@ function DocsTab({ v, reload }: { v: Any; reload: () => void }) {
     if (d.access_ended) return <div className="card"><div className="bd muted">Access period ended.</div></div>;
     const upload = () => formModal({ title: 'Upload a document', saveLabel: 'Upload', intro: null,
       fields: [{ k: 'document_type', label: 'Document type', type: 'select', opts: d.upload_types, noBlank: true }, { k: 'title', label: 'Title (for "Other")', maxlength: 150 },
-        { k: 'file', label: 'File (PDF for invoices; PDF / JPG / PNG for others, max 10 MB)', type: 'file', accept: '.pdf,.jpg,.jpeg,.png' }, { k: 'note', label: 'Note for La Europa', maxlength: 500 },
+        { k: 'file', label: 'File (PDF for invoices; PDF / JPG / PNG for others, max 10 MB)', type: 'file', accept: '.pdf,.jpg,.jpeg,.png' }, { k: 'note', label: 'Note for Vernyr', maxlength: 500 },
         { k: 'hint', type: 'html', html: () => <p className="small muted">Offer letters, interview results, deposit receipts, enrolment and visa letters are uploaded with their actions.</p> }],
       values: { document_type: d.upload_types[0] },
-      save: async (x) => { await SEND('post', `/applications/${v.id}/documents/upload`, toFormData(x)); toast('Sent to La Europa', 'ok'); st.reload(); return true; } });
+      save: async (x) => { await SEND('post', `/applications/${v.id}/documents/upload`, toFormData(x)); toast('Sent to Vernyr', 'ok'); st.reload(); return true; } });
     return (<>
       <div className="row" style={{ gap: 8, marginBottom: 10 }}>
         {d.zip && d.shared.length ? <button className="btn sm" disabled={zipping} onClick={zip}>{zipping ? 'Preparing...' : 'Download all (ZIP)'}</button> : null}
         {canAct() && !v.withdrawn_at ? <button className="btn sm primary" onClick={upload}>+ Upload document</button> : null}<span className="grow" />
         <span className="small muted">Files are watermarked with your email and every view / download is logged.</span></div>
       <div className="grid two">
-        <div className="card"><div className="hd"><h2>Shared by La Europa</h2></div><div className="bd flush">
+        <div className="card"><div className="hd"><h2>Shared by Vernyr</h2></div><div className="bd flush">
           {d.shared.length ? d.shared.map((x: Any) => <div key={x.document_id} className="doc-row"><div className="grow"><b>{x.name}</b>
-            {x.versions.map((ver: Any) => <div key={ver.share_id} className="small">v{ver.version_no} · {ver.status}{ver.updated ? ` · Updated by La Europa on ${fmtDate(ver.shared_at)}` : ''}{' '}
+            {x.versions.map((ver: Any) => <div key={ver.share_id} className="small">v{ver.version_no} · {ver.status}{ver.updated ? ` · Updated by Vernyr on ${fmtDate(ver.shared_at)}` : ''}{' '}
               {ver.active ? <><a href="#" onClick={(e) => { e.preventDefault(); link({ share_id: ver.share_id }); }}>View</a> · <a href="#" onClick={(e) => { e.preventDefault(); link({ share_id: ver.share_id, download: true }); }}>Download</a></> : null}</div>)}
           </div></div>) : <div className="empty">No documents shared yet</div>}
         </div></div>
@@ -304,20 +304,20 @@ async function actionDialog(v: Any, act: string, reload: () => void) {
   let fields: Field[] = [];
   let multipart = false;
   const vals: Vals = { currency: 'EUR', generate: true, format: '1', pause: true, items: [{}], conditions: [{}] };
-  if (act === 'acknowledge') fields = [{ k: 'reference', label: 'Your reference number', maxlength: 50 }, { k: 'expected_decision', label: 'Expected decision date', type: 'date', min: today }, { k: 'note', label: 'Note to La Europa', type: 'textarea', maxlength: 1000 }];
-  if (act === 'under_assessment') fields = [{ k: 'i', type: 'html', html: () => <p>Mark this application as under assessment. La Europa will see the update.</p> }];
+  if (act === 'acknowledge') fields = [{ k: 'reference', label: 'Your reference number', maxlength: 50 }, { k: 'expected_decision', label: 'Expected decision date', type: 'date', min: today }, { k: 'note', label: 'Note to Vernyr', type: 'textarea', maxlength: 1000 }];
+  if (act === 'under_assessment') fields = [{ k: 'i', type: 'html', html: () => <p>Mark this application as under assessment. Vernyr will see the update.</p> }];
   if (act === 'doc_request') fields = [
     { k: 'items', label: 'Documents needed *', type: 'html', html: (x, set) => <><label>Documents needed *</label><RowsEditor rows={x.items} set={(r) => set('items', r)} add="+ Add document"
       cols={[{ k: 'title', placeholder: 'Document needed (e.g. Course descriptions)', maxlength: 150 }, { k: 'note', placeholder: 'Note', maxlength: 300 }]} /></> },
-    { k: 'message', label: 'Message to La Europa', req: true, type: 'textarea', maxlength: 2000, help: 'This goes to the La Europa counsellor, not to the student.' },
+    { k: 'message', label: 'Message to Vernyr', req: true, type: 'textarea', maxlength: 2000, help: 'This goes to the Vernyr counsellor, not to the student.' },
     { k: 'needed_by', label: 'Needed by', type: 'date', min: today }, { k: 'pause', label: 'Pause decision until received', type: 'checkbox' }];
   if (act === 'interview') fields = [
-    { k: 'at', label: 'Interview date and time', req: true, type: 'datetime', help: `Your local time (${Intl.DateTimeFormat().resolvedOptions().timeZone}). La Europa sees it in IST too.` },
+    { k: 'at', label: 'Interview date and time', req: true, type: 'datetime', help: `Your local time (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Vernyr sees it in IST too.` },
     { k: 'mode', label: 'Mode', req: true, type: 'select', opts: ['Online video', 'Phone', 'In person', 'Written / online test'], noBlank: true },
-    { k: 'link', label: 'Link or address', maxlength: 300, help: 'Shared with the student only through La Europa.' }, { k: 'duration', label: 'Duration (minutes)', type: 'number', min: 10, max: 240 },
-    { k: 'instructions', label: 'Instructions for the student', type: 'textarea', maxlength: 1000 }, { k: 'note', label: 'Note to La Europa', type: 'textarea', maxlength: 1000 },
+    { k: 'link', label: 'Link or address', maxlength: 300, help: 'Shared with the student only through Vernyr.' }, { k: 'duration', label: 'Duration (minutes)', type: 'number', min: 10, max: 240 },
+    { k: 'instructions', label: 'Instructions for the student', type: 'textarea', maxlength: 1000 }, { k: 'note', label: 'Note to Vernyr', type: 'textarea', maxlength: 1000 },
     ...(v.status === 'Interview scheduled' ? [{ k: 'reason', label: 'Reason for rescheduling', req: true } as Field] : [])];
-  if (act === 'interview_result') { multipart = true; fields = [{ k: 'result', label: 'Result', req: true, type: 'select', opts: ['Passed', 'Not passed', 'Pending', 'No show'], noBlank: true }, { k: 'feedback', label: 'Feedback for La Europa', type: 'textarea', maxlength: 1000 }, { k: 'file', label: 'Result file (PDF, optional)', type: 'file', accept: '.pdf' }]; }
+  if (act === 'interview_result') { multipart = true; fields = [{ k: 'result', label: 'Result', req: true, type: 'select', opts: ['Passed', 'Not passed', 'Pending', 'No show'], noBlank: true }, { k: 'feedback', label: 'Feedback for Vernyr', type: 'textarea', maxlength: 1000 }, { k: 'file', label: 'Result file (PDF, optional)', type: 'file', accept: '.pdf' }]; }
   if (offer) { multipart = true; fields = [
     ...letterGen(`Generate the ${act === 'conditional_offer' ? 'conditional' : 'unconditional'} offer letter for me (PDF from this form)`), { k: 'student_uni_id', label: 'Student ID (your university)', maxlength: 50, col: 3 },
     { k: 'file', label: 'Or upload your own offer letter (PDF, max 10 MB)', type: 'file', accept: '.pdf', help: 'Untick "Generate" above to use your own file.' },
@@ -327,15 +327,15 @@ async function actionDialog(v: Any, act: string, reload: () => void) {
       cols={[{ k: 'text', placeholder: 'Condition', grow: true, maxlength: 500 }, { k: 'type', opts: ['Academic', 'English', 'Document', 'Financial', 'Other'], width: 130 }, { k: 'due', type: 'date', width: 150 }]} /></> } as Field] : []),
     ...money2('tuition', 'Tuition fee for first year', true), ...money2('scholarship', 'Scholarship / waiver'), { k: 'scholarship_text', label: 'Scholarship description', maxlength: 200 },
     ...money2('deposit', 'Deposit required to confirm seat'), { k: 'deposit_deadline', label: 'Deposit deadline', type: 'date', col: 3 }, { k: 'acceptance_deadline', label: 'Offer acceptance deadline', type: 'date', min: today, col: 3 },
-    { k: 'programme_start', label: 'Programme start date', type: 'date' }, { k: 'note', label: 'Note to La Europa', type: 'textarea', maxlength: 1000 }]; }
+    { k: 'programme_start', label: 'Programme start date', type: 'date' }, { k: 'note', label: 'Note to Vernyr', type: 'textarea', maxlength: 1000 }]; }
   if (act === 'conditions_met') { multipart = true; vals.met = Object.fromEntries((v.offer?.conditions ?? []).map((c: Any) => [c.id, 'Met'])); fields = [
     { k: 'met', type: 'html', html: (x, set) => <><p>Mark each condition as met or waived.</p>{(v.offer?.conditions ?? []).map((c: Any) => (
       <div key={c.id} className="row" style={{ gap: 8, margin: '4px 0' }}><span className="grow small">{c.text}</span>
         <select className="input" style={{ width: 110 }} value={x.met[c.id]} onChange={(e) => set('met', { ...x.met, [c.id]: e.target.value })}><Options list={['Met', 'Waived']} /></select></div>))}</> },
     ...letterGen('Generate the unconditional offer letter for me'), ...money2('tuition', 'Tuition fee for first year'), ...money2('deposit', 'Deposit'), { k: 'file', label: 'Or upload your own unconditional offer letter (PDF)', type: 'file', accept: '.pdf' }]; }
-  if (act === 'reject') fields = [{ k: 'reason', label: 'Reason', req: true, type: 'select', opts: v.reject_reasons }, { k: 'details', label: 'Details for La Europa', type: 'textarea', maxlength: 1000, help: 'Never shown to the student unless La Europa decides to.' },
-    { k: 'share_reason', label: 'La Europa may share the reason with the student', type: 'checkbox' }, { k: 'suggest_course_id', label: 'Suggest another course', type: 'select', blank: 'No suggestion', opts: v.courses.map((c: Any) => [c.id, `${c.name} (${c.level})`]) }];
-  if (act === 'waitlist') fields = [{ k: 'note', label: 'Reason / note to La Europa', req: true, type: 'textarea', maxlength: 1000 }, { k: 'expected_decision', label: 'Expected decision date', type: 'date', min: today }, { k: 'position', label: 'Waitlist position', type: 'number', min: 1 }];
+  if (act === 'reject') fields = [{ k: 'reason', label: 'Reason', req: true, type: 'select', opts: v.reject_reasons }, { k: 'details', label: 'Details for Vernyr', type: 'textarea', maxlength: 1000, help: 'Never shown to the student unless Vernyr decides to.' },
+    { k: 'share_reason', label: 'Vernyr may share the reason with the student', type: 'checkbox' }, { k: 'suggest_course_id', label: 'Suggest another course', type: 'select', blank: 'No suggestion', opts: v.courses.map((c: Any) => [c.id, `${c.name} (${c.level})`]) }];
+  if (act === 'waitlist') fields = [{ k: 'note', label: 'Reason / note to Vernyr', req: true, type: 'textarea', maxlength: 1000 }, { k: 'expected_decision', label: 'Expected decision date', type: 'date', min: today }, { k: 'position', label: 'Waitlist position', type: 'number', min: 1 }];
   if (act === 'offer_letter') { multipart = true; fields = [{ k: 'file', label: 'Offer letter (PDF)', req: true, type: 'file', accept: '.pdf' }, { k: 'letter_type', label: 'Letter type', req: true, type: 'select', opts: ['Conditional', 'Unconditional', 'Revised'], noBlank: true }, { k: 'issue_date', label: 'Issue date', type: 'date' }, { k: 'note', label: 'Note' }]; }
   if (act === 'deposit') { multipart = true; fields = [...money2('amount', 'Amount received', true), { k: 'date', label: 'Date received', req: true, type: 'date', max: today }, { k: 'reference', label: 'Payment reference' },
     { k: 'file', label: 'Receipt / confirmation (PDF / JPG / PNG)', type: 'file', accept: '.pdf,.jpg,.jpeg,.png' }, ...money2('balance', 'Remaining balance')]; }
@@ -343,7 +343,7 @@ async function actionDialog(v: Any, act: string, reload: () => void) {
     { k: 'programme_start', label: 'Programme start date', req: true, type: 'date' }, ...money2('final_tuition', 'Final first-year tuition fee', true), ...money2('scholarship', 'Scholarship / waiver applied'), { k: 'file', label: 'Enrolment proof (PDF)', type: 'file', accept: '.pdf' }]; }
   if (act === 'cas') { multipart = true; fields = [{ k: 'letter_type', label: 'Letter type', req: true, type: 'select', opts: ['Acceptance / admission letter for visa', 'CAS', 'Pre-enrolment or visa support letter', 'JW201 / JW202 (China)', 'Other'], noBlank: true },
     { k: 'file', label: 'File (PDF)', req: true, type: 'file', accept: '.pdf' }, { k: 'reference', label: 'Reference number' }, { k: 'issue_date', label: 'Issue date', type: 'date' }, { k: 'valid_until', label: 'Valid until', type: 'date' }]; }
-  if (act === 'correction') fields = [{ k: 'w', type: 'html', html: () => <div className="banner warn">Use this only to correct a mistake. La Europa reviews every correction before the student is told.</div> },
+  if (act === 'correction') fields = [{ k: 'w', type: 'html', html: () => <div className="banner warn">Use this only to correct a mistake. Vernyr reviews every correction before the student is told.</div> },
     { k: 'status', label: 'Correct status', req: true, type: 'select', opts: ['Acknowledged', 'Documents requested', 'Under assessment', 'Interview scheduled', 'Waitlisted', 'Conditional offer', 'Unconditional offer', 'Rejected', 'Deposit received', 'Enrolled'].filter((s) => s !== v.status) },
     { k: 'reason', label: 'Reason', req: true, type: 'textarea', maxlength: 1000 }];
   for (const f of fields) if (!f.col && f.type !== 'html') f.col = 6;
@@ -358,7 +358,7 @@ async function actionDialog(v: Any, act: string, reload: () => void) {
   await formModal({ title: ACTION_LABEL[act], size: ['conditional_offer', 'unconditional_offer', 'doc_request'].includes(act) ? 'lg' : '', fields, values: vals, saveLabel: ACTION_LABEL[act],
     intro: <p className="small muted" style={{ marginTop: 0 }}>{v.student_name} · {v.application_code} · current status {v.status}</p>,
     save: async (raw) => {
-      if (act === 'reject' && !(await confirmBox('Reject this application? La Europa will review it before the student is told.', { danger: true, ok: 'Reject' }))) return false;
+      if (act === 'reject' && !(await confirmBox('Reject this application? Vernyr will review it before the student is told.', { danger: true, ok: 'Reject' }))) return false;
       const b: Vals = { ...raw, version: v.version };
       delete b.items; delete b.conditions; delete b.met;
       const files = Array.isArray(raw.file) ? raw.file : [];
@@ -372,7 +372,7 @@ async function actionDialog(v: Any, act: string, reload: () => void) {
       const url = `/applications/${v.id}/actions/${act}`;
       if (multipart) await SEND('post', url, toFormData(b));
       else { if (b.items) b.items = JSON.parse(b.items); if (b.conditions) b.conditions = JSON.parse(b.conditions); await POST(url, b); }
-      toast(`${ACTION_LABEL[act]}: sent to La Europa`, 'ok'); reload(); return true;
+      toast(`${ACTION_LABEL[act]}: sent to Vernyr`, 'ok'); reload(); return true;
     } });
 }
 
@@ -393,18 +393,18 @@ export function Thread({ k }: { k: string }) {
     if (d.access_ended) return <div className="card"><div className="bd muted">Access period ended.</div></div>;
     return (
       <div className="card"><div className="bd">
-        <div className="small muted" style={{ marginBottom: 8 }}>Messages with La Europa Education only. The student never sees this thread.</div>
+        <div className="small muted" style={{ marginBottom: 8 }}>Messages with Vernyr only. The student never sees this thread.</div>
         <div className="uthread" ref={box}>{d.rows.length ? d.rows.map((m: Any) => (
           <div key={m.id} className={`umsg ${m.mine ? 'me' : 'le'}`}>
             <div className="who">{m.side}{m.sender ? ' · ' + m.sender : ''}</div>
             <div className="bub">{m.deleted ? <i className="muted">message deleted</i> : String(m.body || '').split('\n').map((l, i) => <span key={i}>{i ? <br /> : null}{linkify(l)}</span>)}
               {m.attachments.map((a: Any) => <div key={a.id}><a href="#" onClick={(e) => { e.preventDefault(); openFrom('/messages/attachment/' + a.id).catch(showError); }}>📎 {a.original_name}</a></div>)}</div>
-            <div className="when">{fmtDT(m.sent_at)}{m.edited ? ' · edited' : ''}{m.mine && m.seen ? ` · Seen by La Europa ${ago(m.seen)}` : ''}
+            <div className="when">{fmtDT(m.sent_at)}{m.edited ? ' · edited' : ''}{m.mine && m.seen ? ` · Seen by Vernyr ${ago(m.seen)}` : ''}
               {m.can_edit ? <> · <a href="#" onClick={async (e) => { e.preventDefault(); try { await PUT('/messages/m/' + m.id, { delete: true }); st.reload(); } catch (er) { showError(er); } }}>delete</a></> : null}</div>
           </div>)) : <div className="empty">No messages yet</div>}</div>
         {d.can_post ? (
           <form className="ucompose" onSubmit={send}>
-            <textarea className="input" rows={2} maxLength={5000} placeholder="Write to La Europa..." style={{ height: 'auto', padding: 8 }} value={body} onChange={(e) => setBody(e.target.value)} />
+            <textarea className="input" rows={2} maxLength={5000} placeholder="Write to Vernyr..." style={{ height: 'auto', padding: 8 }} value={body} onChange={(e) => setBody(e.target.value)} />
             <div className="row" style={{ gap: 8, marginTop: 6 }}><input ref={fileRef} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xlsx,.csv" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} /><span className="grow" />
               <button className="btn primary" disabled={busy}>Send</button></div>
           </form>) : <p className="small muted">View only.</p>}
@@ -418,7 +418,7 @@ export function Messages() {
     return (<>
       <div className="page-head"><h1>Messages</h1><span className="grow" />
         <label className="row small" style={{ gap: 4 }}><input type="checkbox" checked={!!q.unread} onChange={(e) => go('/messages' + qs({ ...q, unread: e.target.checked ? '1' : '' }))} /> Unread</label>
-        <label className="row small" style={{ gap: 4, marginLeft: 10 }}><input type="checkbox" checked={!!q.waiting} onChange={(e) => go('/messages' + qs({ ...q, waiting: e.target.checked ? '1' : '' }))} /> Waiting for La Europa</label></div>
+        <label className="row small" style={{ gap: 4, marginLeft: 10 }}><input type="checkbox" checked={!!q.waiting} onChange={(e) => go('/messages' + qs({ ...q, waiting: e.target.checked ? '1' : '' }))} /> Waiting for Vernyr</label></div>
       <div className="grid uni-msgs">
         <div className="card"><div className="bd flush">{d.rows.map((t: Any) => (
           <Link key={t.uapp_id} className={`thr ${t.uapp_id === key ? 'on' : ''}`} href={'/messages' + qs({ ...q, t: t.uapp_id })}>

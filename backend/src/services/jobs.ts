@@ -161,7 +161,7 @@ export async function portalDaily() {
     }
     for (const f of await FeeSummary.find({ is_deleted: false, fee_kind: 'service', next_instalment_due: target }).lean()) {
       const p = await paid({ student_id: f.student_id, payment_for: 'La Europa service fee', currency: 'INR' });
-      await rem(f.student_id, 'La Europa service fee instalment', (f.total_amount || 0) - (f.discount_approved ? f.discount || 0 : 0) - p, 'INR', f.next_instalment_due!, `e29s:${f._id}:${f.next_instalment_due}:${dd}`);
+      await rem(f.student_id, 'Vernyr service fee instalment', (f.total_amount || 0) - (f.discount_approved ? f.discount || 0 : 0) - p, 'INR', f.next_instalment_due!, `e29s:${f._id}:${f.next_instalment_due}:${dd}`);
     }
   }
   for (const q of await ApplicationRequest.find({ status: { $in: ['Requested by student', 'In review'] }, deadline: { $nin: [null, ''], $lt: today }, is_deleted: false })) {

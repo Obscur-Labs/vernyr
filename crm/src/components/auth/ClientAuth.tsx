@@ -16,7 +16,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img className="mark-full" src="/brand/vernyr-logo-white.svg" alt="Vernyr" width={97} height={72} />
               <span className="logo-sep" />
-              La Europa <b>Education</b>
+              Staff <b>CRM</b>
             </div>
           </div>
           <div>
@@ -26,7 +26,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
               {['Lead', 'Student', 'Shortlist', 'Application', 'Offer', 'Fee', 'Visa', 'Enrolled'].map((s) => <span key={s}>{s}</span>)}
             </div>
           </div>
-          <div className="small" style={{ opacity: 0.7 }}>Euroverse Service LLP, trading as La Europa Education</div>
+          <div />
         </div>
         <div className="box">{/* eslint-disable-next-line @next/next/no-img-element */}<img className="phone-only" src="/brand/vernyr-icon.svg" alt="" width={72} height={72} />{children}</div>
       </div>

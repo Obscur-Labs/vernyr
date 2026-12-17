@@ -145,7 +145,7 @@ export async function checkCode(code: unknown, ctx: { suId: string; leadIds: unk
   let referrer: Types.ObjectId | null = null;
   if (p.kind === 'referral') {
     const r = ctx.leadIds.length ? await Referral.findOne({ lead_id: { $in: ctx.leadIds }, is_deleted: false }).sort({ createdAt: 1 }).lean() : null;
-    if (!r?.referrer_student_user_id || String(r.referrer_student_user_id) === ctx.suId) throw no('This offer is for friends referred by a La Europa student (they sign up with the referral link or code).');
+    if (!r?.referrer_student_user_id || String(r.referrer_student_user_id) === ctx.suId) throw no('This offer is for friends referred by a Vernyr student (they sign up with the referral link or code).');
     referrer = r.referrer_student_user_id;
   } else {
     for (const c of await PromotionClaim.find({ promotion_id: p._id, student_user_id: ctx.suId })) if ((await claimState(c)).key !== 'no') throw no('You have already used this code on another application.');

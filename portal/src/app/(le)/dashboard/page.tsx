@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { GET, POST, download } from '@/le/api';
-import { ago, fmtDate, fmtDT, initials } from '@/le/format';
+import { ago, fmtDate, fmtDT, initials, vn } from '@/le/format';
 import { showError, toast } from '@/le/ui';
 import { dlClass, local, t, usePMe, type Any } from '@/le/p';
 import { downloadConsent } from '@/le/Gate';
@@ -22,14 +22,14 @@ export default function Page() {
   useEffect(() => { if (d?.counsellor?.has_photo) GET('/counsellor-photo').then((r) => setPhoto(r.url)).catch(() => {}); }, [d?.counsellor?.has_photo]);
   if (!d) return <div className="empty-p">{t('Loading...')}</div>;
   const j = d.journey, cc = d.counsellor;
-  const lock = <div className="lock-card">🔒 {t('Available after your registration with La Europa')}</div>;
+  const lock = <div className="lock-card">🔒 {t('Available after your registration with Vernyr')}</div>;
   const callback = async () => { try { const r = await POST('/callback'); toast(t(r.message), 'ok'); } catch (e) { showError(e); } };
   return (
     <>
       {d.read_only ? <div className="p-banner warn">{t('Your file is currently inactive. Contact your counsellor to restart.')}</div> : null}
-      {!d.email_verified ? <div className="p-banner info"><span className="grow">{t('Please verify your email to receive updates from La Europa.')}</span><Link className="btn sm" href="/settings">{t('Verify now')}</Link></div> : null}
+      {!d.email_verified ? <div className="p-banner info"><span className="grow">{t('Please verify your email to receive updates from Vernyr.')}</span><Link className="btn sm" href="/settings">{t('Verify now')}</Link></div> : null}
       {d.payment_overdue ? <div className="p-banner err">{t('Payment overdue:')} {d.payment_overdue}. {t('Please contact your counsellor.')}</div> : null}
-      {me?.pending_deletion ? <div className="p-banner warn">{t('Your account deletion request is being reviewed by La Europa.')}</div> : null}
+      {me?.pending_deletion ? <div className="p-banner warn">{t('Your account deletion request is being reviewed by Vernyr.')}</div> : null}
       <div className="p-head"><div><h1>{t('Hi')} {d.first_name}!</h1><div className="sub">{d.code} · {d.account_type === 'lead' ? t('Inquiry account') : t('Registered student')}</div></div></div>
       {!d.profile_submitted ? <div className="p-card" style={{ marginBottom: 14, borderColor: 'var(--brand-2)' }}><div className="bd"><div className="row between"><h2>{t('Complete your profile')} ({d.completion.percent}%)</h2><Link className="btn primary" href="/my-information">{t('Continue')}</Link></div><div style={{ marginTop: 10 }}><ComplBar c={d.completion} /></div></div></div>
         : d.completion.percent < 100 ? <div className="p-card" style={{ marginBottom: 14 }}><div className="bd"><div className="small muted" style={{ marginBottom: 6 }}>{t('Profile completion')}</div><ComplBar c={d.completion} /></div></div> : null}
@@ -72,7 +72,7 @@ export default function Page() {
               <Link key={a.id} className="rowx" href={`/applications/${a.id}`}><div className="grow"><div className="t">{a.university}</div><div className="s">{a.course} · {a.intake}</div><div className="s">{t('Updated')} {ago(a.updated_at)}</div></div>
                 <span className="badge solid" style={{ background: a.stage_color }}>{t(a.stage_name)}</span></Link>
             )) : <div className="empty-p"><Link className="btn primary" href="/courses">{t('Explore courses')}</Link> <Link className="btn" href="/shortlist">{t('View your shortlist')}</Link></div>}
-            {d.requests_open ? <div className="rowx"><span className="badge blue">{d.requests_open}</span><span className="grow s">{t('requests are being reviewed by La Europa')}</span></div> : null}</div></div>
+            {d.requests_open ? <div className="rowx"><span className="badge blue">{d.requests_open}</span><span className="grow s">{t('requests are being reviewed by Vernyr')}</span></div> : null}</div></div>
           <div className="p-card"><div className="hd"><h2>{t('Upcoming deadlines and appointments')}</h2></div><div className="bd flush">
             {d.deadlines.length ? d.deadlines.map((x: Any, i: number) => (
               <Link key={i} className="rowx" href={local(x.link)}><div className="grow"><div className="t">{x.title}</div><div className="s">{x.date.length > 10 ? fmtDT(x.date) : fmtDate(x.date)}</div></div>
@@ -81,8 +81,8 @@ export default function Page() {
             )) : <div className="empty-p">{t('Nothing in the next 30 days')}</div>}</div></div>
           <div className="p-card"><div className="hd"><h2>{t('Latest updates')}</h2></div><div className="bd flush">
             {d.updates.length ? d.updates.map((n: Any) => (
-              <Link key={n.id} className="rowx" href={local(n.link)} onClick={() => { POST('/notifications/read', { ids: [n.id] }).catch(() => {}); }}><div className="grow"><div className={n.is_read ? '' : 't'}>{n.title}</div><div className="s">{ago(n.created_at)}</div></div></Link>
-            )) : <div className="empty-p">{t('Updates from La Europa will appear here.')}</div>}</div></div>
+              <Link key={n.id} className="rowx" href={local(n.link)} onClick={() => { POST('/notifications/read', { ids: [n.id] }).catch(() => {}); }}><div className="grow"><div className={n.is_read ? '' : 't'}>{vn(n.title)}</div><div className="s">{ago(n.created_at)}</div></div></Link>
+            )) : <div className="empty-p">{t('Updates from Vernyr will appear here.')}</div>}</div></div>
         </div>
       </div>
     </>

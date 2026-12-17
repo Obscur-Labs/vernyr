@@ -107,7 +107,7 @@ async function reportData(req: UniRequest, type: string, q: Any) {
     const g = group((x) => `${intakeN(x)} | ${courseN(x)}`);
     const med = (a: number[]) => { if (!a.length) return '-'; const s = [...a].sort((x, y) => x - y); const m = Math.floor(s.length / 2); return Math.round((s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) * 10) / 10; };
     const reqs = (await UniDocRequest.find({ uapp_id: { $in: apps.map((x) => x._id) }, answered_at: { $ne: null } }).select('uapp_id createdAt answered_at').lean()) as Any[];
-    return { columns: ['Intake | course', 'Decided', 'Average days to first decision', 'Median days', 'Average La Europa response to document requests (days)'], rows: Object.entries(g).map(([k, l]) => {
+    return { columns: ['Intake | course', 'Decided', 'Average days to first decision', 'Median days', 'Average Vernyr response to document requests (days)'], rows: Object.entries(g).map(([k, l]) => {
       const d = l.filter((x) => x.first_decision_at).map((x) => (new Date(x.first_decision_at).getTime() - new Date(x.submitted_at).getTime()) / 864e5);
       const ids = new Set(l.map((x) => String(x._id)));
       const rq = reqs.filter((y) => ids.has(String(y.uapp_id))).map((y) => (new Date(y.answered_at).getTime() - new Date(y.createdAt).getTime()) / 864e5);
@@ -143,7 +143,7 @@ router.get('/reports/:type', h(async (req, res) => {
   await P.uaudit(req, 'Export', 'UniversityReport', null, `${title} (${fmt})${d.contact ? ' with contact details' : ''}`);
   if (fmt === 'xlsx') {
     const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet(title.slice(0, 30));
-    ws.addRow([`${P.uniName(req.uni)}: ${title}`]).font = { bold: true, size: 14 }; ws.addRow([`Filters: ${filt}`]); ws.addRow([`Generated on ${fmtDateTime(new Date())} IST by La Europa partner portal`]); ws.addRow([]);
+    ws.addRow([`${P.uniName(req.uni)}: ${title}`]).font = { bold: true, size: 14 }; ws.addRow([`Filters: ${filt}`]); ws.addRow([`Generated on ${fmtDateTime(new Date())} IST by Vernyr partner portal`]); ws.addRow([]);
     ws.addRow(d.columns).font = { bold: true }; for (const row of d.rows) ws.addRow(row as never[]); ws.columns.forEach((c) => { c.width = 18; });
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); res.setHeader('Content-Disposition', `attachment; filename="${req.params.type}.xlsx"`); await wb.xlsx.write(res); res.end(); return;
   }
@@ -216,7 +216,7 @@ router.get('/finance/invoices/:id/queries', h(async (req, res) => {
   const out = [];
   for (const q of (await InvoiceQuery.find({ invoice_id: i._id }).sort({ createdAt: -1 }).lean()) as Any[]) {
     const msgs = [];
-    for (const m of q.messages ?? []) msgs.push({ ...m, id: String(m._id), mine: m.sender_type === 'university', sender: m.sender_type === 'university' ? ((await PortalAccount.findById(m.sender_id).select('name').lean()) as Any)?.name : 'La Europa Education' });
+    for (const m of q.messages ?? []) msgs.push({ ...m, id: String(m._id), mine: m.sender_type === 'university', sender: m.sender_type === 'university' ? ((await PortalAccount.findById(m.sender_id).select('name').lean()) as Any)?.name : 'Vernyr' });
     out.push({ ...q, id: String(q._id), messages: msgs });
   }
   res.json(out);
@@ -273,7 +273,7 @@ const mailWarn = (em: string) => (/@(gmail|yahoo|hotmail|outlook|live|icloud|aol
   : /^(info|admissions|admission|office|contact|international)@/i.test(em) ? 'Shared mailboxes should not be used for personal logins.' : null);
 router.post('/users', h(async (req, res) => {
   role(req, 'admin');
-  if ((await liveUsers(req.su.universityId)) >= (req.uni.max_users || 10)) throw bad('Your user limit is reached. Please contact La Europa.');
+  if ((await liveUsers(req.su.universityId)) >= (req.uni.max_users || 10)) throw bad('Your user limit is reached. Please contact Vernyr.');
   const su = await createUniUser(req.su.universityId, req.body ?? {}, { by: req.su._id, type: 'university' });
   await notifyAdmins('university', `${P.uniName(req.uni)} added a portal user: ${su.name} (${P.ROLE_LABEL[su.uniRole!]})`, '/admin/university');
   await P.uaudit(req, 'Create', 'UniversityUser', su._id, `${su.name} ${su.uniRole}`);
@@ -301,7 +301,7 @@ router.post('/users/:id/:action', h(async (req, res) => {
     await notifyAdmins('university', `${P.uniName(req.uni)} deactivated the portal user ${u.name}`, '/admin/university');
   }
   if (a === 'activate') {
-    if ((await liveUsers(u.universityId)) >= (req.uni.max_users || 10)) throw bad('Your user limit is reached. Please contact La Europa.');
+    if ((await liveUsers(u.universityId)) >= (req.uni.max_users || 10)) throw bad('Your user limit is reached. Please contact Vernyr.');
     u.status = u.lastLoginAt || u.pwHistory?.length ? 'Active' : 'Invited'; await u.save();
   }
   if (a === 'logout') { u.sessionsEndedAt = new Date(); await u.save(); invalidateUser(String(u._id)); }
@@ -333,7 +333,7 @@ router.put('/account/password', h(async (req, res) => {
   if (!(await su.comparePassword(String(req.body?.current || '')))) throw bad('Current password is wrong', { errors: { current: 'Wrong password' } });
   pwRule(req.body.password, [su.email, su.name]); if (req.body.password !== req.body.confirm) throw bad('Passwords do not match', { errors: { confirm: 'Does not match' } });
   await notReused(su, req.body.password); await setPassword(su, req.body.password);
-  await sendSecurity({ to: String(su.email), subject: 'Your La Europa partner portal password was changed', text: `Your partner portal password was changed on ${fmtDateTime(new Date())} IST.\nIf this was not you, contact La Europa immediately.` }).catch(() => {});
+  await sendSecurity({ to: String(su.email), subject: 'Your Vernyr partner portal password was changed', text: `Your partner portal password was changed on ${fmtDateTime(new Date())} IST.\nIf this was not you, contact Vernyr immediately.` }).catch(() => {});
   await P.uaudit(req, 'Update', 'UniversityUser', su._id, 'Password changed');
   // the password change ends every other session; this one continues on a fresh token
   res.json({ ok: true, token: uniToken(su) });

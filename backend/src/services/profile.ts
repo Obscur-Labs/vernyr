@@ -450,7 +450,7 @@ function labelFor(c: Ctx, key: string) {
   return LABELS[a] || a;
 }
 export async function createChangeRequest(req: Request, c: Ctx, b: { field_key?: string; new_value?: unknown; reason?: string; document_id?: unknown }) {
-  if (!c.student) throw bad('Change requests are available after your registration with La Europa.');
+  if (!c.student) throw bad('Change requests are available after your registration with Vernyr.');
   const key = String(b.field_key ?? '');
   if (!/^(personal|passport|preferences)\.[a-z_]+$|^(academic|work|english)\.(new|[0-9a-f]{24})(\.[a-z_]+)?$|^contact\.email$/.test(key)) throw bad('Invalid field');
   const reason = clean(b.reason, 500);

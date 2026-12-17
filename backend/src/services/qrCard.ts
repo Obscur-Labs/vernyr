@@ -14,7 +14,7 @@ const hex = (h: string) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.sli
 const wrap = (s: string, n: number) => { const out: string[] = []; let cur = ''; for (const w of String(s || '').split(/\s+/)) { if ((cur + ' ' + w).trim().length > n) { if (cur) out.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); } if (cur) out.push(cur); return out; };
 
 export async function cardPdf(card: Card) {
-  const doc = await PDFDocument.create(); doc.setTitle(card.title); doc.setProducer('La Europa CRM');
+  const doc = await PDFDocument.create(); doc.setTitle(card.title); doc.setProducer('Vernyr CRM');
   const W = 595.28, H = 841.89, page = doc.addPage([W, H]);
   const font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const center = (t: string, y: number, size: number, f = font, color = '#0B1020') => page.drawText(t, { x: (W - f.widthOfTextAtSize(t, size)) / 2, y, size, font: f, color: hex(color) });
@@ -31,8 +31,6 @@ export async function cardPdf(card: Card) {
   y = qy - 30;
   if (card.badge) { const size = 20, tw = bold.widthOfTextAtSize(card.badge, size); page.drawRectangle({ x: (W - tw) / 2 - 18, y: y - size - 10, width: tw + 36, height: size + 20, color: hex('#EEEDFD') }); center(card.badge, y - size + 1, size, bold, '#5B56E9'); y -= size + 34; }
   for (const l of card.footer ?? []) { center(l, y - 11, 11, font, '#5B6478'); y -= 16; }
-  const foot = 'Euroverse Service LLP, trading as La Europa Education';
-  page.drawText(foot, { x: (W - font.widthOfTextAtSize(foot, 9)) / 2, y: 34, size: 9, font, color: hex('#5B6478') });
   return Buffer.from(await doc.save());
 }
 export async function sendCard(res: Response, card: Card, name: string, format: string) {

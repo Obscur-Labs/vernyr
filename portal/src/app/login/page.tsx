@@ -40,7 +40,7 @@ function Login() {
     <AuthShell>
       <form onSubmit={submit} noValidate>
         <h2>Student login</h2>
-        <p className="muted" style={{ margin: '0 0 16px' }}>Log in to see your La Europa file.</p>
+        <p className="muted" style={{ margin: '0 0 16px' }}>Log in to see your Vernyr file.</p>
         <Notice error={error} ok={params.get('reset') ? 'Your password has been changed. Please log in.' : undefined} />
         <div className="f">
           <label htmlFor="id1">Email or mobile</label>
@@ -52,7 +52,7 @@ function Login() {
           <Link href="/forgot">Forgot password?</Link>
         </div>
         <button className="btn primary block" type="submit" style={{ marginTop: 10 }} disabled={busy}>{busy ? 'Logging in...' : 'Login'}</button>
-        <p style={{ marginTop: 16, textAlign: 'center' }}>New to La Europa? <Link href="/register">Sign up</Link></p>
+        <p style={{ marginTop: 16, textAlign: 'center' }}>New to Vernyr? <Link href="/register">Sign up</Link></p>
         {standalone ? null : <Link className="get-app-link" href="/get-app">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/icon-maskable-192.png" alt="" width={28} height={28} /><span>Get the Vernyr app on your phone</span><span aria-hidden="true">›</span></Link>}
       </form>
     </AuthShell>

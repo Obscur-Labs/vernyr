@@ -97,7 +97,7 @@ router.post('/profile/request', upload.fields([{ name: 'logo', maxCount: 1 }, { 
   else await UniProfileRequest.create({ university_id: req.su.universityId, payload: keep, old: await liveProfile(req.uni.toObject()), status: 'Pending', requested_by: req.su._id, created_by_type: 'university' });
   await toAdmins(`${P.uniName(req.uni)} submitted profile changes for approval`);
   await P.uaudit(req, 'Create', 'UniversityProfileChangeRequest', req.su.universityId, 'Profile change submitted');
-  res.json({ ok: true, message: 'Changes sent to La Europa for approval. Students keep seeing the current profile until then.' });
+  res.json({ ok: true, message: 'Changes sent to Vernyr for approval. Students keep seeing the current profile until then.' });
 }));
 router.post('/profile/request/withdraw', h(async (req, res) => {
   role(req, 'admin'); await UniProfileRequest.updateMany({ university_id: req.su.universityId, status: 'Pending' }, { status: 'Withdrawn' });
@@ -115,7 +115,7 @@ router.post('/campuses', h(async (req, res) => {
   // a campus request carries the campus id in course_id, as in the client
   await CourseChangeRequest.create({ university_id: req.su.universityId, entity: 'campus', course_id: cur?._id, change_type: cur ? 'Edit campus' : 'New campus', payload, old: cur, status: 'Pending approval', requested_by: req.su._id, created_by_type: 'university' });
   await toAdmins(`${P.uniName(req.uni)} submitted a campus change`);
-  await P.uaudit(req, 'Create', 'CampusChangeRequest', cur?._id, payload.name); res.json({ ok: true, message: 'Sent to La Europa for approval.' });
+  await P.uaudit(req, 'Create', 'CampusChangeRequest', cur?._id, payload.name); res.json({ ok: true, message: 'Sent to Vernyr for approval.' });
 }));
 /** contacts go live at once, La Europa is told (3.4) */
 const DEPTS = ['Admissions', 'International Office', 'Finance / Accounts', 'Scholarships', 'Accommodation', 'Visa / Immigration support', 'Marketing', 'Other'];
@@ -288,7 +288,7 @@ router.post('/courses', h(async (req, res) => {
     const r = await fetch(p.course_link!, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(4000) }); if (r.status >= 400) linkWarning = 'We could not open this link. Please check.';
   } catch { linkWarning = 'We could not open this link. Please check.'; }
   await P.uaudit(req, 'Create', 'CourseChangeRequest', out.id, `${c ? 'Edit' : 'New'} course ${p.name}${b.draft ? ' (draft)' : ''}`);
-  res.json({ ok: true, ...out, warnings: v.warnings.concat(linkWarning ? [linkWarning] : []), message: 'auto' in out ? 'Minor change published (auto-approved).' : b.draft ? 'Saved as draft.' : 'Sent to La Europa for approval. Students keep seeing the current version until then.' });
+  res.json({ ok: true, ...out, warnings: v.warnings.concat(linkWarning ? [linkWarning] : []), message: 'auto' in out ? 'Minor change published (auto-approved).' : b.draft ? 'Saved as draft.' : 'Sent to Vernyr for approval. Students keep seeing the current version until then.' });
 }));
 router.post('/courses/requests/:id/withdraw', h(async (req, res) => {
   const x = oid(req.params.id) ? await CourseChangeRequest.findOne({ _id: oid(req.params.id), university_id: req.su.universityId, status: { $in: ['Draft', 'Pending approval'] } }) : null; if (!x) throw P.NotFound();
@@ -302,7 +302,7 @@ router.post('/courses/:id/delete', h(async (req, res) => {
   if (!c || String(c.university_id) !== String(req.su.universityId)) throw P.NotFound();
   if (await Application.exists({ course_id: c._id, is_deleted: false, stage: { $nin: ['rejected', 'withdrawn', 'offer_declined', 'enrolment_confirmed'] } })) throw bad('This course has active applications. You can close it instead.');
   await CourseChangeRequest.create({ university_id: req.su.universityId, course_id: c._id, entity: 'course', change_type: 'Archive request', payload: { archive: true, name: c.name }, status: 'Pending approval', requested_by: req.su._id, created_by_type: 'university' });
-  await toAdmins(`${P.uniName(req.uni)} asked to archive the course ${c.name}`); res.json({ ok: true, message: 'Archive request sent to La Europa.' });
+  await toAdmins(`${P.uniName(req.uni)} asked to archive the course ${c.name}`); res.json({ ok: true, message: 'Archive request sent to Vernyr.' });
 }));
 /** bulk deadline or close intake for many courses (9.2) */
 router.post('/intakes/bulk', h(async (req, res) => {
@@ -331,7 +331,7 @@ router.post('/intakes/bulk', h(async (req, res) => {
 const COURSE_COLS = ['university_course_code', 'course_name', 'level', 'field_of_study', 'campus', 'course_link', 'tuition_fee_per_year', 'tuition_currency', 'fee_note', 'application_fee', 'application_fee_currency',
   'previous_level_required', 'academic_min_percentage', 'moi_accepted', 'duration_months', 'language_of_instruction', 'university_status', 'description'];
 export async function templateWorkbook(uniId: unknown, withData: boolean) {
-  const wb = new ExcelJS.Workbook(); wb.creator = 'La Europa Partner Portal';
+  const wb = new ExcelJS.Workbook(); wb.creator = 'Vernyr Partner Portal';
   const head = (ws: ExcelJS.Worksheet) => { const r = ws.getRow(1); r.font = { bold: true, color: { argb: 'FFFFFFFF' } }; r.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F1E3A' } }; ws.views = [{ state: 'frozen', ySplit: 1 }]; };
   const wc = wb.addWorksheet('Courses'); wc.columns = COURSE_COLS.map((k) => ({ header: k, key: k, width: Math.max(14, k.length + 2) })); head(wc);
   const wi = wb.addWorksheet('Intakes'); wi.columns = ['course_key', 'intake_month', 'intake_year', 'open_date', 'deadline', 'status'].map((k) => ({ header: k, key: k, width: 16 })); head(wi);
@@ -484,7 +484,7 @@ router.post('/scholarships', h(async (req, res) => {
     other_criteria: clean(b.other_criteria, 1000), applies: appliesTo, deadline: b.deadline || null, how_apply: b.how_apply, link: clean(b.link, 300), valid_until: b.valid_until || null };
   const x = await CourseChangeRequest.create({ university_id: req.su.universityId, entity: 'scholarship', scholarship_id: cur?._id, change_type: cur ? 'Edit scholarship' : 'New scholarship', payload, old: cur, status: 'Pending approval', requested_by: req.su._id, created_by_type: 'university' });
   await toAdmins(`${P.uniName(req.uni)} submitted a scholarship: ${payload.name}`);
-  await P.uaudit(req, 'Create', 'ScholarshipChangeRequest', x._id, payload.name ?? undefined); res.json({ ok: true, message: 'Sent to La Europa for approval.' });
+  await P.uaudit(req, 'Create', 'ScholarshipChangeRequest', x._id, payload.name ?? undefined); res.json({ ok: true, message: 'Sent to Vernyr for approval.' });
 }));
 
 export default router;

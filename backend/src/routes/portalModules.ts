@@ -116,9 +116,9 @@ router.get('/referrals/card.:format(pdf|png)', h(async (req, res) => {
   const p0 = req.query.promo ? await Promotion.findOne({ code: String(req.query.promo).toUpperCase() }) : null;
   const p = p0 && visible(p0, req) ? p0 : null;
   const name = displayName(req.c).split(' ')[0];
-  await sendCard(res, { title: p ? p.title : 'Study abroad with La Europa Education',
-    text: p && p.reward ? `${p.reward}. Sign up with ${name}'s referral code${p.ends_on ? ` (offer until ${R.d8(p.ends_on)}, terms apply)` : ''}.` : `${name} invites you to La Europa Education. Sign up with this referral code.`,
-    url: shareLink(code, p), badge: `Code ${code}${p ? '  ·  ' + p.code : ''}`, footer: ['Scan with your phone camera to sign up'] }, `La-Europa-referral-${code}`, req.params.format);
+  await sendCard(res, { title: p ? p.title : 'Study abroad with Vernyr',
+    text: p && p.reward ? `${p.reward}. Sign up with ${name}'s referral code${p.ends_on ? ` (offer until ${R.d8(p.ends_on)}, terms apply)` : ''}.` : `${name} invites you to Vernyr. Sign up with this referral code.`,
+    url: shareLink(code, p), badge: `Code ${code}${p ? '  ·  ' + p.code : ''}`, footer: ['Scan with your phone camera to sign up'] }, `Vernyr-referral-${code}`, req.params.format);
 }));
 router.get('/promotions', h(async (req, res) => {
   await R.expire();
@@ -152,7 +152,7 @@ router.get('/wallet', h(async (req, res) => {
   await R.creditReferrals();
   const c = await R.walletCfg(), b = await R.balance(req.su._id);
   const companies = new Set((await OfferCompany.find({ active: true, is_deleted: false }).select('_id').lean()).map((x) => String(x._id)));
-  const KIND: Record<string, string> = { referral: 'Referral reward', hold: 'Held for a voucher request', release: 'Voucher request cancelled', adjust: 'Adjustment by La Europa' };
+  const KIND: Record<string, string> = { referral: 'Referral reward', hold: 'Held for a voucher request', release: 'Voucher request cancelled', adjust: 'Adjustment by Vernyr' };
   const store = [];
   for (const i of await WalletItem.find({ active: true, is_deleted: false }).sort({ value: 1 }).lean()) if (companies.has(String(i.company_id))) { const o = await R.itemOut(i as never) as Any; store.push({ ...o, note: R.walletNote(o.company) }); }
   res.json({ balance: b, min_redeem: c.min_redeem, referral_default: c.referral_default, can_convert: b >= c.min_redeem,
@@ -188,7 +188,7 @@ router.post('/wallet/requests/:id/cancel', h(async (req, res) => {
 }));
 
 // ---------- GST invoices of La Europa ----------
-const studentOf = (req: PortalRequest) => { if (!req.c.student) throw new HttpError(403, 'Invoices appear after your registration with La Europa'); return req.c.student; };
+const studentOf = (req: PortalRequest) => { if (!req.c.student) throw new HttpError(403, 'Invoices appear after your registration with Vernyr'); return req.c.student; };
 router.get('/invoices', h(async (req, res) => {
   const s = studentOf(req);
   const b = await bank();
@@ -214,7 +214,7 @@ const myInv = async (req: PortalRequest) => {
 router.get('/invoices/:id/invoice.pdf', h(async (req, res) => { const { inv } = await myInv(req); sendPdf(res, await invoicePdf(inv as unknown as InvoiceRow, INV), inv.invoice_no); }));
 router.get('/invoices/:id/receipt.pdf', h(async (req, res) => {
   const { inv } = await myInv(req);
-  if (!inv.payment_id) throw bad('The receipt is made after La Europa confirms your payment.');
+  if (!inv.payment_id) throw bad('The receipt is made after Vernyr confirms your payment.');
   sendPdf(res, await receiptPdf(inv as unknown as InvoiceRow, await paymentOf(inv), INV), inv.receipt_no ?? inv.invoice_no);
 }));
 // the payment proof goes under its invoice: the UTR is required, the invoice number is the reference

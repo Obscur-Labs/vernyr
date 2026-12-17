@@ -95,7 +95,7 @@ router.post('/admin/uni-accounts', h(async (req, res) => {
     if (!isEmail(b.contact_email)) e.contact_email = 'Valid email is required';
     else if (await credentialConflict({ email: String(b.contact_email), username: String(b.contact_email) })) e.contact_email = 'This email already has an account';
   }
-  if (!b.partner_manager_id || !oid(b.partner_manager_id)) e.partner_manager_id = 'Choose the La Europa partner manager';
+  if (!b.partner_manager_id || !oid(b.partner_manager_id)) e.partner_manager_id = 'Choose the Vernyr partner manager';
   const mx = num(b.max_users); if (!(mx != null && mx >= 1 && mx <= 100)) e.max_users = '1 to 100';
   if (bool(b.share_contact) && !u.share_contact && !clean(b.share_contact_reason)) e.share_contact_reason = 'Reason is required to share student contact details';
   if (Object.keys(e).length) throw bad('Please fix the highlighted fields', { errors: e });
@@ -352,7 +352,7 @@ router.post('/applications/:aid/university/submit', h(async (req, res) => {
     consent_id: oid(consent.id) ?? undefined, shared_fields: [u.share_contact && 'contact', u.share_passport && 'passport_full', u.share_visa && 'visa'].filter(Boolean), version: 1, created_by: req.user!.id });
   if (vers.length) await UniDocShare.insertMany(vers.map((v) => ({ uapp_id: ua._id, university_id: u._id, document_id: v.did, version_id: v.vid, shared_by: req.user!.id, shared_at: t, status: 'Shared' })));
   if (!['applied', 'under_review', 'interview', 'conditional_offer', 'unconditional_offer', 'offer_accepted', 'tuition_paid', 'enrolment_confirmed'].includes(a.stage)) {
-    await Application.updateOne({ _id: a._id }, { stage: 'applied', stage_changed_at: t, applied_date: istDate(), channel: a.channel || 'La Europa partner portal', updated_by: req.user!.id });
+    await Application.updateOne({ _id: a._id }, { stage: 'applied', stage_changed_at: t, applied_date: istDate(), channel: a.channel || 'Vernyr partner portal', updated_by: req.user!.id });
     await StageHistory.create({ application_id: a._id, from_stage: prevStage, to_stage: 'applied', reason: 'Submitted to the university partner portal', notified: b.notify !== false, changed_by: req.user!.id, changed_at: t });
   }
   await timeline({ student_id: s._id, type: 'stage', description: `Application ${a.application_code} submitted to the ${P.uniName(u)} partner portal (${vers.length} document(s) shared)`, user_id: req.user!.id });
@@ -380,7 +380,7 @@ router.post('/applications/:aid/university/share', h(async (req, res) => {
     if (await UniDocShare.exists({ uapp_id: ua._id, version_id: v.vid, status: { $nin: ['Revoked', 'Expired'] } })) continue;
     await UniDocShare.create({ uapp_id: ua._id, university_id: ua.university_id, document_id: v.did, version_id: v.vid, shared_by: req.user!.id, shared_at: new Date(), status: 'Shared' }); n++;
   }
-  if (n) await tellUni(ua, `La Europa shared ${n} document(s) for ${a.application_code}`);
+  if (n) await tellUni(ua, `Vernyr shared ${n} document(s) for ${a.application_code}`);
   await audit(req, 'Share with university', 'Application', a._id, `${n} document(s)`); res.json({ ok: true, shared: n });
 }));
 router.post('/university-shares/:sid/revoke', h(async (req, res) => {
@@ -411,7 +411,7 @@ router.post('/applications/:aid/university/requests/:rid/answer', h(async (req, 
   q.set({ status: open ? 'Partly fulfilled' : 'Fulfilled', answered_at: new Date(), opened_by_uni_at: null }); await q.save();
   if (!open) await closeRequestFlags(ua);
   const view = await P.appView(ua);
-  await tellUni(ua, `La Europa shared ${sent.length} document(s) for ${a.application_code}`);
+  await tellUni(ua, `Vernyr shared ${sent.length} document(s) for ${a.application_code}`);
   await trigger('E32', { to: await uniEmails(ua), university_id: ua.university_id, uapp_id: ua._id, link: `/applications/${ua._id}`, ctx: { application_code: a.application_code, student_name: view.student_name, course: view.course, intake: view.intake, documents_list: ul(sent) } });
   await timeline({ student_id: s._id, type: 'document', description: `Documents sent to ${P.uniName(u)} for request (${sent.join(', ')})`, user_id: req.user!.id });
   await audit(req, 'Answer university request', 'UniDocRequest', q._id, sent.join(', ')); res.json({ ok: true, status: open ? 'Partly fulfilled' : 'Fulfilled' });
@@ -450,7 +450,7 @@ router.post('/applications/:aid/university/withdraw', h(async (req, res) => {
   await UniDocRequest.updateMany({ uapp_id: ua._id, status: { $in: ['Open', 'Partly fulfilled'] } }, { status: 'Cancelled', cancel_reason: 'Application withdrawn' });
   await fire(req, 'E05', { student_id: s._id }, await appCtx((await Application.findById(a._id).lean()) as Any, s, await workNames()), `Application withdrawn from ${P.uniName(u)} (E05)`);
   const view = await P.appView(ua);
-  await tellUni(ua, `Withdrawn by La Europa: ${a.application_code}`);
+  await tellUni(ua, `Withdrawn by Vernyr: ${a.application_code}`);
   await trigger('E40', { to: await uniEmails(ua), university_id: ua.university_id, uapp_id: ua._id, link: `/applications/${ua._id}`, ctx: { application_code: a.application_code, student_name: view.student_name, course: view.course, intake: view.intake, withdraw_reason_for_university: reasonUni } });
   await timeline({ student_id: s._id, type: 'stage', description: `${a.application_code} withdrawn from ${P.uniName(u)}: ${reasonInt || reasonUni}`, user_id: req.user!.id });
   await audit(req, 'Withdraw from university', 'Application', a._id, reasonInt || reasonUni); res.json({ ok: true });
@@ -542,7 +542,7 @@ router.get('/university-news', h(async (_req, res) => {
 // =====================================================================================
 async function staffMsgOut(m: Any, userId: string) {
   const sender = m.sender_type === 'staff' ? await staffName(m.sender_user_id) : ((await PortalAccount.findById(m.sender_account_id).select('name').lean()) as Any)?.name;
-  return { id: String(m._id), mine: m.sender_type === 'staff' && String(m.sender_user_id) === userId, side: m.sender_type === 'staff' ? 'La Europa' : 'University', sender: sender ?? null, body: m.deleted_at ? null : m.body ?? null,
+  return { id: String(m._id), mine: m.sender_type === 'staff' && String(m.sender_user_id) === userId, side: m.sender_type === 'staff' ? 'Vernyr' : 'University', sender: sender ?? null, body: m.deleted_at ? null : m.body ?? null,
     deleted: !!m.deleted_at, edited: !!m.edited_at, sent_at: m.sent_at, seen: m.sender_type === 'staff' ? m.seen_by_uni_at ?? null : m.seen_by_le_at ?? null,
     attachments: m.deleted_at ? [] : (m.attachments ?? []).map((x: Any) => ({ id: String(x._id), original_name: x.original_name, mime_type: x.mime_type, size_bytes: x.size_bytes, saved_document_id: x.saved_document_id ? String(x.saved_document_id) : null })),
     context: m.context_type ? { type: m.context_type, id: m.context_id } : null, can_edit: m.sender_type === 'staff' && String(m.sender_user_id) === userId && !m.deleted_at && Date.now() - new Date(m.sent_at).getTime() < 15 * 60000 };
@@ -605,7 +605,7 @@ router.post('/university-messages/:key', upload.array('files', 5), h(async (req,
   for (const f of list) { const asset = await uploadBuffer(f, `university/${t.university_id}/messages`); attachments.push({ file: { url: asset.url, public_id: asset.publicId, resource_type: asset.resourceType }, original_name: f.originalname, mime_type: f.mimetype, size_bytes: f.size }); }
   const m = await UniMessage.create({ uapp_id: t.ua?._id, university_id: t.university_id, sender_type: 'staff', sender_user_id: req.user!.id, body: body || undefined, sent_at: new Date(), contact_warning: looksContact, attachments });
   const code = t.ua ? (await P.appView(t.ua)).application_code : null;
-  await P.notifyUni(t.university_id, t.ua ? { campusId: t.ua.campus_id } : {}, `La Europa: new message${code ? ' on ' + code : ''}`, t.ua ? `/applications/${t.ua._id}?tab=messages` : '/messages');
+  await P.notifyUni(t.university_id, t.ua ? { campusId: t.ua.campus_id } : {}, `Vernyr: new message${code ? ' on ' + code : ''}`, t.ua ? `/applications/${t.ua._id}?tab=messages` : '/messages');
   await audit(req, 'Create', 'UniversityMessage', m._id, `${P.uniName(u)}${looksContact ? ' (contact warning confirmed)' : ''}`);
   res.json({ id: String(m._id) });
 }));

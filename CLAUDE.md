@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Vernyr is La Europa's study-abroad platform (Vernyr is the product, La Europa the company: keep "La Europa" wherever it names the company). Five sub-projects:
+Vernyr is La Europa's study-abroad platform (Vernyr is the product, La Europa the company. Screens, emails, the walk-in poster and the referral card say "Vernyr"; "La Europa" / "Euroverse Service LLP" stay only in legal texts, consent wording, offer terms, signed PDFs, invoices, receipts, vouchers, agreements and the document verify page. Stored values such as `La Europa service fee` keep their name in the database and go through `vn()` in `le/format.ts` on screen, `vernyr()` in `services/emailTheme.ts` for saved email templates). Five sub-projects:
 
 - **`backend/`**: Express + TypeScript API (port 5000)
 - **`crm/`**: Next.js 16 staff-facing CRM dashboard (port 3000)
@@ -55,7 +55,7 @@ CLOUDINARY_FOLDER=vernyr-docs
 
 MAIL_PROVIDER=resend            # sandbox (default: .eml in backend/outbox) | resend | smtp
 RESEND_API_KEY=...
-MAIL_FROM=La Europa <service@vernyr.com>
+MAIL_FROM=Vernyr <service@vernyr.com>
 MAIL_REDIRECT_TO=...            # local/staging only: every email goes to this one inbox
 ```
 

@@ -25,6 +25,7 @@ import { env } from '../config/env';
 import { nextUniCode, nextCourseUid } from '../services/catalogue';
 import { EmailTemplate, EmailTemplateVersion, type IEmailTemplate } from '../models/Email';
 import { HARD_CC, WHITELIST, getTemplate, seedTemplates, invalidPlaceholders, htmlToText, sendTest } from '../services/email';
+import { vernyr } from '../services/emailTheme';
 import { getSetting } from '../models/Audit';
 
 /** The client's minimum Admin (Section 14) + Export (15.3) (legacy/server/routes/admin.js). Manager: reports and exports only. */
@@ -267,14 +268,15 @@ router.post('/mail/verify', handle(async (req, res) => {
   if (req.body?.send_to_me) {
     const me = await User.findById(req.user!.id).lean();
     if (!me?.email) out = { ok: false, message: 'Your account has no email address to send the test to.' };
-    else try { await sendMail({ to: me.email, subject: 'La Europa CRM: SMTP test', text: 'If you can read this, the CRM can send email through your SMTP server.' }); out.message += `; test sent to ${me.email}`; }
+    else try { await sendMail({ to: me.email, subject: 'Vernyr CRM: SMTP test', text: 'If you can read this, the CRM can send email through your SMTP server.' }); out.message += `; test sent to ${me.email}`; }
     catch (e) { out = { ok: false, message: `Connected, but sending failed: ${(e as Error).message}` }; }
   }
   await audit(req, 'Setting change', 'Setting', 'smtp', 'SMTP connection test', null, { ok: out.ok });
   res.json(out);
 }));
 router.get('/settings', handle(async (_req, res) => {
-  res.json({ ...(await allSettings()), hard_cc: HARD_CC, mail_provider: env.mail.provider, mail_redirect: env.mail.redirectTo ?? null, drive_connected: false });
+  const all = await allSettings();
+  res.json({ ...all, display_name_format: vernyr(all.display_name_format), email_footer: vernyr(all.email_footer), hard_cc: HARD_CC, mail_provider: env.mail.provider, mail_redirect: env.mail.redirectTo ?? null, drive_connected: false });
 }));
 const SETTING_RULES: Record<string, (v: unknown) => true | string> = {
   session_timeout_min: (v) => (Number(v) >= 15 && Number(v) <= 120) || 'Between 15 and 120 minutes',
@@ -381,7 +383,7 @@ router.get('/export/:entity', handle(async (req, res) => {
   for (const row of rows) ws.addRow(Object.fromEntries(cols.map(([k]) => [k, /_at$/.test(k) && row[k] ? fmtDateTime(row[k] as Date) : row[k]])));
   await audit(req, 'Export', ent, null, `${ent} export (${rows.length} rows${sensitive ? ', sensitive data included' : ''})`, null, { rows: rows.length, sensitive });
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.setHeader('Content-Disposition', `attachment; filename="la-europa-${ent}-${istDate()}.xlsx"`);
+  res.setHeader('Content-Disposition', `attachment; filename="vernyr-${ent}-${istDate()}.xlsx"`);
   await wb.xlsx.write(res);
   res.end();
 }));
@@ -392,7 +394,7 @@ router.get('/templates', handle(async (_req, res) => {
   const names = await userNames();
   const rows = await EmailTemplate.find().sort({ trigger_code: 1 }).lean();
   res.json({ cc: HARD_CC, e21_not_interested: (await getSetting('e21_not_interested')) === '1', whitelist: [...WHITELIST].filter((p) => p !== 'verified_documents_items'),
-    rows: rows.map((t) => ({ ...withId(t as never), audience: t.audience || 'Student', last_edited_by: nameIn(names, t.updated_by), last_edited_at: t.updatedAt })) });
+    rows: rows.map((t) => ({ ...withId(t as never), name: vernyr(t.name), update_title: vernyr(t.update_title), body_html: vernyr(t.body_html), audience: t.audience || 'Student', last_edited_by: nameIn(names, t.updated_by), last_edited_at: t.updatedAt })) });
 }));
 const template = async (code: string) => { const t = await getTemplate(code); if (!t) throw new HttpError(404, 'Template not found'); return t; };
 const snapshot = (t: IEmailTemplate, by: unknown) => EmailTemplateVersion.create({ template_id: t._id, version: t.version, update_title: t.update_title, body_html: t.body_html, is_active: t.is_active, saved_by: by });
@@ -400,7 +402,7 @@ router.get('/templates/:code', handle(async (req, res) => {
   const t = await template(req.params.code);
   const names = await userNames();
   const versions = await EmailTemplateVersion.find({ template_id: t._id }).sort({ version: -1 }).lean();
-  res.json({ ...withId(t.toObject() as never), cc: HARD_CC, versions: versions.map((v) => ({ ...withId(v as never), saved_by_name: nameIn(names, v.saved_by) })) });
+  res.json({ ...withId(t.toObject() as never), name: vernyr(t.name), update_title: vernyr(t.update_title), body_html: vernyr(t.body_html), cc: HARD_CC, versions: versions.map((v) => ({ ...withId(v as never), saved_by_name: nameIn(names, v.saved_by) })) });
 }));
 router.put('/templates/:code', handle(async (req, res) => {
   const t = await template(req.params.code);

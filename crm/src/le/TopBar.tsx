@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { GET, POST } from './api';
-import { ago } from './format';
+import { ago, vn } from './format';
 import { Icon } from './Icon';
 import { usePhone } from './phone';
 
@@ -83,7 +83,7 @@ export function Bell() {
             <Link className="btn xs" href="/notifications" onClick={() => setOpen(false)}>View all</Link></div>
           <div className="list">{!rows ? <div className="empty">Loading...</div> : rows.length ? rows.map((n) => (
             <Link key={n.id} className={`notif ${n.is_read ? '' : 'unread'}`} href={local(n.link)} onClick={() => { POST('/notifications/read', { ids: [n.id] }).then(poll).catch(() => {}); setOpen(false); }}>
-              {n.title}<div className="when">{ago(n.created_at)}</div>
+              {vn(n.title)}<div className="when">{ago(n.created_at)}</div>
             </Link>
           )) : <div className="empty">No notifications</div>}</div>
         </div>

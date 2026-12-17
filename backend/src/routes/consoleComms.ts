@@ -12,6 +12,7 @@ import { Announcement, AnnouncementRead, Branch, Team, type IAnnouncement } from
 import { HttpError, bad, fieldErr, notFound, handle, oid, clean, isEmail, encrypt, escRx, userNames, nameIn } from '../services/crm';
 import { notifyAdmins } from '../services/tasks';
 import { HARD_CC, getTemplate, seedTemplates, resend, quickEmail, quickPage, studentNotify, esc } from '../services/email';
+import { vernyr } from '../services/emailTheme';
 import { isSuper, can, need, needSuper, regVal } from '../services/console';
 import { env } from '../config/env';
 
@@ -31,8 +32,8 @@ router.get('/console/templates', handle(async (req, res) => {
   await need(req, 'templates');
   await seedTemplates();
   const names = await userNames();
-  const rows = (await EmailTemplate.find().sort({ trigger_code: 1 }).lean()).map((t) => ({ code: t.trigger_code, name: t.name, group: groupOf(t), on: t.is_active, locked: !!t.is_locked,
-    always_to_student: !!t.always_to_student, version: t.version, edited_by: nameIn(names, t.updated_by), edited_at: t.updatedAt, title: t.update_title, language: t.language || 'en' }));
+  const rows = (await EmailTemplate.find().sort({ trigger_code: 1 }).lean()).map((t) => ({ code: t.trigger_code, name: vernyr(t.name), group: groupOf(t), on: t.is_active, locked: !!t.is_locked,
+    always_to_student: !!t.always_to_student, version: t.version, edited_by: nameIn(names, t.updated_by), edited_at: t.updatedAt, title: vernyr(t.update_title), language: t.language || 'en' }));
   const sending = String((await getSetting('sending_address')) ?? '');
   res.json({ rows, security: SECURITY.map(([code, name]) => ({ code, name, group: 'Security', on: true, locked: true, note: 'Sent only to the user, never with CC (decision AD-D1)' })), cc: HARD_CC,
     senders: { student: sending, university: (await getSetting('uni_sending_address')) || sending, staff: sending, security: (await getSetting('uni_noreply_address')) || env.mail.from.match(/<([^>]+)>/)?.[1] || env.mail.from },
@@ -196,12 +197,12 @@ export async function publishAnnouncement(a: IAnnouncement) {
   const byId = a.created_by ? String(a.created_by) : undefined;
   if (rc.staff.length) {
     await Notification.insertMany(rc.staff.map((u) => ({ userId: u._id, type: 'announcement', title: 'Announcement: ' + a.title, body: '', link: '/announcements/' + a._id })));
-    if (a.channels.includes('email')) await quickEmail({ to: rc.staff.map((u) => u.email), subject: `[La Europa CRM] ${title}`, title, html, kind: 'staff', by: byId });
+    if (a.channels.includes('email')) await quickEmail({ to: rc.staff.map((u) => u.email), subject: `[Vernyr CRM] ${title}`, title, html, kind: 'staff', by: byId });
     counts.staff = rc.staff.length;
   }
   if (rc.students.length) {
     for (const s of rc.students) await studentNotify(s._id, a.title, '/home');
-    if (a.channels.includes('email')) for (const s of rc.students) await quickEmail({ to: [s.email], subject: `La Europa Education | ${title}`, title, html, kind: 'external', by: byId });
+    if (a.channels.includes('email')) for (const s of rc.students) await quickEmail({ to: [s.email], subject: `Vernyr | ${title}`, title, html, kind: 'external', by: byId });
     counts.students = rc.students.length;
   }
   await Announcement.updateOne({ _id: a._id }, { status: 'Published', published_at: new Date(), sent_counts: counts });

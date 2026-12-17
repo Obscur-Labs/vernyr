@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEL, GET, POST, PUT, SEND, ApiError, download } from '../api';
 import { M, useMeta } from '../meta';
-import { fmtDate, fmtDT, istToday } from '../format';
+import { fmtDate, fmtDT, istToday, vn } from '../format';
 import { Options, formModal, toFormData, type Field } from '../form';
 import { Modal, confirmBox, openOverlay, showError, toast } from '../ui';
 import { StatusBadge } from '../badges';
@@ -176,7 +176,7 @@ function InstitutionDocs({ s, P, reload }: { s: Any; P: Any; reload: () => void 
       <div className="bd flush" style={{ marginTop: 12 }}><div className="table-wrap"><table className="t cards"><thead><tr><th>Document</th><th>University / application</th><th>Uploaded</th><th>Student</th><th /></tr></thead><tbody>
         {rows.length ? rows.map((x: Any) => (
           <tr key={x.id}>
-            <td data-label="Document"><b>{x.name}</b>{x.title ? <div className="small muted">{x.title}</div> : null}{x.versions > 1 ? <div className="small muted">v{x.version_no}</div> : null}</td>
+            <td data-label="Document"><b>{vn(x.name)}</b>{x.title ? <div className="small muted">{x.title}</div> : null}{x.versions > 1 ? <div className="small muted">v{x.version_no}</div> : null}</td>
             <td data-label="University">{x.university || '-'}<div className="small mono muted">{x.application_code || ''}</div></td>
             <td data-label="Uploaded" className="small">{fmtDT(x.uploaded_at)}<br /><span className="muted">{x.uploaded_by}</span></td>
             <td data-label="Student">{x.shared_with_student ? <span className="badge green">Shared</span> : <span className="badge grey">Not shared</span>}</td>

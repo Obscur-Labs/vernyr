@@ -14,7 +14,7 @@ export class CodeError extends Error {
 }
 
 type App = 'crm' | 'portal' | 'partner';
-const brand = (app: App) => (app === 'crm' ? 'La Europa CRM' : 'La Europa');
+const brand = (app: App) => (app === 'crm' ? 'Vernyr CRM' : 'Vernyr');
 
 function text(app: App, purpose: AuthCodePurpose, code: string) {
   return purpose !== 'reset'

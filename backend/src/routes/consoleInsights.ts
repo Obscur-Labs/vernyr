@@ -337,7 +337,7 @@ export async function scheduledReportsJob() {
       const label = REPORTS.find((x) => x[0] === s.report_type)?.[1] ?? s.report_type;
       const html = `<p>${esc(d.basis)}</p><table style="border-collapse:collapse;font-size:12px"><tr>${d.columns.map((c) => `<th style="border:1px solid #ddd;padding:4px;background:#f1f5f9">${esc(c)}</th>`).join('')}</tr>${d.rows.slice(0, 100).map((r) => `<tr>${r.map((c) => `<td style="border:1px solid #ddd;padding:4px">${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`;
       const to = (await User.find({ _id: { $in: s.recipients }, isActive: true }).select('email').lean()).map((u) => u.email);
-      await quickEmail({ to, subject: `[La Europa CRM] ${label} (${s.frequency})`, title: label, html, kind: 'staff' });
+      await quickEmail({ to, subject: `[Vernyr CRM] ${label} (${s.frequency})`, title: label, html, kind: 'staff' });
       s.last_sent_at = new Date(); await s.save();
     } catch (e) { console.warn('[scheduled report]', (e as Error).message); }
   }

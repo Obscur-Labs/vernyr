@@ -49,12 +49,12 @@ const h = (fn: (req: PortalRequest, res: Response) => Promise<unknown>) => handl
 const conv = (c: Ctx): CHAT.Conv => (c.student ? { student_id: c.student._id as Types.ObjectId } : { lead_id: c.lead!._id as Types.ObjectId });
 const curVer = (d: Any) => d?.versions?.find((x: Any) => String(x._id) === String(d.current_version_id));
 const admin1 = async () => (await User.findOne({ role: 'admin', isActive: true }).select('_id').lean())?._id;
-const DOC_LABEL: Record<string, string> = { Pending: 'Missing: please upload', Uploaded: 'Uploaded: being checked by La Europa', Verified: 'Verified', Rejected: 'Action needed: please re-upload' };
+const DOC_LABEL: Record<string, string> = { Pending: 'Missing: please upload', Uploaded: 'Uploaded: being checked by Vernyr', Verified: 'Verified', Rejected: 'Action needed: please re-upload' };
 async function docOut(d: Any) {
   const v = curVer(d);
   const ti = await typeInfo(d.document_type_id);
   return { id: String(d._id), type_id: String(d.document_type_id), name: d.title || ti.name, help: ti.help, status: d.status, status_label: DOC_LABEL[d.status] ?? d.status, reason: docReason(d),
-    version_no: v?.version_no ?? null, uploaded_at: v?.uploaded_at ?? null, uploaded_by: v ? (v.uploaded_by_type === 'student' ? 'You' : 'La Europa') : null, file_name: v?.stored_name ?? null,
+    version_no: v?.version_no ?? null, uploaded_at: v?.uploaded_at ?? null, uploaded_by: v ? (v.uploaded_by_type === 'student' ? 'You' : 'Vernyr') : null, file_name: v?.stored_name ?? null,
     mime: v?.mime_type ?? null, view_url: fileUrl(v), download_url: fileUrl(v), can_remove: !!(v && v.uploaded_by_type === 'student' && d.status === 'Uploaded' && !d.staff_opened_at),
     shared: !!d.shared_with_student, is_new: !!(d.shared_with_student && !d.student_seen_at), expiry_date: d.expiry_date ?? null, allowed: ['pdf', 'jpg', 'jpeg', 'png'], student_can_upload: ti.student_can_upload };
 }
@@ -94,7 +94,7 @@ router.post('/documents/upload', upload.array('files', 20), h(async (req, res) =
   const s = needStudent(req.c);
   const t = await MasterItem.findOne({ _id: oid(req.body?.document_type_id), type: 'document_type', active: true }).lean();
   if (!t || NO_UPLOAD.includes(t.name)) throw fieldErr('document_type_id', 'Choose a document type');
-  res.json({ ...(await studentUpload(req, s, { typeId: t._id, title: req.body?.title, note: req.body?.note })), message: 'Uploaded. La Europa will check it soon.' });
+  res.json({ ...(await studentUpload(req, s, { typeId: t._id, title: req.body?.title, note: req.body?.note })), message: 'Uploaded. Vernyr will check it soon.' });
 }));
 const loadDoc = async (c: Ctx, id: string) => own(await StudentDocument.findOne({ _id: oid(id), student_id: needStudent(c)._id, is_deleted: false }));
 const seeVersion = async (d: Any, v: Any) => !v.removed_at && (v.uploaded_by_type === 'student' || d.shared_with_student || d.status === 'Verified' || (await workNames()).name(d.document_type_id) !== 'Fee receipt');
@@ -102,7 +102,7 @@ router.get('/documents/:id/versions', h(async (req, res) => {
   const d = await loadDoc(req.c, req.params.id);
   const out = [];
   for (const v of [...d.versions].sort((a, b) => b.version_no - a.version_no)) if (await seeVersion(d, v)) out.push({ id: String(v._id), version_no: v.version_no, uploaded_at: v.uploaded_at,
-    uploaded_by: v.uploaded_by_type === 'student' ? 'You' : 'La Europa', status: v.version_status || (String(v._id) === String(d.current_version_id) ? d.status : 'Replaced'),
+    uploaded_by: v.uploaded_by_type === 'student' ? 'You' : 'Vernyr', status: v.version_status || (String(v._id) === String(d.current_version_id) ? d.status : 'Replaced'),
     reason: v.version_status === 'Rejected' ? v.version_reason ?? null : null, file_name: v.stored_name ?? null, view_url: fileUrl(v), download_url: fileUrl(v), current: String(v._id) === String(d.current_version_id) });
   res.json(out);
 }));
@@ -111,7 +111,7 @@ router.delete('/documents/:id/latest', h(async (req, res) => {
   writable(req.c);
   const d = await loadDoc(req.c, req.params.id);
   const v = d.versions.find((x) => String(x._id) === String(d.current_version_id));
-  if (!v || v.uploaded_by_type !== 'student' || d.status !== 'Uploaded' || d.staff_opened_at) throw bad('This file is already being checked by La Europa and cannot be removed.');
+  if (!v || v.uploaded_by_type !== 'student' || d.status !== 'Uploaded' || d.staff_opened_at) throw bad('This file is already being checked by Vernyr and cannot be removed.');
   v.removed_at = new Date();
   const prev = [...d.versions].filter((x) => String(x._id) !== String(v._id) && !x.removed_at).sort((a, b) => b.version_no - a.version_no)[0];
   d.current_version_id = prev?._id;
@@ -261,7 +261,7 @@ router.post('/visa/:id/upload', upload.array('files', 20), h(async (req, res) =>
   if (!(await typeInfo(t._id)).visa && t.name !== 'APS certificate') throw bad('Invalid document type');
   const r0 = await studentUpload(req, s, { typeId: t._id, visa_case_id: v._id, note: req.body?.note });
   await notifyStaff(req.c, 'doc_uploaded', `Visa document uploaded by ${displayName(req.c)}: ${t.name}`, `/students/${s._id}/visa`);
-  res.json({ ...r0, message: 'Uploaded. La Europa will check it soon.' });
+  res.json({ ...r0, message: 'Uploaded. Vernyr will check it soon.' });
 }));
 router.post('/visa/:id/decision', upload.array('files', 5), h(async (req, res) => {
   writable(req.c);
@@ -289,7 +289,7 @@ router.get('/tasks', h(async (req, res) => {
   res.json({ rows: await Promise.all(rows.map(async (t) => ({ id: String(t._id), title: t.title, description: t.description ?? null, due_at: t.due_at, priority: t.priority, created_by: N.user(t.assigned_by ?? t.created_by),
     linked: t.application_id ? { type: 'application', id: String(t.application_id), label: (await Application.findById(t.application_id).select('application_code').lean())?.application_code }
       : t.visa_case_id ? { type: 'visa', label: 'Visa' } : t.linked_document_type_id ? { type: 'document', label: N.name(t.linked_document_type_id) } : null,
-    status: t.status === 'Done' ? (t.completed_by_type === 'student' ? 'Done (by you)' : 'Done (by La Europa)') : t.status === 'Cancelled' ? 'Cancelled' : t.completed_by_type === 'student' ? 'Done by you: waiting for confirmation' : 'To do',
+    status: t.status === 'Done' ? (t.completed_by_type === 'student' ? 'Done (by you)' : 'Done (by Vernyr)') : t.status === 'Cancelled' ? 'Cancelled' : t.completed_by_type === 'student' ? 'Done by you: waiting for confirmation' : 'To do',
     open: open(t), overdue_days: open(t) && t.due_at < new Date() ? Math.max(1, Math.floor((Date.now() - +t.due_at) / 864e5)) : 0,
     reopen_reason: t.status !== 'Done' ? t.reopen_reason ?? null : null, student_comment: t.student_comment ?? null }))) });
 }));
@@ -402,7 +402,7 @@ router.put('/settings/password', h(async (req, res) => {
   su.password = String(b.password);
   su.passwordChangedAt = new Date(Date.now() - 2000); // other devices sign in again; this one gets a fresh token from the client
   await su.save();
-  if (su.email) await sendSecurity({ to: su.email, subject: 'Your La Europa password was changed', text: `Your La Europa student portal password was changed on ${fmtDateTime(new Date())} IST.\nIf this was not you, contact your counsellor immediately.`, student_id: su.studentId, lead_id: su.leadId }).catch(() => {});
+  if (su.email) await sendSecurity({ to: su.email, subject: 'Your Vernyr password was changed', text: `Your Vernyr student portal password was changed on ${fmtDateTime(new Date())} IST.\nIf this was not you, contact your counsellor immediately.`, student_id: su.studentId, lead_id: su.leadId }).catch(() => {});
   await portalAudit(req, 'Update', 'StudentUser', su._id, 'Password changed');
   res.json({ ok: true, relogin: true });
 }));
@@ -539,12 +539,12 @@ router.post('/account/data-export/:id/download', h(async (req, res) => {
   data.chat = (await ChatMessage.find({ $or: [{ student_id: req.su.studentId ?? null }, { lead_id: req.su.leadId ?? null }], deleted_at: null }).sort({ sent_at: 1 }).lean()).map((m) => ({ sender_type: m.sender_type, body: m.body, sent_at: m.sent_at }));
   data.consents = (await ConsentRecord.find({ student_user_id: req.su._id }).lean()).map((r) => ({ consent_type: r.consent_type, document_version: r.document_version, value: r.value, created_at: r.createdAt }));
   data.requests = (await ApplicationRequest.find({ student_user_id: req.su._id }).lean()).map((q) => ({ code: q.request_code, course: q.course_name, status: q.status, requested_at: q.createdAt }));
-  res.setHeader('Content-Type', 'application/zip'); res.setHeader('Content-Disposition', 'attachment; filename="la-europa-my-data.zip"');
+  res.setHeader('Content-Type', 'application/zip'); res.setHeader('Content-Disposition', 'attachment; filename="vernyr-my-data.zip"');
   const z = new (archiver as unknown as { ZipArchive: new (o: object) => archiver.Archiver }).ZipArchive({ zlib: { level: 6 } });
   z.pipe(res);
   z.append(JSON.stringify(data, null, 2), { name: 'my-data.json' });
   const sum = c.student ? (await academicSummary(c.student)).line : '';
-  z.append(`La Europa Education: my data\nName: ${data.account.name}\nID: ${data.account.code}\nExported: ${fmtDateTime(new Date())} IST\n\n${sum}\n`, { name: 'README.txt' });
+  z.append(`Vernyr: my data\nName: ${data.account.name}\nID: ${data.account.code}\nExported: ${fmtDateTime(new Date())} IST\n\n${sum}\n`, { name: 'README.txt' });
   for (const f of files) { const r = await fetch(f.url); if (r.ok) z.append(Buffer.from(await r.arrayBuffer()), { name: f.name }); }
   await z.finalize();
 }));
@@ -727,7 +727,7 @@ router.get('/calendar/:kind/:file', h(async (req, res) => {
   else { const v = own(await VisaCase.findOne({ _id: id, student_id: s._id }).lean()); start = v.appointment_at; title = `Visa appointment (${N.name(v.country_id)})`; loc = v.centre ?? ''; }
   if (!start) throw notFound('Not found');
   const f = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-  res.setHeader('Content-Type', 'text/calendar; charset=utf-8'); res.setHeader('Content-Disposition', 'attachment; filename="la-europa.ics"');
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8'); res.setHeader('Content-Disposition', 'attachment; filename="vernyr.ics"');
   res.send(['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//La Europa Education//Portal//EN', 'BEGIN:VEVENT', `UID:${id}@laeuropa`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(start)}`,
     `DTEND:${f(new Date(+start + 3600e3))}`, `SUMMARY:${title.replace(/[,;]/g, ' ')}`, `LOCATION:${loc.replace(/[,;]/g, ' ')}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'));
 }));

@@ -308,7 +308,7 @@ router.post('/admin/wallet/requests/:id/approve', handle(async (req, res) => {
   const from = today(), until = addDays(from, i.valid_days || 90);
   const v = await Voucher.create({ source: 'wallet', redemption_id: r._id, student_user_id: r.student_user_id, note: `Wallet ${inr(r.amount)}`, given_by: req.user!.id,
     voucher_code: await genVoucher(), valid_from: from, valid_until: until, status: 'Issued',
-    snapshot: { student: p.name, student_code: p.code, title: `${i.title} (from your La Europa wallet)`, reward: i.title, promo_code: 'Wallet',
+    snapshot: { student: p.name, student_code: p.code, title: `${i.title} (from your Vernyr wallet)`, reward: i.title, promo_code: 'Wallet',
       provider: { name: c.name, contact: c.contact_person, phone: c.phone, email: c.email, address: c.address }, terms: i.terms ?? '', note: walletNote(c.name) } });
   r.set({ status: 'Approved', voucher_id: v._id, decided_by: req.user!.id, decided_at: new Date() }); await r.save();
   await studentNotify(r.student_user_id, `Your voucher is ready: ${i.title}, code ${v.voucher_code}, valid until ${d8(until)}. Download it from My wallet.`, '/wallet');

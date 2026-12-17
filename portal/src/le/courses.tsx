@@ -211,7 +211,7 @@ export function CourseDetail({ id }: { id: string }) {
           {c.english?.length ? <li><b>{t('English')}:</b> {c.english.map((x: string, i: number) => <div key={i}>{x}</div>)}</li> : null}{c.academic ? <li><b>{t('Academic')}:</b> {c.academic}</li> : null}
           {(c.other || []).map((o: string, i: number) => <li key={i}>{o}</li>)}{c.aps_required ? <li>{t('APS certificate needed (Germany)')}</li> : null}
           {!c.english?.length && !c.academic ? <li className="muted">{t('Requirements not available. Ask your counsellor.')}</li> : null}</ul>
-          {c.official_link ? <><a className="btn sm" href={c.official_link} target="_blank" rel="noopener noreferrer">{t('View on university website')}</a><p className="small muted">{t('To apply, use Apply Now. La Europa will apply on your behalf.')}</p></> : null}</div></div>
+          {c.official_link ? <><a className="btn sm" href={c.official_link} target="_blank" rel="noopener noreferrer">{t('View on university website')}</a><p className="small muted">{t('To apply, use Apply Now. Vernyr will apply on your behalf.')}</p></> : null}</div></div>
         {(c.scholarships || []).length ? <div className="p-card"><div className="hd"><h2>{t('Scholarships')}</h2></div><div className="bd">{c.scholarships.map((s: Any, i: number) => (
           <div key={i} className="rowx" style={{ padding: '6px 0' }}><div className="grow"><b>{s.name}</b> · {s.benefit}{s.deadline ? ` · ${t('deadline')} ${fmtDate(s.deadline)}` : ''}{s.eligibility ? <div className="small muted">{s.eligibility}</div> : null}</div><button className="btn xs" onClick={ask}>{t('Ask my counsellor')}</button></div>))}
           <p className="small muted" style={{ marginBottom: 0 }}>{t('Scholarships are decided by the university. Your counsellor will tell you if you can apply.')}</p></div></div> : null}
@@ -281,7 +281,7 @@ export function Apply({ courseId, src }: { courseId: string; src?: string }) {
     <div className="p-banner warn"><span className="grow">{t(err.message)}</span>{err.data.link ? <Link className="btn sm" href={String(err.data.link).replace(/^#/, '')}>{t('Open')}</Link> : null}{err.data.code === 'A5' ? <Link className="btn sm" href="/settings">{t('Verify now')}</Link> : null}</div></>;
   if (!d) return <Loading />;
   const c = d.course, it = d.intakes.find((i: Any) => i.id === intake) ?? d.intakes[0];
-  if (done) return <div className="p-card"><div className="bd center" style={{ padding: '30px 16px' }}><div style={{ fontSize: 44, color: 'var(--green)' }}>✓</div><h2>{t('Request sent to La Europa')}</h2><p className="mono">{done.request_code}</p><p>{t(done.message)}</p>
+  if (done) return <div className="p-card"><div className="bd center" style={{ padding: '30px 16px' }}><div style={{ fontSize: 44, color: 'var(--green)' }}>✓</div><h2>{t('Request sent to Vernyr')}</h2><p className="mono">{done.request_code}</p><p>{t(done.message)}</p>
     <div className="row" style={{ justifyContent: 'center' }}><Link className="btn primary" href="/applications">{t('Go to My Applications')}</Link><Link className="btn" href="/courses">{t('Continue browsing')}</Link></div></div></div>;
   const missing = d.documents.filter((x: Any) => x.required === 'Yes' && ['Pending', 'Rejected'].includes(x.status));
   const e = c.eligibility;
@@ -310,7 +310,7 @@ export function Apply({ courseId, src }: { courseId: string; src?: string }) {
           <div className="w-actions" style={{ position: 'static' }}><span /><button className="btn primary" onClick={() => setStep(2)}>{t('Next')} →</button></div>
         </> : step === 2 ? <>
           <h3>{t('Step 2 of 3: Documents for')} {c.country.name}, {t(c.level)}</h3>
-          {d.lead_account ? <p className="muted">{t('Your document checklist will be available after your registration with La Europa. You can still send the request.')}</p> : <>
+          {d.lead_account ? <p className="muted">{t('Your document checklist will be available after your registration with Vernyr. You can still send the request.')}</p> : <>
             <p className="small">{t('{a} of {b} ready', { a: d.documents.filter((x: Any) => ['Verified', 'Uploaded'].includes(x.status)).length, b: d.documents.length })}</p>
             <div className="p-card" style={{ boxShadow: 'none' }}>{d.documents.map((x: Any) => (
               <div key={x.type_id} className="doc-item"><div className="grow"><b>{x.name}</b>{x.required === 'Yes' ? null : <> <span className="badge grey">{t('Optional')}</span></>}
@@ -327,7 +327,7 @@ export function Apply({ courseId, src }: { courseId: string; src?: string }) {
             <div><div className="k">{t('Eligibility')}</div><div className="v"><EligBadge e={e} /></div></div><div><div className="k">{t('Missing documents')}</div><div className="v">{d.lead_account ? '-' : missing.length}</div></div></div>
           {e?.overall === 'no' ? <div className="p-banner warn">{t('Based on your profile this course may not be a match. You can still send the request and your counsellor will advise you.')}</div> : null}
           <p className="small muted">{t(e?.guide || '')}</p>
-          <div className="p-banner info">{t('La Europa will review your request and apply to the university on your behalf. You do not need to contact the university.')}</div>
+          <div className="p-banner info">{t('Vernyr will review your request and apply to the university on your behalf. You do not need to contact the university.')}</div>
           <div className="f"><label>{t('Message to my counsellor (optional)')}</label><textarea className="input" rows={3} maxLength={500} style={{ height: 'auto', padding: 8 }} value={msg} onChange={(ev) => setMsg(ev.target.value)} /></div>
           <label className={`consent${miss.und ? ' err' : ''}`}><input type="checkbox" checked={und} onChange={(ev) => setUnd(ev.target.checked)} /> <span>{t('I understand that La Europa will review my request and apply to the university on my behalf. This is not a direct application to the university.')}</span></label>
           <label className={`consent${miss.apc ? ' err' : ''}`}><input type="checkbox" checked={apc} onChange={(ev) => setApc(ev.target.checked)} /> <span>{t('I agree that La Europa applies on my behalf to')} <b>{c.university.name}</b> ({c.name}, {it?.label}) {t('and shares my application and documents with this university, as set out in my Student Declaration & Consent.')}</span></label>
@@ -341,7 +341,7 @@ export function Apply({ courseId, src }: { courseId: string; src?: string }) {
               <details open><summary className="small">{t('Terms and conditions')}</summary><div className="small promo-terms">{p.terms || ''}</div>{p.provider_note ? <p className="small o-note">{p.provider_note}</p> : null}</details>
               <label className={`consent${miss.pt ? ' err' : ''}`}><input type="checkbox" checked={promo.agreed} onChange={(ev) => setPromo({ ...promo, agreed: ev.target.checked })} /> <span>{t('I have read and accept the terms and conditions of this offer. I understand it counts only when my visa is approved and I am enrolled at the university.')}</span></label>
             </div> : null}</div>
-          <div className="w-actions" style={{ position: 'static' }}><button className="btn" onClick={() => setStep(2)}>← {t('Back')}</button><button className="btn primary" disabled={busy} onClick={send}>{t('Send request to La Europa')}</button></div>
+          <div className="w-actions" style={{ position: 'static' }}><button className="btn" onClick={() => setStep(2)}>← {t('Back')}</button><button className="btn primary" disabled={busy} onClick={send}>{t('Send request to Vernyr')}</button></div>
         </>}
       </div></div>
     </>

@@ -9,7 +9,7 @@ import '@/styles/le-app.css';
 import { GET, POST, setConsentHandler } from './api';
 import { Icon } from './Icon';
 import { UiHost, toast } from './ui';
-import { ago, initials } from './format';
+import { ago, initials, vn } from './format';
 import { Gate } from './Gate';
 import { local, logout, t, usePMe, type Any } from './p';
 import './install';
@@ -38,7 +38,7 @@ function Bell({ close, refresh }: { close: () => void; refresh: () => void }) {
       <div className="nh"><b className="grow">{t('Notifications')}</b><button className="btn xs" onClick={async () => { await POST('/notifications/read', { all: true }).catch(() => {}); refresh(); close(); }}>{t('Mark all read')}</button>
         <Link className="btn xs" href="/notifications" onClick={close}>{t('View all')}</Link></div>
       <div className="list">{!rows ? <div className="empty">{t('Loading...')}</div> : rows.length ? rows.map((n) => (
-        <Link key={n.id} className={`notif ${n.is_read ? '' : 'unread'}`} href={local(n.link)} onClick={() => { POST('/notifications/read', { ids: [n.id] }).then(refresh).catch(() => {}); close(); }}>{n.title}<div className="when">{ago(n.created_at)}</div></Link>
+        <Link key={n.id} className={`notif ${n.is_read ? '' : 'unread'}`} href={local(n.link)} onClick={() => { POST('/notifications/read', { ids: [n.id] }).then(refresh).catch(() => {}); close(); }}>{vn(n.title)}<div className="when">{ago(n.created_at)}</div></Link>
       )) : <div className="empty">{t('No notifications yet')}</div>}</div>
     </div>
   );
@@ -151,7 +151,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       {idle !== null && !needGate ? <div className="idle-banner"><span>{t('You will be logged out soon because of inactivity.')}</span><button className="btn accent sm" onClick={stay}>{t('Stay logged in')}</button></div> : null}
-      {installAsk ? <div className="idle-banner"><span>{t('Add La Europa to your home screen for quick access.')}</span>
+      {installAsk ? <div className="idle-banner"><span>{t('Add Vernyr to your home screen for quick access.')}</span>
         <button className="btn accent sm" onClick={async () => { const { promptInstall } = await import('./install'); promptInstall(); setInstallAsk(false); }}>{t('Install')}</button>
         <button className="btn sm ghost" style={{ color: 'var(--white)' }} aria-label="Close" onClick={() => setInstallAsk(false)}>✕</button></div> : null}
       {needGate ? null : <AppNudge />}

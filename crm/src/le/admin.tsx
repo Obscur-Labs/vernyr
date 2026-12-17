@@ -197,7 +197,7 @@ export function Templates() {
     </div>
   );
 }
-const previewHtml = (title: string, body: string) => `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;max-width:600px;margin:16px auto;background:#FFFFFF;border:1px solid #E6E8F0;border-radius:20px;overflow:hidden;color:#0B1020"><div style="height:4px;background:linear-gradient(90deg,#8B5CF6,#5B56E9,#3B82F6)"></div><div style="padding:18px 24px 4px;font-weight:700;font-size:18px;display:flex;gap:10px;align-items:center"><img src="/brand/vernyr-icon-192.png" width="32" height="32" alt="">La Europa Education</div><div style="padding:12px 24px 24px;line-height:1.6"><h2 style="color:#0B1020;font-size:21px">${title.replace(/[<>&]/g, '')}</h2><p>Dear {student_first_name},</p>${body}<p>Warm regards,<br>{counsellor_name}</p></div></div>`;
+const previewHtml = (title: string, body: string) => `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;max-width:600px;margin:16px auto;background:#FFFFFF;border:1px solid #E6E8F0;border-radius:20px;overflow:hidden;color:#0B1020"><div style="height:4px;background:linear-gradient(90deg,#8B5CF6,#5B56E9,#3B82F6)"></div><div style="padding:18px 24px 4px;font-weight:700;font-size:18px;display:flex;gap:10px;align-items:center"><img src="/brand/vernyr-icon-192.png" width="32" height="32" alt="">Vernyr</div><div style="padding:12px 24px 24px;line-height:1.6"><h2 style="color:#0B1020;font-size:21px">${title.replace(/[<>&]/g, '')}</h2><p>Dear {student_first_name},</p>${body}<p>Warm regards,<br>{counsellor_name}</p></div></div>`;
 export function TemplateEdit({ code }: { code: string }) {
   const [t, setT] = useState<Any | null>(null);
   const [list, setList] = useState<Any | null>(null);
@@ -221,7 +221,7 @@ export function TemplateEdit({ code }: { code: string }) {
         <div className="card"><div className="bd">
           <form noValidate onSubmit={(e) => e.preventDefault()}><div className="form-grid">
             <div className="f c6"><label>CC</label><input type="text" value={`CC: ${t.cc} (always)`} disabled /></div>
-            <div className="f c6"><label>Subject</label><input type="text" value="La Europa Education | {student_name} ({student_id}) | Your Study Abroad Updates (fixed, keeps one thread)" disabled /></div>
+            <div className="f c6"><label>Subject</label><input type="text" value="Vernyr | {student_name} ({student_id}) | Your Study Abroad Updates (fixed, keeps one thread)" disabled /></div>
             <div className={`f c6${err.update_title ? ' err' : ''}`}><label>Update title (bold first line)<span className="req">*</span></label><input type="text" value={v.update_title ?? ''} onChange={(e) => setV({ ...v, update_title: e.target.value })} /><div className="msg">{err.update_title ?? ''}</div></div>
             <div className={`f c6${err.body_html ? ' err' : ''}`}><label>Body (HTML)<span className="req">*</span></label><textarea ref={body} rows={12} className="mono" value={v.body_html ?? ''} onChange={(e) => setV({ ...v, body_html: e.target.value })} /><div className="msg">{err.body_html ?? ''}</div></div>
             <div className="f check c6 inline"><input type="checkbox" id="ia" checked={!!v.is_active} onChange={(e) => setV({ ...v, is_active: e.target.checked })} /><label htmlFor="ia">Trigger is On</label></div>
@@ -273,7 +273,7 @@ export function Settings() {
       <div className="info-box">CC on every student email: <b>{s.hard_cc}</b> (hard-coded, cannot be removed). Mail provider: <b>{s.mail_provider}</b>{s.mail_provider === 'sandbox' ? ' (staging: emails are written to the outbox folder, nobody is emailed)' : ''}{s.mail_redirect ? <> · <b>all emails redirected to {s.mail_redirect}</b> (MAIL_REDIRECT_TO)</> : null}. SMTP server, login and password are set on the server, never in this screen.</div>
       <SmtpTest />
     </> },
-    { k: 'batching_window_min', label: 'Batching window (minutes, 0-10)', type: 'number', min: 0, max: 10 }, { k: 'sending_address', label: 'Sending address (La Europa domain)', type: 'email' },
+    { k: 'batching_window_min', label: 'Batching window (minutes, 0-10)', type: 'number', min: 0, max: 10 }, { k: 'sending_address', label: 'Sending address (Vernyr domain)', type: 'email' },
     { k: 'sending_domain', label: 'Sending domain (Message-ID)' }, { k: 'display_name_format', label: 'From display name format' },
     { k: 'email_footer', label: 'Footer text', type: 'textarea', col: 6 }, { k: 'parent_cc_enabled', label: 'Allow parent email in CC (per student)', type: 'checkbox' },
     { k: 'attach_offer_letter', label: 'Attach offer letter to offer email', type: 'checkbox' }, { k: 'show_passport_last4', label: 'Allow {passport_last4} placeholder', type: 'checkbox' },

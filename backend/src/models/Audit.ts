@@ -34,7 +34,7 @@ export const Setting = mongoose.model<ISetting>('Setting', new Schema<ISetting>(
 export const DEFAULT_SETTINGS: Record<string, string> = {
   session_timeout_min: '30', portal_idle_min: '60', batching_window_min: '2', max_file_mb: '10', otp_enabled: '0', otp_admin_only: '1',
   drive_sync_enabled: '0', parent_cc_enabled: '0', attach_offer_letter: '1', show_passport_last4: '0', auto_assign_rule: 'none', folder_trigger: 'enrolment_confirmed',
-  sending_address: 'counselling@laeuropa.com', discount_limit_inr: '5000', display_name_format: '{counsellor_name} | La Europa Education', email_footer: '', aps_link: '',
+  sending_address: 'counselling@laeuropa.com', discount_limit_inr: '5000', display_name_format: '{counsellor_name} | Vernyr', email_footer: '', aps_link: '',
   auto_assign_country_map: '{}', e21_not_interested: '0',
 };
 export async function allSettings() {

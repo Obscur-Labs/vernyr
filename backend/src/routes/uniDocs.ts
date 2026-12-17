@@ -58,9 +58,9 @@ async function docsOf(req: UniRequest, ua: Any) {
   for (const s of (await UniDocShare.find({ uapp_id: ua._id }).sort({ shared_at: -1 }).lean()) as Any[]) {
     const d = (await StudentDocument.findById(s.document_id).lean()) as Any; const v = verOf(d, s.version_id);
     if (!d || !v) continue;
-    const k = String(d._id); if (!byDoc.has(k)) byDoc.set(k, { document_id: k, name: d.title || types.get(String(d.document_type_id)) || 'Document', source: 'La Europa', versions: [] });
+    const k = String(d._id); if (!byDoc.has(k)) byDoc.set(k, { document_id: k, name: d.title || types.get(String(d.document_type_id)) || 'Document', source: 'Vernyr', versions: [] });
     const e = byDoc.get(k)!;
-    e.versions.push({ share_id: String(s._id), version_no: v.version_no, status: s.status === 'Revoked' ? `Removed by La Europa on ${fmtDate(new Date(s.revoked_at).toISOString())}` : s.status === 'Expired' ? 'Access period ended' : 'Shared by La Europa',
+    e.versions.push({ share_id: String(s._id), version_no: v.version_no, status: s.status === 'Revoked' ? `Removed by Vernyr on ${fmtDate(new Date(s.revoked_at).toISOString())}` : s.status === 'Expired' ? 'Access period ended' : 'Shared by Vernyr',
       active: !['Revoked', 'Expired'].includes(s.status), shared_at: s.shared_at, updated: e.versions.length > 0 });
   }
   const own: Any[] = [];
@@ -70,8 +70,8 @@ async function docsOf(req: UniRequest, ua: Any) {
     const out: Any = { document_id: String(d._id), name: d.title || types.get(String(d.document_type_id)) || 'Document', source: 'University', versions: [] };
     for (const v of vs) {
       const cur = String(d.current_version_id) === String(v._id);
-      const label = v.removed_at ? 'Removed' : v.version_status === 'Rejected' || (d.status === 'Rejected' && cur) ? `Returned by La Europa: ${[d.rejection_reason, d.rejection_text].filter(Boolean).join(': ')}. Please upload a corrected version.`
-        : (d.status === 'Verified' && cur) || v.version_status === 'Verified' ? 'Accepted by La Europa' : 'Sent to La Europa (being checked)';
+      const label = v.removed_at ? 'Removed' : v.version_status === 'Rejected' || (d.status === 'Rejected' && cur) ? `Returned by Vernyr: ${[d.rejection_reason, d.rejection_text].filter(Boolean).join(': ')}. Please upload a corrected version.`
+        : (d.status === 'Verified' && cur) || v.version_status === 'Verified' ? 'Accepted by Vernyr' : 'Sent to Vernyr (being checked)';
       const by = String(v.uploaded_by);
       if (!accounts.has(by)) accounts.set(by, ((await PortalAccount.findById(v.uploaded_by).select('name').lean()) as Any)?.name || 'University');
       out.versions.push({ version_id: String(v._id), version_no: v.version_no, status: label, uploaded_at: v.uploaded_at, by: accounts.get(by),
@@ -143,7 +143,7 @@ async function stamped(req: UniRequest, v: Any, a: Any) {
     catch { // never send an unstamped original: a stamped notice page instead
       doc = await PDFDocument.create(); const f0 = await doc.embedFont(StandardFonts.Helvetica); const p0 = doc.addPage([595.28, 841.89]);
       p0.drawText('This file could not be watermarked automatically.', { x: 50, y: 760, size: 14, font: f0 });
-      p0.drawText('Please message La Europa in the portal to receive it.', { x: 50, y: 738, size: 11, font: f0 });
+      p0.drawText('Please message Vernyr in the portal to receive it.', { x: 50, y: 738, size: 11, font: f0 });
     }
   } else {
     doc = await PDFDocument.create(); const img = /png/.test(v.mime_type) ? await doc.embedPng(buf) : await doc.embedJpg(buf); const A4: [number, number] = [595.28, 841.89];
@@ -223,7 +223,7 @@ files.get('/zip/:uaId', fh(async (req0, res) => {
 
 router.post('/applications/:id/documents/upload', upload.single('file'), h(async (req, res) => {
   role(req, 'admin', 'officer'); const ua = (await loadUA(req, req.params.id)).toObject() as Any;
-  if (ua.status === 'Withdrawn') throw bad('This application was withdrawn by La Europa.');
+  if (ua.status === 'Withdrawn') throw bad('This application was withdrawn by Vernyr.');
   const type = ['University invoice (tuition)', 'Other university document'].includes(req.body?.document_type) ? req.body.document_type : null;
   if (!type) throw fieldErr('document_type', 'Choose the document type');
   if (type === 'Other university document' && !clean(req.body.title)) throw fieldErr('title', 'Title is required');
@@ -237,7 +237,7 @@ router.delete('/applications/:id/documents/version/:vid', h(async (req, res) => 
   const d = oid(req.params.vid) ? await StudentDocument.findOne({ application_id: ua.application_id, versions: { $elemMatch: { _id: oid(req.params.vid), uploaded_by_type: 'university', uploaded_by: req.su._id } } }) : null;
   if (!d) throw P.NotFound();
   const v = d.versions.find((x) => String(x._id) === req.params.vid)!;
-  if (v.removed_at || d.staff_opened_at || d.status !== 'Uploaded' || String(d.current_version_id) !== String(v._id)) throw bad('This file is already being checked by La Europa and cannot be removed.');
+  if (v.removed_at || d.staff_opened_at || d.status !== 'Uploaded' || String(d.current_version_id) !== String(v._id)) throw bad('This file is already being checked by Vernyr and cannot be removed.');
   v.removed_at = new Date();
   const prev = [...d.versions].filter((x) => String(x._id) !== String(v._id) && !x.removed_at).sort((a, b) => b.version_no - a.version_no)[0];
   d.current_version_id = prev?._id; if (!prev) d.status = 'Pending';
@@ -248,7 +248,7 @@ router.delete('/applications/:id/documents/version/:vid', h(async (req, res) => 
 // ---------- messages (8) ----------
 export async function msgOut(m: Any, viewerId: string) {
   const sender = m.sender_type === 'university' ? ((await PortalAccount.findById(m.sender_account_id).select('name').lean()) as Any)?.name : ((await User.findById(m.sender_user_id).select('name').lean()) as Any)?.name;
-  return { id: String(m._id), mine: m.sender_type === 'university', side: m.sender_type === 'university' ? 'University' : 'La Europa Education', sender: sender ?? null, body: m.deleted_at ? null : m.body ?? null, deleted: !!m.deleted_at, edited: !!m.edited_at,
+  return { id: String(m._id), mine: m.sender_type === 'university', side: m.sender_type === 'university' ? 'University' : 'Vernyr', sender: sender ?? null, body: m.deleted_at ? null : m.body ?? null, deleted: !!m.deleted_at, edited: !!m.edited_at,
     sent_at: m.sent_at, seen: m.sender_type === 'university' ? m.seen_by_le_at ?? null : m.seen_by_uni_at ?? null, context: m.context_type ? { type: m.context_type, id: m.context_id } : null,
     attachments: m.deleted_at ? [] : (m.attachments ?? []).map((x: Any) => ({ id: String(x._id), original_name: x.original_name, mime_type: x.mime_type, size_bytes: x.size_bytes })),
     can_edit: m.sender_type === 'university' && String(m.sender_account_id) === viewerId && !m.deleted_at && Date.now() - new Date(m.sent_at).getTime() < 15 * 60000 };
@@ -278,7 +278,7 @@ router.get('/messages', h(async (req, res) => {
       last_text: last ? String(last.body || 'Attachment').slice(0, 90) : '', waiting: last?.sender_type === 'university' });
   }
   const g = (await UniMessage.findOne({ university_id: req.su.universityId, uapp_id: null, deleted_at: null }).sort({ sent_at: -1 }).lean()) as Any;
-  threads.unshift({ uapp_id: 'general', application_code: 'General', student_name: 'Partner topics with La Europa', unread: await UniMessage.countDocuments({ university_id: req.su.universityId, uapp_id: null, sender_type: 'staff', seen_by_uni_at: null }),
+  threads.unshift({ uapp_id: 'general', application_code: 'General', student_name: 'Partner topics with Vernyr', unread: await UniMessage.countDocuments({ university_id: req.su.universityId, uapp_id: null, sender_type: 'staff', seen_by_uni_at: null }),
     last_at: g?.sent_at ?? null, last_text: g ? String(g.body || 'Attachment').slice(0, 90) : '', waiting: g?.sender_type === 'university' });
   let rows = threads; if (req.query.unread === '1') rows = rows.filter((t) => t.unread); if (req.query.waiting === '1') rows = rows.filter((t) => t.waiting);
   res.json({ rows: rows.sort((a, b) => (a.uapp_id === 'general' ? -1 : b.uapp_id === 'general' ? 1 : 0) || String(b.last_at ? new Date(b.last_at).toISOString() : '').localeCompare(String(a.last_at ? new Date(a.last_at).toISOString() : ''))) });

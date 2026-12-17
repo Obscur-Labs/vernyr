@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { GET, POST, PUT, SEND, ApiError, download } from './api';
-import { ago, fmtDT, fmtDate, money, qs } from './format';
+import { ago, fmtDT, fmtDate, money, qs, vn } from './format';
 import { FormGrid, formModal, toFormData, Options, type Field, type Vals } from './form';
 import { Modal, confirmBox, openOverlay, showError, toast } from './ui';
 import { openFile } from './portalcrm';
@@ -13,7 +13,7 @@ import { openFile } from './portalcrm';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = Record<string, any>;
-const B = ({ s, map }: { s: string; map: Record<string, string> }) => <span className={`badge ${map[s] || 'grey'}`}>{s}</span>;
+const B = ({ s, map }: { s: string; map: Record<string, string> }) => <span className={`badge ${map[s] || 'grey'}`}>{vn(s)}</span>;
 const PST: Record<string, string> = { Active: 'green', Invited: 'orange', Draft: 'grey', Suspended: 'red', Closed: 'grey', None: 'grey' };
 const AST: Record<string, string> = { Active: 'green', 'Expiring soon': 'orange', Expired: 'red', Terminated: 'grey', Draft: 'grey', None: 'grey' };
 const UST: Record<string, string> = { New: 'blue', Acknowledged: 'purple', 'Documents requested': 'orange', 'Under assessment': 'purple', 'Interview scheduled': 'purple', Waitlisted: 'grey', 'Conditional offer': 'orange',
@@ -59,7 +59,7 @@ import { apiSrc as apiImg } from './format';
 async function accountForm(d: Any, uniId: string, acc: Any | null, done: () => void) {
   const u = d.rows.find((x: Any) => x.id === uniId); const s = acc ? acc.settings : {};
   const creating = !acc;
-  const fields: Field[] = [{ k: 'display_name', label: 'Portal display name', req: true, col: 3 }, { k: 'partner_manager_id', label: 'La Europa partner manager', type: 'select', req: true, opts: d.staff, col: 3 },
+  const fields: Field[] = [{ k: 'display_name', label: 'Portal display name', req: true, col: 3 }, { k: 'partner_manager_id', label: 'Vernyr partner manager', type: 'select', req: true, opts: d.staff, col: 3 },
     ...(creating ? [{ k: 'contact_name', label: 'Main contact name', req: true, col: 3 }, { k: 'contact_email', label: 'Main contact email', type: 'email', req: true, col: 3, help: 'Official university domain recommended' },
       { k: 'contact_phone', label: 'Main contact phone', col: 3 }, { k: 'contact_designation', label: 'Main contact designation', col: 3 }] as Field[] : []),
     { k: 'notify_mode', label: 'Student notification mode', type: 'select', noBlank: true, opts: [['review', 'Counsellor reviews first (default)'], ['automatic', 'Automatic']], col: 3 },
@@ -188,7 +188,7 @@ function diff(x: Any) {
   const keys = [...new Set(Object.keys(p))].filter((k) => !['english', 'intakes', 'applies', 'logo', 'cover'].includes(k));
   const ov = (k: string) => o[k] ?? o.academic?.[k];
   openOverlay((close) => (
-    <Modal title={`${x.university}: ${x.change_type}`} size="xl" close={close}>
+    <Modal title={`${x.university}: ${vn(x.change_type)}`} size="xl" close={close}>
       {x.entity === 'profile' && x.logo_new ? <div className="row" style={{ gap: 20, marginBottom: 10 }}>
         <div className="small">Logo now<br />{/* eslint-disable-next-line @next/next/no-img-element */}<img src={apiImg(x.logo_old)} alt="" style={{ width: 80, height: 80, objectFit: 'contain', border: '1px solid var(--line)', borderRadius: 10 }} /></div>
         <div className="small">New logo<br /><button className="btn xs" onClick={() => openFile(String(x.logo_new).replace(/^\/api/, ''))}>View new logo</button></div></div> : null}
@@ -218,7 +218,7 @@ function Approvals({ q }: { q: Record<string, string> }) {
   };
   const Row = ({ x }: { x: Any }) => (
     <div className={`card appr ${x.urgent ? 'urgent' : ''}`} style={{ marginBottom: 10 }}><div className="hd">
-      <div><b>{x.university}</b>: {x.change_type} {x.urgent ? <span className="badge red">URGENT: {x.urgent_reason}</span> : null}{x.late ? <> <span className="badge red">More than 3 working days</span></> : null}{x.fee_flag ? <> <span className="badge orange">Fee wording</span></> : null}
+      <div><b>{x.university}</b>: {vn(x.change_type)} {x.urgent ? <span className="badge red">URGENT: {x.urgent_reason}</span> : null}{x.late ? <> <span className="badge red">More than 3 working days</span></> : null}{x.fee_flag ? <> <span className="badge orange">Fee wording</span></> : null}
         <div className="small muted">{x.by || ''} · {fmtDT(x.created_at)}{x.batch_id ? ' · bulk batch' : ''}</div></div><span className="grow" />
       <button className="btn sm" onClick={() => diff(x)}>Old vs new</button><button className="btn sm primary" onClick={() => approve(x)}>Approve</button>
       <button className="btn sm" onClick={() => withEdits(x)}>Approve with edits</button><button className="btn sm danger" onClick={() => reject(x)}>Reject</button></div>
@@ -231,7 +231,7 @@ function Approvals({ q }: { q: Record<string, string> }) {
         <td><button className="btn xs primary" onClick={async () => { try { const r = await POST(`/admin/uni-approvals/batch/${b.id}/approve`); toast(`${r.approved} approved${r.errors.length ? ', ' + r.errors.length + ' failed' : ''}`, 'ok'); reload(); } catch (e) { showError(e); } }}>Approve whole batch</button> <Link className="btn xs" href="/admin/university/approvals?tab=courses">Row by row</Link></td></tr>)
         : <tr><td className="empty">No pending batches</td></tr>}</tbody></table></div></div>
       : tab === 'history' ? <div className="card"><div className="table-wrap"><table className="tbl"><tbody>
-        {d.history.length ? d.history.map((h: Any) => <tr key={h.id}><td className="small">{fmtDT(h.reviewed_at)}</td><td>{h.university}</td><td>{h.change_type}: {h.name || ''}</td>
+        {d.history.length ? d.history.map((h: Any) => <tr key={h.id}><td className="small">{fmtDT(h.reviewed_at)}</td><td>{h.university}</td><td>{vn(h.change_type)}: {h.name || ''}</td>
           <td><B s={h.status} map={{ Approved: 'green', 'Approved with edits': 'green', Rejected: 'red', Withdrawn: 'grey' }} />{h.auto_approved ? <> <span className="badge grey">auto</span></> : null}</td><td className="small muted">{h.review_note || ''}</td></tr>)
           : <tr><td className="empty">None</td></tr>}</tbody></table></div></div>
       : (d[tab] || []).length ? (d[tab] as Any[]).map((x) => <Row key={x.id} x={x} />) : <div className="empty">Nothing waiting for approval</div>}
@@ -261,7 +261,7 @@ function Announcements() {
                 {a.status !== 'Handled' ? <button className="btn xs" onClick={() => act(a.id, 'handled')}>Mark as handled</button> : null}
               </div></div></div>)) : <div className="empty">No announcements</div>}
         <p className="small muted">A deadline or fee in an announcement does not change the catalogue. Ask the university to submit the change, or edit the course directly (logged).</p></div>
-      <div><h3 style={{ marginTop: 0 }}>Partner notices from La Europa</h3>
+      <div><h3 style={{ marginTop: 0 }}>Partner notices from Vernyr</h3>
         <div className="card"><div className="bd"><form noValidate onSubmit={(e) => e.preventDefault()}>
           <FormGrid fields={[{ k: 'university_id', label: 'To', type: 'select', blank: 'All universities', opts: d.universities, col: 6 }, { k: 'title', label: 'Title', req: true, col: 6 }, { k: 'body', label: 'Text', type: 'textarea', col: 6 }, { k: 'active_until', label: 'Show until', type: 'date', col: 3 }]}
             vals={n} set={(k, x) => setN((s) => ({ ...s, [k]: x }))} errors={errs} /></form>
@@ -279,7 +279,7 @@ function Commission({ q }: { q: Record<string, string> }) {
   const tab = q.tab || 'records';
   const tabs: [string, string][] = [['records', 'Commission records'], ['invoices', 'Invoices'], ['rules', 'Commission rules'], ['reports', 'Reports']];
   return (<>
-    <div className="pv-warn">Confidential: commission is visible only to La Europa Admin and to university users with finance access of that one university.</div>
+    <div className="pv-warn">Confidential: commission is visible only to Vernyr Admin and to university users with finance access of that one university.</div>
     <div className="tabs sub" style={{ marginBottom: 10 }}>{tabs.map(([k, l]) => <Link key={k} href={`/admin/university/commission?tab=${k}`} className={k === tab ? 'on' : ''}>{l}</Link>)}</div>
     {tab === 'rules' ? <Rules /> : tab === 'reports' ? <CReports q={q} /> : <Records q={q} tab={tab} />}
   </>);
@@ -350,7 +350,7 @@ function Records({ q, tab }: { q: Record<string, string>; tab: string }) {
         {i.payments.map((p: Any) => <div key={p.id} className="small" style={{ marginTop: 6 }}>Payment {money(p.amount, p.currency)} on {fmtDate(p.payment_date)} · ref {p.reference || '-'} · {p.source} · <b>{p.status}</b>{' '}
           {p.proof_url ? <a href="#" onClick={(e) => { e.preventDefault(); openFile(`/admin/commission/payments/${p.id}/proof`); }}>proof</a> : null}
           {p.status === 'Submitted' ? <> <button className="btn xs primary" onClick={() => confirmPay(p.id)}>Confirm received</button> <button className="btn xs" onClick={async () => { const reason = await confirmBox('Reject this payment proof? The reason is shown to the university.', { reason: true, ok: 'Reject' }); if (typeof reason === 'string') act(`/admin/commission/payments/${p.id}/reject`, { reason }); }}>Reject</button></> : null}</div>)}
-        {i.queries.map((qq: Any) => <div key={qq.id} className="req" style={{ marginTop: 6 }}><b className="small">Query ({qq.status})</b>{(qq.messages || []).map((m: Any, k: number) => <div key={k} className="small">{m.sender_type === 'university' ? 'University' : 'La Europa'}: {m.body}</div>)}
+        {i.queries.map((qq: Any) => <div key={qq.id} className="req" style={{ marginTop: 6 }}><b className="small">Query ({qq.status})</b>{(qq.messages || []).map((m: Any, k: number) => <div key={k} className="small">{m.sender_type === 'university' ? 'University' : 'Vernyr'}: {m.body}</div>)}
           {qq.status === 'Open' ? <><button className="btn xs" onClick={() => replyQ(qq.id)}>Reply</button> <button className="btn xs" onClick={() => act(`/admin/commission/queries/${qq.id}/close`)}>Close query</button></> : null}</div>)}
       </div></div>))}</> : <div className="empty">No invoices yet</div>;
 }
@@ -483,7 +483,7 @@ function SubmitPopup({ app, d, pv, close, done }: { app: Any; d: Any; pv: Any; c
   return (
     <Modal title={`Submit to ${d.university.name} partner portal`} size="xl" close={close} foot={<><button className="btn" onClick={close}>Cancel</button><button className="btn primary" disabled={busy} onClick={submit}>Submit</button></>}>
       <div className="grid two">
-        <div><h3 style={{ marginTop: 0 }}>Documents to share</h3><p className="small muted">Only Verified documents can be shared. Visa, finance and La Europa invoice documents are never shareable.</p>
+        <div><h3 style={{ marginTop: 0 }}>Documents to share</h3><p className="small muted">Only Verified documents can be shared. Visa, finance and Vernyr invoice documents are never shareable.</p>
           {d.shareable.length ? d.shareable.map((x: Any) => <label key={x.version_id} className="row" style={{ gap: 6, padding: '3px 0' }}><input type="checkbox" checked={sel.has(x.version_id)} onChange={(e) => setSel((s) => { const n = new Set(s); if (e.target.checked) n.add(x.version_id); else n.delete(x.version_id); return n; })} /> {x.name}{x.in_checklist ? null : <> <span className="small muted">(not in checklist)</span></>}</label>)
             : <div className="empty small">No verified documents yet</div>}
           <div className="f" style={{ marginTop: 10 }}><label>Cover note to university (max 1000)</label><textarea className="input" rows={4} maxLength={1000} style={{ height: 'auto', padding: 8 }} value={note} onChange={(e) => setNote(e.target.value)} /></div>
@@ -492,8 +492,8 @@ function SubmitPopup({ app, d, pv, close, done }: { app: Any; d: Any; pv: Any; c
           <div className="preview-box small"><b>{pv.student_name}</b> · {pv.course} ({pv.level}) · {pv.intake}<br />
             {i.gender || ''}, born {fmtDate(i.dob)}, {i.nationality || ''} · passport {i.passport || '-'} ({i.passport_masked ? 'masked' : 'full'}) · {[i.city, i.state].filter(Boolean).join(', ')}<br />
             <div style={{ margin: '6px 0' }}>{pv.summary_line}</div>Academic rows: {pv.academic.length} · English tests: {pv.english.length} · Work: {pv.work_total || 'none'}<br />
-            Contact details: {pv.contact ? 'SHARED (Admin setting)' : 'not shared'}{pv.visa_outcome !== undefined ? ' · visa outcome shared' : ''}<br />La Europa contact: {pv.la_europa_contacts.map((c: Any) => c.name).join(', ')}</div>
-          <p className="small muted">Never shared: internal notes, other universities, budget and finances, family details, marital status, sub-agent / lead source, La Europa fees.</p></div>
+            Contact details: {pv.contact ? 'SHARED (Admin setting)' : 'not shared'}{pv.visa_outcome !== undefined ? ' · visa outcome shared' : ''}<br />Vernyr contact: {pv.la_europa_contacts.map((c: Any) => c.name).join(', ')}</div>
+          <p className="small muted">Never shared: internal notes, other universities, budget and finances, family details, marital status, sub-agent / lead source, Vernyr fees.</p></div>
       </div>
     </Modal>
   );
@@ -573,7 +573,7 @@ export function UniStudentBox({ appId }: { appId: string }) {
   if (!r?.rows?.length) return null;
   const ic: Record<string, string> = { offer_letter: '🎓', loa: '🛂', invoice: '🧾', receipt: '✅', agreement: '✍', document: '📄', message: '💬' };
   return (
-    <details style={{ marginTop: 10 }}><summary className="small"><b>University ↔ student (direct)</b> · {r.rows.length} item(s) · copy for La Europa</summary>
+    <details style={{ marginTop: 10 }}><summary className="small"><b>University ↔ student (direct)</b> · {r.rows.length} item(s) · copy for Vernyr</summary>
       <div className="small" style={{ marginTop: 6 }}>{r.rows.map((x: Any) => (
         <div key={x.id} style={{ padding: '4px 0', borderBottom: '1px dashed var(--line)' }}>{ic[x.kind] || ''} <b>{x.kind_label}{x.title ? ': ' + x.title : ''}</b> · {x.mine ? 'from university' : 'from student'} ({x.sender}) · {fmtDT(x.created_at)}
           {x.body ? <div style={{ whiteSpace: 'pre-wrap' }}>{x.body}</div> : null}{x.amount != null ? ` · ${money(x.amount, x.currency)}${x.due_date ? ' due ' + fmtDate(x.due_date) : ''}` : ''}
@@ -671,11 +671,11 @@ function Thread({ k }: { k: string }) {
   return (
     <div className="card"><div className="hd"><h2>{d.university}</h2>{d.share_contact ? null : <span className="small muted">Student contact details are not shared with this university</span>}</div><div className="bd">
       <div className="uthread" ref={box}>{d.rows.length ? d.rows.map((m: Any) => (
-        <div key={m.id} className={`umsg ${m.side === 'La Europa' ? 'me' : 'le'}`}><div className="who">{m.side} · {m.sender || ''}</div>
+        <div key={m.id} className={`umsg ${m.side === 'Vernyr' ? 'me' : 'le'}`}><div className="who">{m.side} · {m.sender || ''}</div>
           <div className="bub">{m.deleted ? <i>message deleted</i> : String(m.body || '').split('\n').map((l, i) => <span key={i}>{i ? <br /> : null}{l}</span>)}
             {m.attachments.map((a: Any) => <div key={a.id}><a href="#" onClick={(e) => { e.preventDefault(); openFile(`/university-messages/attachment/${a.id}`); }}>📎 {a.original_name}</a>
               {!a.saved_document_id && /\.(pdf|jpe?g|png)$/i.test(a.original_name) && !k.startsWith('general') ? <> <a href="#" className="small" onClick={async (e) => { e.preventDefault(); try { await POST(`/university-messages/attachment/${a.id}/save`); toast('Saved to student documents', 'ok'); reload(); } catch (er) { showError(er); } }}>save to student documents</a></> : null}</div>)}</div>
-          <div className="when">{fmtDT(m.sent_at)}{m.side === 'La Europa' && m.seen ? ' · seen by university' : ''}{m.can_edit ? <> · <a href="#" onClick={async (e) => { e.preventDefault(); try { await PUT('/university-messages/m/' + m.id, { delete: true }); reload(); } catch (er) { showError(er); } }}>delete</a></> : null}</div></div>))
+          <div className="when">{fmtDT(m.sent_at)}{m.side === 'Vernyr' && m.seen ? ' · seen by university' : ''}{m.can_edit ? <> · <a href="#" onClick={async (e) => { e.preventDefault(); try { await PUT('/university-messages/m/' + m.id, { delete: true }); reload(); } catch (er) { showError(er); } }}>delete</a></> : null}</div></div>))
         : <div className="empty">No messages yet</div>}</div>
       {d.closed ? <p className="small muted">Application withdrawn: thread closed.</p> : (
         <form onSubmit={send}><textarea className="input" rows={2} maxLength={5000} style={{ height: 'auto', padding: 8 }} placeholder="Write to the university..." value={body} onChange={(e) => setBody(e.target.value)} />

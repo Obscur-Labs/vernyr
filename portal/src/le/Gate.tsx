@@ -9,7 +9,7 @@ import { logout, refreshMe, t, type Any } from './p';
 
 const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } };
 export const downloadConsent = () => download('/consent/certificate.pdf', 'La-Europa-Signed-Consent.pdf').catch(showError);
-const Logo = () => <div className="logo">{/* eslint-disable-next-line @next/next/no-img-element */}<img className="mark" src="/brand/vernyr-icon.svg" alt="" width={34} height={34} />La Europa <b>Education</b></div>;
+const Logo = () => <div className="logo">{/* eslint-disable-next-line @next/next/no-img-element */}<img className="mark" src="/brand/vernyr-icon.svg" alt="" width={34} height={34} />Vernyr</div>;
 
 /** tracks how far a scrolling element was read: [percent, reached the end] */
 function useRead(ref: React.RefObject<HTMLDivElement | null>, slack: number) {
