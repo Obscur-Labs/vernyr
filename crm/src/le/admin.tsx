@@ -110,7 +110,7 @@ function colsFor(sub: string): Col[] {
 function fieldsFor(sub: string, docTypes: [string, string][]): Field[] {
   const countries = (useMeta.getState().meta?.countries ?? []).map((c) => [c.id, c.name] as [string, string]);
   const F: Record<string, Field[]> = {
-    countries: [{ k: 'name', label: 'Name', req: true }, { k: 'code', label: 'Code' }, { k: 'currency', label: 'Currency', type: 'select', noBlank: true, opts: ['EUR', 'SEK', 'CNY', 'USD', 'GBP', 'CHF', 'DKK', 'NOK', 'PLN', 'CZK', 'HUF'] },
+    countries: [{ k: 'name', label: 'Name', req: true }, { k: 'code', label: 'Code' }, { k: 'currency', label: 'Currency', type: 'select', noBlank: true, opts: ['EUR', 'SEK', 'CNY', 'USD', 'GBP', 'CHF', 'DKK', 'NOK', 'PLN', 'CZK', 'HUF', 'RON', 'ISK', 'CAD', 'AUD', 'NZD', 'AED'] },
       { k: 'dependant_visa', label: 'Dependant visa allowed', type: 'select', noBlank: true, opts: ['Yes', 'No', 'Depends'], help: 'Used for shortlist warning R2' }, { k: 'aps_required', label: 'APS required', type: 'checkbox' },
       { k: 'dependant_notes', label: 'Dependant visa notes (per level if needed)', type: 'textarea', col: 6 }, { k: 'sort', label: 'Order', type: 'number' }],
     universities: [{ k: 'name', label: 'Name', req: true, col: 3 }, { k: 'country_id', label: 'Country', type: 'select', req: true, opts: countries, col: 3 }, { k: 'city', label: 'City' }, { k: 'website', label: 'Website', type: 'url' },
