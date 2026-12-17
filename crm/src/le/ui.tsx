@@ -46,6 +46,18 @@ export function Modal({ title, size = '', close, children, foot }: {
   );
 }
 
+/** The CRM's table. On a phone each row is a card and every cell shows the name of its column, read from the head. */
+export function Tbl({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
+  const ref = useRef<HTMLTableElement>(null);
+  useEffect(() => {
+    const t = ref.current;
+    if (!t) return;
+    const heads = Array.from(t.tHead?.rows[0]?.cells ?? [], (h) => h.dataset.label ?? h.textContent?.trim() ?? '');
+    for (const row of Array.from(t.tBodies).flatMap((b) => Array.from(b.rows))) Array.from(row.cells).forEach((c, i) => { if (heads[i] && c.colSpan === 1) c.dataset.label = heads[i]; else delete c.dataset.label; });
+  });
+  return <table ref={ref} className="t cards" style={style}>{children}</table>;
+}
+
 export function confirmBox(message: React.ReactNode, o: { title?: string; ok?: string; cancel?: string; danger?: boolean; reason?: boolean; reasonLabel?: string } = {}) {
   return new Promise<boolean | string>((resolve) => {
     let done = false;

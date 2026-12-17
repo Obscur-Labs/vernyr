@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { GET, POST, PUT, ApiError, download } from './api';
 import { fmtDate, fmtDT, qs } from './format';
 import { FormGrid, Options, formModal, type Field, type Vals } from './form';
-import { Modal, confirmBox, openOverlay, showError, toast } from './ui';
+import { Modal, Tbl, confirmBox, openOverlay, showError, toast } from './ui';
 
 /** The client's Admin > Legal & privacy (legacy/public/js/pages/privacy.js): GDPR, India DPDP, US state laws. */
 
@@ -83,7 +83,7 @@ function Requests() {
         <select className="input" style={{ width: 'auto' }} value={status} onChange={(e) => setStatus(e.target.value)}><Options list={[['open', 'Open + in progress'], ['Completed', 'Completed'], ['Rejected', 'Rejected'], ['Withdrawn', 'Withdrawn'], ['all', 'All']]} /></select>
         <span className="small muted">Deadlines: grievance in the published working days (India DPDP tab, max 90 days); other requests 30 days (GDPR, DPDP), 45 days (US), extendable once with a reason. Withdrawal of consent: 7 days.</span>
       </div>
-      <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr><th>Reference</th><th>Student</th><th>Request</th><th>Received</th><th>Reply by</th><th>Status</th><th /></tr></thead><tbody>
+      <div className="card"><div className="table-wrap"><Tbl><thead><tr><th>Reference</th><th>Student</th><th>Request</th><th>Received</th><th>Reply by</th><th>Status</th><th /></tr></thead><tbody>
         {!rows ? <tr><td colSpan={7} className="empty">Loading...</td></tr> : rows.length ? rows.map((x) => (
           <tr key={x.id} className={x.overdue ? 'row-danger' : ''}>
             <td data-label="Reference"><b>{x.request_code}</b></td>
@@ -95,7 +95,7 @@ function Requests() {
             <td className="nowrap">{['Open', 'In progress'].includes(x.status) ? <button className="btn xs primary" onClick={run(() => handle(x))}>Handle</button>
               : x.response ? <button className="btn xs" onClick={() => openOverlay((close) => <Modal title={x.request_code} close={close}><p style={{ whiteSpace: 'pre-wrap' }}>{x.response}</p></Modal>)}>Reply</button> : null}</td>
           </tr>
-        )) : <tr><td colSpan={7} className="empty">No requests</td></tr>}</tbody></table></div></div>
+        )) : <tr><td colSpan={7} className="empty">No requests</td></tr>}</tbody></Tbl></div></div>
     </>
   );
 }
@@ -121,7 +121,7 @@ function Consents() {
         <button className="btn">Filter</button><button type="button" className="btn" onClick={() => download('/admin/privacy/consents.xlsx' + qs(applied), 'consent-log.xlsx').catch(showError)}>Export Excel</button>
       </form>
       <p className="small muted" style={{ margin: '0 0 8px' }}>Append-only: records cannot be edited or deleted. Each legal document record stores the version and SHA-256 of the exact text shown.</p>
-      <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr><th>When</th><th>Student</th><th>Consent</th><th>Value</th><th>How</th><th>Evidence</th></tr></thead><tbody>
+      <div className="card"><div className="table-wrap"><Tbl><thead><tr><th>When</th><th>Student</th><th>Consent</th><th>Value</th><th>How</th><th>Evidence</th></tr></thead><tbody>
         {!rows ? <tr><td colSpan={6} className="empty">Loading...</td></tr> : rows.length ? rows.map((x, i) => (
           <tr key={x.id ?? i}>
             <td data-label="When" className="small nowrap">{fmtDT(x.created_at)}</td>
@@ -130,7 +130,7 @@ function Consents() {
             <td data-label="Value">{x.value === 'yes' ? <Badge s="Accepted" cls="green" /> : <Badge s="Declined" cls="red" />}</td>
             <td data-label="How" className="small">{METHOD[x.method] || x.method || '-'}</td><td data-label="Evidence" className="small">{evidence(x)}</td>
           </tr>
-        )) : <tr><td colSpan={6} className="empty">No records</td></tr>}</tbody></table></div></div>
+        )) : <tr><td colSpan={6} className="empty">No records</td></tr>}</tbody></Tbl></div></div>
     </>
   );
 }
@@ -155,11 +155,11 @@ function Documents() {
       {d.documents.map((doc: Any) => (
         <div key={doc.type} className="card" style={{ marginBottom: 12 }}>
           <div className="hd"><h2>{doc.title}</h2>{doc.required ? <span className="badge blue">Must accept</span> : <span className="badge grey">Notice</span>}<span className="grow" /><button className="btn sm primary" onClick={run(() => publish(doc))}>Publish new version</button></div>
-          <div className="table-wrap"><table className="tbl"><thead><tr><th>Version</th><th>Published</th><th>By</th><th>What changed</th><th>Accepted by</th><th /></tr></thead><tbody>
+          <div className="table-wrap"><Tbl><thead><tr><th>Version</th><th>Published</th><th>By</th><th>What changed</th><th>Accepted by</th><th /></tr></thead><tbody>
             {doc.versions.map((v: Any) => (
               <tr key={v.id}><td data-label="Version"><b>v{v.version}</b> {v.is_current ? <span className="badge green">Current</span> : null}</td><td data-label="Published" className="small">{fmtDT(v.published_at)}</td><td data-label="By" className="small">{v.by}</td>
                 <td data-label="What changed" className="small">{v.change_note || ''}</td><td data-label="Accepted by">{doc.required ? `${v.accepted} students` : '-'}</td><td><button className="btn xs" onClick={() => openDoc(v.id)}>View</button></td></tr>
-            ))}</tbody></table></div>
+            ))}</tbody></Tbl></div>
         </div>
       ))}
     </>
@@ -192,9 +192,9 @@ function Dpdp({ portalUrl }: { portalUrl: string }) {
   };
   return (
     <>
-      <div className="card" style={{ marginBottom: 12 }}><div className="hd"><h2>When the law applies</h2></div><div className="table-wrap"><table className="tbl"><tbody>{d.phases.map((p: Any) => (
+      <div className="card" style={{ marginBottom: 12 }}><div className="hd"><h2>When the law applies</h2></div><div className="table-wrap"><Tbl><tbody>{d.phases.map((p: Any) => (
         <tr key={p.label}><td><b>{p.label}</b></td><td className="small">{p.what}</td><td>{p.done ? <Badge s="In force" cls="green" /> : <Badge s={`${p.days_left} days left`} cls="orange" />}</td></tr>
-      ))}</tbody></table></div></div>
+      ))}</tbody></Tbl></div></div>
       <div className="grid two" style={{ gap: 12, marginBottom: 12 }}>
         <div className="card"><div className="hd"><h2>Privacy notice to people in the CRM (s.5(2))</h2></div><div className="bd">
           <p className="small" style={{ marginTop: 0 }}>Everyone whose data we already have must get the notice. One email per person per Privacy Policy version ({n.version}); it links to the policy and the privacy contact page.</p>
@@ -216,11 +216,11 @@ function Dpdp({ portalUrl }: { portalUrl: string }) {
       </div>
       <div className="card"><div className="hd"><h2>Data Processors (s.8(2))</h2><span className="grow" /><button className="btn sm primary" onClick={run(() => proc(null))}>+ Add processor</button></div>
         <div className="bd small muted" style={{ paddingBottom: 0 }}>Every provider that handles personal data for La Europa (hosting, email, WhatsApp, cloud drive, payment, website) needs a contract / DPA: our instructions only, security, breach notice within hours, delete or return at the end.</div>
-        <div className="table-wrap"><table className="tbl"><thead><tr><th>Processor</th><th>Does what</th><th>Data</th><th>Where</th><th>DPA signed</th><th>Breach notice</th><th /></tr></thead><tbody>
+        <div className="table-wrap"><Tbl><thead><tr><th>Processor</th><th>Does what</th><th>Data</th><th>Where</th><th>DPA signed</th><th>Breach notice</th><th /></tr></thead><tbody>
           {d.processors.length ? d.processors.map((p: Any) => (
             <tr key={p.id}><td><b>{p.name}</b>{p.active ? null : <> <Badge s="Not used" cls="grey" /></>}{p.contact ? <div className="small muted">{p.contact}</div> : null}</td><td className="small">{p.service || ''}</td><td className="small">{p.data_categories || ''}</td><td className="small">{p.location || ''}</td>
               <td>{p.dpa_signed_on ? fmtDate(p.dpa_signed_on) : <Badge s="Missing" cls="red" />}</td><td className="small">{p.breach_notice_hours} h</td><td><button className="btn xs" onClick={run(() => proc(p))}>Edit</button></td></tr>
-          )) : <tr><td colSpan={7} className="empty">No processors yet. Add hosting, email (SMTP), WhatsApp provider, Google Drive, payment gateway, website host.</td></tr>}</tbody></table></div></div>
+          )) : <tr><td colSpan={7} className="empty">No processors yet. Add hosting, email (SMTP), WhatsApp provider, Google Drive, payment gateway, website host.</td></tr>}</tbody></Tbl></div></div>
     </>
   );
 }
@@ -253,7 +253,7 @@ function Breaches() {
     <>
       <div className="row" style={{ marginBottom: 10 }}><span className="small muted grow">GDPR: tell the supervisory authority within 72 hours unless unlikely to cause risk, and the people affected without delay if high risk. India DPDP: inform the Data Protection Board and each affected person. Most US states: notify affected residents (and sometimes the Attorney General).</span>
         <button className="btn primary sm" onClick={run(record)}>Record a breach</button></div>
-      <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr><th>Detected</th><th>What happened</th><th>Risk</th><th>People</th><th>Board told</th><th>People told</th><th>Status</th><th /></tr></thead><tbody>
+      <div className="card"><div className="table-wrap"><Tbl><thead><tr><th>Detected</th><th>What happened</th><th>Risk</th><th>People</th><th>Board told</th><th>People told</th><th>Status</th><th /></tr></thead><tbody>
         {!rows ? <tr><td colSpan={8} className="empty">Loading...</td></tr> : rows.length ? rows.map((b) => (
           <tr key={b.id}>
             <td data-label="Detected" className="small">{fmtDT(b.detected_at)}<div className="muted">72h: {fmtDT(b.authority_deadline)}</div></td>
@@ -264,7 +264,7 @@ function Breaches() {
             <td data-label="Status"><Badge s={b.status} cls={({ Open: 'red', Contained: 'orange', Closed: 'green' } as Record<string, string>)[b.status]} /></td>
             <td className="nowrap"><button className="btn xs" onClick={run(() => update(b))}>Update</button> <button className="btn xs" onClick={() => openOverlay((close) => <Letters id={b.id} close={close} />)}>Letters</button></td>
           </tr>
-        )) : <tr><td colSpan={8} className="empty">No breaches recorded</td></tr>}</tbody></table></div></div>
+        )) : <tr><td colSpan={8} className="empty">No breaches recorded</td></tr>}</tbody></Tbl></div></div>
     </>
   );
 }
@@ -293,8 +293,8 @@ const LAWS: [string, string, string][] = [
 function Laws() {
   return (
     <>
-      <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr><th>Requirement</th><th>Laws</th><th>How the system covers it</th></tr></thead><tbody>
-        {LAWS.map((r) => <tr key={r[0]}><td data-label="Requirement"><b>{r[0]}</b></td><td data-label="Laws" className="small">{r[1]}</td><td data-label="How" className="small">{r[2]}</td></tr>)}</tbody></table></div></div>
+      <div className="card"><div className="table-wrap"><Tbl><thead><tr><th>Requirement</th><th>Laws</th><th>How the system covers it</th></tr></thead><tbody>
+        {LAWS.map((r) => <tr key={r[0]}><td data-label="Requirement"><b>{r[0]}</b></td><td data-label="Laws" className="small">{r[1]}</td><td data-label="How" className="small">{r[2]}</td></tr>)}</tbody></Tbl></div></div>
       <p className="small muted">Still needed outside the software: lawyer review of the texts, data processing agreements with hosting / email providers, a DPO / EU representative decision, and staff training. Software cannot make a company compliant on its own.</p>
     </>
   );

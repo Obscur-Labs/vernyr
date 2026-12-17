@@ -55,14 +55,14 @@ const GROUPS: [string, string[]][] = [
 const TABS: [string, string][] = [['dashboard', 'Home'], ['leads', 'Leads'], ['students', 'Students'], ['chat', 'Chat'], ['tasks', 'Tasks']];
 const parentOf = (p: string) => { const s = p.split('/').filter(Boolean); return s.length > 1 ? '/' + s[0] : '/dashboard'; };
 
-/** `standalone` is the Admin console at /console: same session and top bar, no CRM menu. */
+/** `standalone` is the Admin console at /console: same session and top bar, no CRM menu. On a phone its page draws the bottom bar. */
 export function Shell({ children, standalone = false }: { children: React.ReactNode; standalone?: boolean }) {
   const router = useRouter();
   const path = usePathname();
   const { me, meta, load, clear } = useMeta();
   const clearAuth = useAuthStore((s) => s.clearAuth);
   const [navOpen, setNavOpen] = useState(false);
-  const phone = usePhone() && !standalone;
+  const phone = usePhone();
   useTrail();
   useBackClose(navOpen, () => setNavOpen(false));
   const [menuOpen, setMenuOpen] = useState(false);
@@ -107,7 +107,7 @@ export function Shell({ children, standalone = false }: { children: React.ReactN
   const active = path.startsWith('/admin/reports') ? 'reports' : path.startsWith('/admin/catalogue') || path === '/catalogue' ? 'catalogue' : path.startsWith('/admin') ? 'admin' : NAV.find((n) => path === n.href || path.startsWith(n.href + '/'))?.key;
 
   const tabs = TABS.flatMap(([k, label]) => { const n = NAV.find((x) => x.key === k); return n?.show() ? [{ ...n, label }] : []; }).slice(0, 4);
-  const sub = phone && !tabs.some((n) => n.href === path);
+  const sub = phone && (standalone ? !/^\/console(\/home)?$/.test(path) : !tabs.some((n) => n.href === path));
 
   return (
     <div className={`le-ui in-app${phone ? ' app-mode' : ''}`}>
@@ -123,7 +123,7 @@ export function Shell({ children, standalone = false }: { children: React.ReactN
           <div className="top-actions">
             {!standalone && M.can('leads', 'add') ? <Link className="btn accent" href="/leads?new=1"><Icon name="plus" /><span>Add Lead</span></Link> : null}
             {standalone ? null : <Bell />}
-            {phone ? null : <div className="usermenu">
+            {phone && !standalone ? null : <div className="usermenu">
               <button onClick={(e) => { e.stopPropagation(); setMenuOpen(!menuOpen); }}>
                 <span className="avatar">{(me as { photo_url?: string }).photo_url ? <img src={(me as { photo_url?: string }).photo_url} alt="" /> : initials(me.name)}</span><span className="uname">{me.name}</span>
               </button>
@@ -159,7 +159,7 @@ export function Shell({ children, standalone = false }: { children: React.ReactN
           <div className="small muted" style={{ padding: '4px 12px' }}>{me.role_name}<br />Times shown in IST</div>
         </nav>}
         <main className={`main${sub ? ' sub-page' : ''}`}>{children}</main>
-        {phone ? <nav className="app-tabs" onContextMenu={(e) => e.preventDefault()}>
+        {phone && !standalone ? <nav className="app-tabs" onContextMenu={(e) => e.preventDefault()}>
           {tabs.map((n) => <Link key={n.key} href={n.href} className={active === n.key && !navOpen ? 'on' : ''} onClick={() => setNavOpen(false)}><Icon name={n.icon} /><span>{n.label}</span></Link>)}
           <button className={navOpen || !tabs.some((n) => n.key === active) ? 'on' : ''} aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}><Icon name="menu" /><span>Menu</span></button>
         </nav> : null}

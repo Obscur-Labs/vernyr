@@ -1,10 +1,14 @@
 'use client';
 
-import { Suspense, use, useEffect, useMemo, useState } from 'react';
+import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { GET } from '@/le/api';
 import { qs } from '@/le/format';
+import { Icon } from '@/le/Icon';
+import { usePhone } from '@/le/phone';
+import { Modal, openOverlay } from '@/le/ui';
 import { Approvals, Assignment, Branches, CatalogueQuality, Ctx, Duplicates, Home, LinkCard, Loading, Roles, Staff, Transfer, Universities, canFor, type Any, type Q } from '@/le/console';
 import { LoginSecurity } from '@/le/security';
 import { Announcements, Channels, SendEmail, Checklists, Company, ConsoleAudit, ConsoleReports, ConsoleSettings, ConsoleTemplates, EmailLog, Fees, Health, Reconciliation, Storage } from '@/le/console2';
@@ -33,10 +37,38 @@ const SECTIONS: Record<string, () => React.ReactNode> = {
   security: () => <LoginSecurity />, health: () => <Health />, settings: () => <ConsoleSettings />, company: () => <Company />,
 };
 
+type Items = (readonly [string, [string, string, unknown][]])[];
+const Links = ({ items, section, onPick }: { items: Items; section: string; onPick?: () => void }) => items.map(([g, l]) => (
+  <div key={g}><div className="cg">{g}</div>{l.map(([k, label]) => <Link key={k} href={`/console/${k}`} className={k === section ? 'on' : ''} aria-current={k === section ? 'page' : undefined} onClick={onPick}>{label}</Link>)}</div>));
+
+/** The menu is longer than the screen, so it opens at the section in use. */
+function SideMenu({ items, section }: { items: Items; section: string }) {
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = nav.current, on = el?.querySelector<HTMLElement>('.on');
+    if (el && on) el.scrollTop = on.offsetTop - el.clientHeight / 2;
+  }, [section]);
+  return <nav className="cmenu" ref={nav}><Links items={items} section={section} /></nav>;
+}
+
+// the phone's bottom bar: the first four of these the person may open, then Menu
+const TABS: [string, string, string][] = [['home', 'Home', 'dash'], ['approvals', 'Approvals', 'tasks'], ['security', 'Logins', 'admin'], ['staff', 'Staff', 'leads'], ['fees', 'Payments', 'pay'], ['email-log', 'Emails', 'mail']];
+function PhoneBar({ items, section }: { items: Items; section: string }) {
+  const tabs = TABS.filter(([k]) => items.some(([, l]) => l.some((x) => x[0] === k))).slice(0, 4);
+  const menu = () => openOverlay((close) => <Modal title="Admin console" close={close}><nav className="csheet"><Links items={items} section={section} onPick={close} /></nav></Modal>);
+  // in the shell, not in the page: a block of the page is animated, and that would hold a fixed bar
+  return createPortal(
+    <nav className="app-tabs" style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, 1fr)` }} onContextMenu={(e) => e.preventDefault()}>
+      {tabs.map(([k, label, icon]) => <Link key={k} href={`/console/${k}`} className={k === section ? 'on' : ''}><Icon name={icon} /><span>{label}</span></Link>)}
+      <button className={tabs.some(([k]) => k === section) ? '' : 'on'} aria-haspopup="dialog" onClick={menu}><Icon name="menu" /><span>Menu</span></button>
+    </nav>, document.querySelector('.le-ui .shell')!);
+}
+
 // The client's Admin console (legacy/public/js/pages/console.js, console2.js)
 function Console({ section: want }: { section: string }) {
   const router = useRouter();
   const sp = useSearchParams();
+  const phone = usePhone();
   const q: Q = useMemo(() => Object.fromEntries(sp.entries()), [sp]);
   const [me, setMe] = useState<Any | null>(null);
   const [err, setErr] = useState<unknown>(null);
@@ -46,11 +78,12 @@ function Console({ section: want }: { section: string }) {
   if (!me) return <Loading err={err} />;
   const items = MENU.map(([g, list]) => [g, list.filter((x) => x[2](can, me))] as const).filter(([, l]) => l.length);
   const section = items.some(([, l]) => l.some((x) => x[0] === want)) ? want : items[0]?.[1][0]?.[0] || 'home';
+  const title = items.flatMap(([, l]) => l).find((x) => x[0] === section)?.[1];
   return (
     <Ctx.Provider value={{ me, can, q, go }}>
-      <div className="page-head"><h1>Admin console</h1><span className="grow" />{me.super_admin ? <span className="badge purple">Super Admin</span> : null}</div>
+      <div className="page-head"><h1>{(phone && title) || 'Admin console'}</h1><span className="grow" />{me.super_admin ? <span className="badge purple">Super Admin</span> : null}</div>
       <div className="console">
-        <nav className="cmenu">{items.map(([g, l]) => <div key={g}><div className="cg">{g}</div>{l.map(([k, label]) => <Link key={k} href={`/console/${k}`} className={k === section ? 'on' : ''}>{label}</Link>)}</div>)}</nav>
+        {phone ? <PhoneBar items={items} section={section} /> : <SideMenu items={items} section={section} />}
         <div className="cbody" key={section}>{(SECTIONS[section] ?? SECTIONS.home)()}</div>
       </div>
     </Ctx.Provider>
