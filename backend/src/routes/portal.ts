@@ -180,7 +180,7 @@ router.post('/me/photo', upload.single('photo'), h(async (req, res) => {
   if (!req.file) throw bad('Choose a photo');
   const { ext } = checkFile(req.file, ['jpg', 'jpeg', 'png'], 2);
   void ext;
-  const up = await uploadBuffer(req.file, `portal/${req.su._id}/photo`);
+  const up = await uploadBuffer(req.file, `portal/${req.su._id}/photo`, true);
   await PortalAccount.updateOne({ _id: req.su._id }, { avatar: up.url });
   await portalAudit(req, 'Update', 'StudentUser', req.su._id, 'Profile photo');
   res.json({ ok: true });

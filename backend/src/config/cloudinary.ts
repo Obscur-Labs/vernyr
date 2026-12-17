@@ -70,8 +70,11 @@ export function resourceTypeFor(mimetype: string): MediaResourceType {
 
 export class StorageRefusedError extends Error {}
 
-/** Stream an in-memory multer file to Cloudinary. */
-export function uploadBuffer(file: Express.Multer.File, folder: string): Promise<UploadedFile> {
+/**
+ * Stream an in-memory multer file to Cloudinary. A file opens only through signedFileUrl();
+ * `open` is for what anyone may see by its address: logos, offer images, profile photos.
+ */
+export function uploadBuffer(file: Express.Multer.File, folder: string, open = false): Promise<UploadedFile> {
   const resourceType = resourceTypeFor(file.mimetype);
   const ext  = path.extname(file.originalname).toLowerCase();
   const base = path.basename(file.originalname, ext).replace(/[^\w-]+/g, '_').slice(0, 60) || 'file';
@@ -81,7 +84,7 @@ export function uploadBuffer(file: Express.Multer.File, folder: string): Promise
 
   return new Promise((resolve, reject) => {
     const stream = client().uploader.upload_stream(
-      { folder, public_id: publicId, resource_type: resourceType, overwrite: false },
+      { folder, public_id: publicId, resource_type: resourceType, type: open ? 'upload' : 'authenticated', overwrite: false },
       (err, result) => {
         if (err || !result) {
           if (err?.http_code === 401 || err?.http_code === 403) {
@@ -110,11 +113,11 @@ export function uploadBuffer(file: Express.Multer.File, folder: string): Promise
  */
 export function signedFileUrl(fileUrl?: string, publicId?: string, resourceType?: MediaResourceType): string | null {
   if (!fileUrl || !isCloudinaryConfigured()) return null;
-  const parsed = fileUrl.match(/res\.cloudinary\.com\/[^/]+\/(image|video|raw)\/upload\/(?:s--[^/]+--\/)?(?:v\d+\/)?(.+)$/);
+  const parsed = fileUrl.match(/res\.cloudinary\.com\/[^/]+\/(image|video|raw)\/(upload|authenticated)\/(?:s--[^/]+--\/)?(?:v\d+\/)?(.+)$/);
   if (!parsed && !publicId) return null;
 
   const type = resourceType ?? (parsed?.[1] as MediaResourceType);
-  let id = publicId ?? decodeURIComponent(parsed![2]);
+  let id = publicId ?? decodeURIComponent(parsed![3]);
   let format = '';
   if (type !== 'raw' && !publicId) {
     const dot = id.lastIndexOf('.');
@@ -124,7 +127,7 @@ export function signedFileUrl(fileUrl?: string, publicId?: string, resourceType?
 
   return client().utils.private_download_url(id, format, {
     resource_type: type,
-    type: 'upload',
+    type: parsed?.[2] ?? 'upload', // files stored before December 2026 are of type upload
     expires_at: Math.floor(Date.now() / 1000) + 300,
   });
 }
@@ -133,7 +136,7 @@ export function signedFileUrl(fileUrl?: string, publicId?: string, resourceType?
 export async function destroyAsset(publicId?: string, resourceType: MediaResourceType = 'raw'): Promise<void> {
   if (!publicId || !isCloudinaryConfigured()) return;
   try {
-    await client().uploader.destroy(publicId, { resource_type: resourceType, invalidate: true });
+    for (const type of ['authenticated', 'upload']) await client().uploader.destroy(publicId, { resource_type: resourceType, type, invalidate: true });
   } catch {
     /* ignore — an orphaned asset is preferable to a failed request */
   }

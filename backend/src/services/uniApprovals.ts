@@ -153,7 +153,7 @@ export async function approveProfile(reqId: unknown, admin: { id: string }, fiel
   if (pick('logo') && p.logo?.url) {
     // the logo moves from the request into the university (served by /api/logos/:id)
     const r = await fetch(signedFileUrl(p.logo.url, p.logo.public_id, 'image') || p.logo.url);
-    if (r.ok) { const asset = await uploadBuffer({ buffer: Buffer.from(await r.arrayBuffer()), originalname: `logo-${Date.now()}.png`, mimetype: 'image/png', size: 0 } as Express.Multer.File, 'logos');
+    if (r.ok) { const asset = await uploadBuffer({ buffer: Buffer.from(await r.arrayBuffer()), originalname: `logo-${Date.now()}.png`, mimetype: 'image/png', size: 0 } as Express.Multer.File, 'logos', true);
       Object.assign(f, { logo_url: asset.url, logo_public_id: asset.publicId, logo_updated_at: new Date(), logo_approved_by: admin.id, logo_approved_at: new Date() }); }
   }
   if (pick('cover') && p.cover) f.cover = p.cover;

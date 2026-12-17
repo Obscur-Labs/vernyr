@@ -69,7 +69,7 @@ async function fields(b0: Record<string, any>, cur?: IPromotion | null) { // esl
 }
 async function saveImage(file: Express.Multer.File) {
   checkFile(file, ['png', 'jpg', 'jpeg'], 3);
-  const a = await uploadBuffer(file, 'promotions');
+  const a = await uploadBuffer(file, 'promotions', true);
   return { image_url: a.url, image_public_id: a.publicId };
 }
 

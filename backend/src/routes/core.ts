@@ -62,7 +62,7 @@ router.put('/me', handle(async (req, res) => {
 router.post('/me/photo', upload.single('photo'), handle(async (req, res) => {
   if (!req.file) throw bad('Choose a photo');
   checkFile(req.file, ['jpg', 'jpeg', 'png'], 2);
-  const up = await uploadBuffer(req.file, `staff/${req.user!.id}/photo`);
+  const up = await uploadBuffer(req.file, `staff/${req.user!.id}/photo`, true);
   await User.updateOne({ _id: req.user!.id }, { avatar: up.url });
   invalidateUser(req.user!.id);
   res.json({ ok: true, url: up.url });

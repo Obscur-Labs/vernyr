@@ -54,7 +54,7 @@ async function saveLogo(uniId: unknown, file: Express.Multer.File) {
   checkFile(file, ['png', 'jpg', 'jpeg'], 2);
   const u = await University.findById(uniId);
   if (!u) throw notFound('University');
-  const a = await uploadBuffer(file, 'logos');
+  const a = await uploadBuffer(file, 'logos', true);
   if (u.logo_public_id) await destroyAsset(u.logo_public_id, 'image').catch(() => {});
   u.set({ logo_url: a.url, logo_public_id: a.publicId, logo_updated_at: new Date() }); await u.save();
   return u;
