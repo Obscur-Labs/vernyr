@@ -11,6 +11,7 @@ import { Icon } from './Icon';
 import { Modal, openOverlay, showError, toast } from './ui';
 import { EligBadge, LockedCard, apiSrc, daysLeftTxt, dlClass, idemKey, t, usePMe, type Any } from './p';
 import { openChatWith, uploadDialog } from './docs';
+import { CoursePage, CourseRow, Deadline, EligGuide, Section, appFee, needs } from './courseview';
 
 /** The client's courses (legacy/public/portal/js/courses.js): course card, search and filters, detail, compare, Apply Now, shortlist. */
 
@@ -45,30 +46,11 @@ function Heart({ id, saved, onChange, label }: { id: string; saved: boolean; onC
   };
   return <><button className={`heart ${on ? 'on' : ''}`} aria-label={t('Save to shortlist')} onClick={tog}>{on ? '♥' : '♡'}</button>{label ? <span className="small">{on ? t('In my shortlist') : t('Shortlist')}</span> : null}</>;
 }
-const reqAcademic = (rq: Any) => (rq.min_percent ? <em className="pill-green">{t('Min')} {rq.min_percent}%</em> : <b>{rq.required_level ? t(rq.required_level === '12th' ? '12th pass' : rq.required_level + ' degree') : '-'}</b>);
 
-/** course card: logo, university and country, course (level), fee boxes, requirements, View Course / Apply Now */
+/** course card: what the course is and needs, its intakes, fees, View Course / Apply Now */
 export function CourseCard({ c, onSaved }: { c: Any; onSaved?: () => void }) {
-  const ni = c.next_intake, rq = c.req || {};
-  return (
-    <div className="ccard">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <div className="ccard-hd"><img className="ccard-logo" src={apiSrc(c.university.logo)} alt="" loading="lazy" width={46} height={46} /><div className="ccard-uni">{c.university.name}{c.city ? <small>{c.city}</small> : null}</div><span className="ccard-country">{c.country.name}</span></div>
-      <h3 className="ccard-title"><Link href={`/courses/${c.id}`}>{c.name} ({t(c.level)})</Link></h3>
-      <div className="ccard-tags"><EligBadge e={c.eligibility} />{c.suggested ? <span className="badge purple">★ {t('Suggested by your counsellor')}</span> : null}{c.aps_required ? <span className="badge orange">APS</span> : null}{c.moi_accepted ? <span className="badge green">{t('MOI accepted')}</span> : null}{c.scholarship ? <span className="badge green">{t('Scholarship')}</span> : null}</div>
-      <div className="ccard-boxes"><div><span>{t('Tuition fees')}</span><b>{c.tuition_fee === 0 ? t('Free') : money(c.tuition_fee, c.currency)}</b>{c.tuition_fee === 0 ? null : <small>/ {t('year')}</small>}</div>
-        <div><span>{t('Application fees')}</span><b>{c.application_fee ? money(c.application_fee, c.application_fee_currency) : t('Free')}</b></div></div>
-      <div className="ccard-rows">
-        <div><span>{t('Academic Requirement')}</span>{reqAcademic(rq)}</div>
-        <div><span>{t('English Proficiency')}</span><b>{rq.english || '-'}</b></div>
-        <div><span>{t('Next intake')}</span><b>{ni ? ni.label : '-'}</b></div>
-        <div><span>{t('Deadline')}</span><b>{ni?.deadline ? <span className={dlClass(ni.days_left)}>{fmtDate(ni.deadline)} · {daysLeftTxt(ni.days_left)}</span> : c.deadline_passed ? <span className="muted">{t('Deadline passed')}</span> : <span className="muted">-</span>}</b></div>
-        <div><span>{t('Duration')}</span><b>{c.duration || '-'}{c.language ? ` · ${c.language}` : ''}</b></div>
-      </div>
-      <div className="ccard-acts"><Link className="ccard-btn light" href={`/courses/${c.id}`}>{t('View Course')} ↗</Link>{ni ? <Link className="ccard-btn dark" href={`/apply/${c.id}`}>{t('Apply Now')}</Link> : <span className="ccard-btn dark off">{t('Deadline passed')}</span>}</div>
-      <div className="ccard-ft"><Heart id={c.id} saved={!!c.saved} label onChange={onSaved} /><span className="grow" /><CmpBox id={c.id} label="Compare" /></div>
-    </div>
-  );
+  return <CourseRow c={c} href={`/courses/${c.id}`} logo={apiSrc(c.university.logo)} t={t} elig={<EligBadge e={c.eligibility} />} corner={<Heart id={c.id} saved={!!c.saved} onChange={onSaved} />} compare={<CmpBox id={c.id} label="Compare" />}
+    action={c.next_intake ? <Link className="ccard-btn dark" href={`/apply/${c.id}`}>{t('Apply Now')}</Link> : <span className="ccard-btn dark off">{t('No open intake')}</span>} />;
 }
 
 // ---------- search (SP08) ----------
@@ -78,14 +60,14 @@ function FilterSheet({ fo, q, strict, close, apply }: { fo: Any; q: Q; strict: b
   const [sel, setSel] = useState<Record<string, string[]>>(() => Object.fromEntries(['country', 'level', 'field', 'city', 'intake_month', 'duration', 'language'].map((k) => [k, multi(k)])));
   const [fee, setFee] = useState(Number(q.fee_max || fo.fee_max || 30000));
   const [test, setTest] = useState(q.english_test || fo.my_test?.test || ''), [score, setScore] = useState(q.english_score || (fo.my_test ? String(fo.my_test.score) : ''));
-  const [freeApp, setFreeApp] = useState(q.free_app === '1'), [hide, setHide] = useState(q.hide_passed !== '0'), [elig, setElig] = useState(q.eligible === '1');
+  const [freeApp, setFreeApp] = useState(q.free_app === '1'), [elig, setElig] = useState(q.eligible === '1');
   const tog = (k: string, v: string, on: boolean) => setSel((o) => ({ ...o, [k]: on ? [...o[k], v] : o[k].filter((x) => x !== v) }));
   const checks = (k: string, list: [string | number, string][]) => <div className="ms">{list.map(([v, l]) => <label key={String(v)}><input type="checkbox" checked={sel[k].includes(String(v))} onChange={(e) => tog(k, String(v), e.target.checked)} />{l}</label>)}</div>;
   const max = fo.fee_max || 30000;
   const go = () => {
     const j = (k: string) => sel[k].join(',');
     apply({ country: j('country'), level: j('level'), field: j('field'), city: j('city'), intake_month: j('intake_month'), duration: j('duration'), language: j('language'),
-      fee_max: fee < max ? String(fee) : '', english_test: test, english_score: test && test !== 'MOI' ? score : '', free_app: freeApp ? '1' : '', hide_passed: hide ? '' : '0', eligible: !strict && elig ? '1' : '', page: '' });
+      fee_max: fee < max ? String(fee) : '', english_test: test, english_score: test && test !== 'MOI' ? score : '', free_app: freeApp ? '1' : '', eligible: !strict && elig ? '1' : '', page: '' });
     close();
   };
   return (
@@ -103,7 +85,6 @@ function FilterSheet({ fo, q, strict, close, apply }: { fo: Any; q: Q; strict: b
           {test === 'MOI' ? <div className="help">{t('Shows courses that accept a medium of instruction (MOI) letter from your school or college instead of an English test.')}</div> : null}</div>
         <div className="f"><label>{t('Language of instruction')}</label>{checks('language', fo.languages.map((l: string) => [l, l]))}</div>
         <label className="row" style={{ gap: 8, margin: '6px 0' }}><input type="checkbox" checked={freeApp} onChange={(e) => setFreeApp(e.target.checked)} /> {t('Free application only')}</label>
-        <label className="row" style={{ gap: 8, margin: '6px 0' }}><input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} /> {t('Hide courses whose deadline has passed')}</label>
         {strict ? null : <label className="row" style={{ gap: 8, margin: '6px 0' }}><input type="checkbox" checked={elig} onChange={(e) => setElig(e.target.checked)} /> {t('Show only courses I am eligible for')}</label>}
       </form>
     </Modal>
@@ -140,7 +121,6 @@ export function CourseSearch({ q }: { q: Q }) {
     if (q.english_test) out.push(['english_test', '', q.english_test === 'MOI' ? t('MOI accepted') : `${q.english_test} ${q.english_score || ''}`]);
     if (q.free_app === '1') out.push(['free_app', '', t('Free application')]);
     if (q.eligible === '1') out.push(['eligible', '', t('Eligible / Maybe only')]);
-    if (q.hide_passed === '0') out.push(['hide_passed', '', t('Including passed deadlines')]);
     return out;
   }, [fo, qs]); // eslint-disable-line react-hooks/exhaustive-deps
   const dropChip = (k: string, v: string) => { const left = multi(k).filter((x) => x !== v); setQ({ [k]: v && left.length ? left.join(',') : '', ...(k === 'english_test' ? { english_score: '' } : {}) }); };
@@ -161,7 +141,7 @@ export function CourseSearch({ q }: { q: Q }) {
         <select className="input" style={{ width: 'auto', height: 34 }} value={q.sort || 'relevance'} onChange={(e) => setQ({ sort: e.target.value })}><Options list={[['relevance', t('Relevance')], ['deadline', t('Deadline (soonest)')], ['fee_asc', t('Tuition fee: low to high')], ['fee_desc', t('Tuition fee: high to low')], ['duration', t('Duration')], ['recent', t('Recently added')]]} /></select>
         <span className="grow" /><span className="small muted">{d ? (d.mode === 'eligible' ? t('{n} courses you are eligible for', { n: d.total }) : t('{n} courses found', { n: d.total })) : ''}</span></div>
       <div className="chips-x">{chips.map(([k, v, l]) => <span key={k + v} className="chip" onClick={() => dropChip(k, v)}>{l} ✕</span>)}</div>
-      <div className="courses">{!d ? <Loading /> : rows.length ? rows.map((c) => <CourseCard key={c.id} c={c} />) : <div className="empty-p" style={{ gridColumn: '1/-1' }}><div className="big">🔎</div>{d.mode === 'eligible' ? t('No eligible course matches these filters. Try removing some filters, or ask your counsellor for options.') : t('No courses match your search. Try removing some filters.')}</div>}</div>
+      <div className="crs-list">{!d ? <Loading /> : rows.length ? rows.map((c) => <CourseCard key={c.id} c={c} />) : <div className="empty-p"><div className="big">🔎</div>{d.mode === 'eligible' ? t('No eligible course matches these filters. Try removing some filters, or ask your counsellor for options.') : t('No courses match your search. Try removing some filters.')}</div>}</div>
       {d?.has_more ? <div className="center" style={{ marginTop: 14 }}><button className="btn" onClick={() => setPage((p) => p + 1)}>{t('Load more')}</button></div> : null}
       <CmpTray />
     </>
@@ -169,56 +149,27 @@ export function CourseSearch({ q }: { q: Q }) {
 }
 
 // ---------- detail (SP09) ----------
-function EligPanel({ e }: { e?: Any | null }) {
-  if (!e) return null;
-  if (['unknown', 'incomplete'].includes(e.overall)) return <div className="p-banner info">{t(e.label)}{e.overall === 'incomplete' ? <> <Link href="/my-information?step=3">{t('Complete profile')}</Link></> : null}</div>;
-  const ic: Record<string, string> = { yes: '✓', maybe: '?', no: '✕' };
-  return (
-    <div className="p-card"><div className="hd"><h2>{t('Eligibility guide')}</h2><EligBadge e={e} /></div><div className="bd">
-      <ul className="list-plain">{e.checks.map((c: Any, i: number) => <li key={i}><b className={c.result === 'yes' ? 'st-Verified' : c.result === 'maybe' ? 'days-orange' : 'st-Rejected'} style={{ width: 18 }}>{ic[c.result]}</b><div><b>{t(c.name)}</b><div className="small">{c.reason}</div></div></li>)}</ul>
-      <p className="small muted" style={{ marginBottom: 0 }}>{t(e.guide)}</p></div></div>
-  );
-}
 export function CourseDetail({ id }: { id: string }) {
   const [c, setC] = useState<Any | null>(null);
   useEffect(() => { GET('/courses/' + id).then(setC).catch(showError); }, [id]);
   if (!c) return <Loading />;
   const ask = () => openChatWith('course', c.id, `${c.name} – ${c.university.name}`);
   const share = async () => { try { await navigator.clipboard.writeText(window.location.href); toast(t('Link copied (works for logged-in students)'), 'ok'); } catch { toast(window.location.href); } };
+  const e = c.eligibility;
   return (
     <>
       <div className="p-head"><Link className="btn ghost sm" href="/courses">← {t('Courses')}</Link></div>
-      <div className="p-card" style={{ marginBottom: 14 }}><div className="bd">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <div className="course-hd"><img className="uni-logo lg" src={apiSrc(c.university.logo)} alt="" width={64} height={64} /><div className="grow" style={{ minWidth: 0 }}><div className="uni-name">{c.university.name}</div>
-          <div className="uni small muted">{c.city || ''}, {c.country.name} {c.university.website ? <>· <a href={c.university.website} target="_blank" rel="noopener noreferrer">{t('University website')}</a></> : null}</div></div></div>
-        <h1 style={{ margin: '10px 0 6px' }}>{c.name}</h1>
-        <div className="row" style={{ gap: 6 }}><span className="badge blue">{t(c.level)}</span><EligBadge e={c.eligibility} />{c.suggested ? <span className="badge purple">★ {t('Suggested by your counsellor')}</span> : null}{c.aps_required ? <span className="badge orange">{t('APS required')}</span> : null}</div>
-        <div className="row" style={{ marginTop: 14 }}>{c.next_intake ? <Link className="btn primary" href={`/apply/${c.id}`}>{t('Apply Now')}</Link> : <button className="btn primary" onClick={ask}>{t('Ask my counsellor')}</button>}
-          <Heart id={c.id} saved={!!c.saved} /><CmpBox id={c.id} label="Add to compare" />
-          {c.next_intake ? <button className="btn" onClick={ask}>{t('Ask my counsellor')}</button> : null}<button className="btn ghost" onClick={share}>{t('Share')}</button></div>
-      </div></div>
-      <div className="p-grid two"><div className="p-grid">
-        <div className="p-card"><div className="hd"><h2>{t('Key facts')}</h2></div><div className="bd"><div className="kv">
-          <div><div className="k">{t('Field of study')}</div><div className="v">{c.field || '-'}</div></div><div><div className="k">{t('Language')}</div><div className="v">{c.language || '-'}</div></div>
-          <div><div className="k">{t('Duration')}</div><div className="v">{c.duration}</div></div>
-          <div><div className="k">{t('Tuition fee per year')}</div><div className="v"><b>{c.tuition_fee === 0 ? t('No tuition fee') : money(c.tuition_fee, c.currency)}</b>{c.tuition_fee_non_eu ? <div className="small">{t('Non-EU')}: {money(c.tuition_fee_non_eu, c.currency)}</div> : null}{c.fee_note ? <div className="small muted">{c.fee_note}</div> : null}</div></div>
-          <div><div className="k">{t('Application fee')}</div><div className="v">{c.application_fee ? money(c.application_fee, c.application_fee_currency) : t('Free')}</div></div>
-          {c.scholarship ? <div><div className="k">{t('Scholarship')}</div><div className="v">{c.scholarship}</div></div> : null}</div>
-          {c.description ? <p style={{ marginBottom: 0 }}>{c.description}</p> : null}</div></div>
-        <div className="p-card"><div className="hd"><h2>{t('Intakes')}</h2></div><div className="bd flush"><table className="t"><thead><tr><th>{t('Intake')}</th><th>{t('Opens')}</th><th>{t('Deadline')}</th><th>{t('Days left')}</th></tr></thead><tbody>
-          {c.intakes.length ? c.intakes.map((i: Any, n: number) => <tr key={n} className={i.open ? '' : 'muted'}><td>{i.label}</td><td>{fmtDate(i.open_date)}</td><td>{fmtDate(i.deadline)}{i.deadline_note ? <div className="small muted">{i.deadline_note}</div> : null}</td><td className={dlClass(i.days_left)}>{i.open ? daysLeftTxt(i.days_left) : t('Deadline passed')}</td></tr>)
-            : <tr><td colSpan={4} className="muted">{t('No intake information yet')}</td></tr>}</tbody></table></div></div>
-        <div className="p-card"><div className="hd"><h2>{t('Requirements')}</h2></div><div className="bd"><ul className="list-plain">
-          {c.english?.length ? <li><b>{t('English')}:</b> {c.english.map((x: string, i: number) => <div key={i}>{x}</div>)}</li> : null}{c.academic ? <li><b>{t('Academic')}:</b> {c.academic}</li> : null}
-          {(c.other || []).map((o: string, i: number) => <li key={i}>{o}</li>)}{c.aps_required ? <li>{t('APS certificate needed (Germany)')}</li> : null}
-          {!c.english?.length && !c.academic ? <li className="muted">{t('Requirements not available. Ask your counsellor.')}</li> : null}</ul>
-          {c.official_link ? <><a className="btn sm" href={c.official_link} target="_blank" rel="noopener noreferrer">{t('View on university website')}</a><p className="small muted">{t('To apply, use Apply Now. Vernyr will apply on your behalf.')}</p></> : null}</div></div>
-        {(c.scholarships || []).length ? <div className="p-card"><div className="hd"><h2>{t('Scholarships')}</h2></div><div className="bd">{c.scholarships.map((s: Any, i: number) => (
+      <CoursePage c={c} logo={apiSrc(c.university.logo)} t={t} elig={<EligBadge e={e} />} corner={<Heart id={c.id} saved={!!c.saved} />}
+        action={c.next_intake ? <Link className="ccard-btn dark" href={`/apply/${c.id}`}>{t('Apply Now')}</Link> : <button className="ccard-btn dark" onClick={ask}>{t('Ask my counsellor')}</button>}
+        foot={<><button onClick={share}>{t('Share')}</button><CmpBox id={c.id} label="Compare" /></>}
+        more={(c.scholarships || []).length ? <Section title={t('Scholarships')}>{c.scholarships.map((s: Any, i: number) => (
           <div key={i} className="rowx" style={{ padding: '6px 0' }}><div className="grow"><b>{s.name}</b> · {s.benefit}{s.deadline ? ` · ${t('deadline')} ${fmtDate(s.deadline)}` : ''}{s.eligibility ? <div className="small muted">{s.eligibility}</div> : null}</div><button className="btn xs" onClick={ask}>{t('Ask my counsellor')}</button></div>))}
-          <p className="small muted" style={{ marginBottom: 0 }}>{t('Scholarships are decided by the university. Your counsellor will tell you if you can apply.')}</p></div></div> : null}
-        <p className="small muted">{t('Information last checked on')} {fmtDate(c.last_verified_on)}. {t('Please confirm details with your counsellor.')}</p>
-      </div><div><EligPanel e={c.eligibility} /></div></div>
+          <p className="crs-small">{t('Scholarships are decided by the university. Your counsellor will tell you if you can apply.')}</p></Section> : null}
+        side={<>
+          <EligGuide e={e} t={t} title={t('Eligibility guide')} badge={<EligBadge e={e} />} empty={e?.overall === 'incomplete' ? <Link href="/my-information?step=3">{t('Complete profile')}</Link> : null} />
+          <Section title={t('Not sure yet?')}><p>{t('Your counsellor can check this course with you.')}</p><p><button className="btn" style={{ width: '100%' }} onClick={ask}>{t('Ask my counsellor')}</button></p>
+            {c.official_link ? <p className="crs-small"><a href={c.official_link} target="_blank" rel="noopener noreferrer">{t('View on university website')}</a><br />{t('To apply, use Apply Now. Vernyr will apply on your behalf.')}</p> : null}</Section>
+        </>} />
       <CmpTray />
     </>
   );
@@ -237,11 +188,11 @@ export function Compare() {
   const rows: Row[] = [
     ['Eligibility', (c) => (c.eligibility ? <EligBadge e={c.eligibility} /> : '-'), (c) => ({ yes: 3, maybe: 2, no: 0 } as Record<string, number>)[c.eligibility?.overall] ?? 1, 'max'],
     ['Tuition fees / year', (c) => (c.tuition_fee === 0 ? t('Free') : money(c.tuition_fee, c.currency)), (c) => eur(c.tuition_fee, c.currency), 'min'],
-    ['Application fees', (c) => (c.application_fee ? money(c.application_fee, c.application_fee_currency) : t('Free')), (c) => eur(c.application_fee || 0, c.application_fee_currency), 'min'],
-    ['Next intake', (c) => (c.next_intake ? c.next_intake.label : t('No open intake'))],
-    ['Deadline', (c) => (c.next_intake?.deadline ? `${fmtDate(c.next_intake.deadline)} (${daysLeftTxt(c.next_intake.days_left)})` : c.deadline_passed ? t('Deadline passed') : '-'), (c) => (c.next_intake ? c.next_intake.days_left : null), 'max'],
-    ['Academic requirement', (c) => (c.req?.min_percent ? `${t('Min')} ${c.req.min_percent}%` : c.academic || '-'), (c) => c.req?.min_percent ?? null, 'min'],
-    ['English proficiency', (c) => (c.english || []).join('; ') || c.req?.english || '-'], ['MOI accepted', (c) => (c.moi_accepted ? t('Yes') : t('No'))],
+    ['Application fees', (c) => appFee(c, t), (c) => eur(c.application_fee, c.application_fee_currency), 'min'],
+    ['Intakes', (c) => (c.intake_months || []).map((m: string) => t(m)).join(', ') || '-'],
+    ...(cs.some((c) => c.next_intake?.deadline) ? [['Deadline', (c) => (c.next_intake?.deadline ? <>{c.next_intake.label}: <Deadline i={c.next_intake} t={t} /></> : '-'), (c) => c.next_intake?.days_left ?? null, 'max'] as Row] : []),
+    ['Academic Requirement', (c) => needs(c.req, t), (c) => c.req?.min_percent ?? null, 'min'],
+    ['English proficiency', (c) => (c.english || []).join('; ') || c.req?.english || '-'], ['MOI accepted', (c) => (c.moi_accepted ? t('Yes') : t('No'))], ['3-year bachelor accepted', (c) => (c.three_year_bachelor ? t('Yes') : '-')],
     ['Duration', (c) => c.duration], ['Language', (c) => c.language], ['City', (c) => `${c.city || '-'}, ${c.country.name}`], ['APS required', (c) => (c.aps_required ? t('Yes') : t('No'))], ['Scholarship', (c) => c.scholarship || '-']];
   return (
     <>
@@ -308,7 +259,7 @@ export function Apply({ courseId, src }: { courseId: string; src?: string }) {
         {step === 1 ? <>
           {d.offer_already_accepted ? <div className="p-banner warn">{t('You have already accepted an offer for this intake. Do you still want to send this request?')}</div> : null}
           <h3>{t('Step 1 of 3: Choose intake')}</h3>
-          <div className="f" style={{ marginTop: 10 }}><select className="input" value={it?.id ?? ''} onChange={(ev) => setIntake(ev.target.value)}>{d.intakes.map((i: Any) => <option key={i.id} value={i.id}>{i.label}{i.deadline ? ` (${t('deadline')} ${fmtDate(i.deadline)}, ${daysLeftTxt(i.days_left)})` : ''}</option>)}</select></div>
+          <div className="f" style={{ marginTop: 10 }}><select className="input" value={it?.id ?? ''} onChange={(ev) => setIntake(ev.target.value)}>{d.intakes.map((i: Any) => <option key={i.id} value={i.id}>{i.label}{i.deadline ? ` (${t('deadline')} ${fmtDate(i.deadline)}, ${i.expected ? t('expected') : daysLeftTxt(i.days_left)})` : ''}</option>)}</select></div>
           <div className="w-actions" style={{ position: 'static' }}><span /><button className="btn primary" onClick={() => setStep(2)}>{t('Next')} →</button></div>
         </> : step === 2 ? <>
           <h3>{t('Step 2 of 3: Documents for')} {c.country.name}, {t(c.level)}</h3>
@@ -325,7 +276,7 @@ export function Apply({ courseId, src }: { courseId: string; src?: string }) {
           <div className="kv" style={{ margin: '12px 0' }}>
             <div><div className="k">{t('University')}</div><div className="v">{c.university.name}</div></div><div><div className="k">{t('Course')}</div><div className="v">{c.name}</div></div><div><div className="k">{t('Level')}</div><div className="v">{t(c.level)}</div></div>
             <div><div className="k">{t('Intake')}</div><div className="v">{it?.label}</div></div><div><div className="k">{t('Tuition fee')}</div><div className="v">{money(c.tuition_fee, c.currency)}</div></div>
-            <div><div className="k">{t('Application fee')}</div><div className="v">{c.application_fee ? money(c.application_fee, c.application_fee_currency) : t('Free')}</div></div>
+            <div><div className="k">{t('Application fee')}</div><div className="v">{appFee(c, t)}</div></div>
             <div><div className="k">{t('Eligibility')}</div><div className="v"><EligBadge e={e} /></div></div><div><div className="k">{t('Missing documents')}</div><div className="v">{d.lead_account ? '-' : missing.length}</div></div></div>
           {e?.overall === 'no' ? <div className="p-banner warn">{t('Based on your profile this course may not be a match. You can still send the request and your counsellor will advise you.')}</div> : null}
           <p className="small muted">{t(e?.guide || '')}</p>
@@ -375,9 +326,9 @@ function Suggestion({ x, load }: { x: Any; load: () => void }) {
       <h3 className="ccard-title">{view ? (x.catalogue ? <Link href={view}>{title}</Link> : <a href={view} target="_blank" rel="noopener noreferrer">{title}</a>) : title}</h3>
       <div className="ccard-tags"><span className={`badge ${stCls}`}>{t(x.status_label)}</span>{x.is_new ? <span className="badge red">{t('New')}</span> : null}{x.student_response === 'Question asked' ? <span className="badge purple">{t('Question asked')}</span> : null}{x.priority ? <span className="badge">{x.priority}</span> : null}<EligBadge e={x.eligibility} /></div>
       <div className="ccard-boxes"><div><span>{t('Tuition fees')}</span><b>{x.tuition_fee === 0 ? t('Free') : money(x.tuition_fee, x.currency)}</b>{x.tuition_fee === 0 ? null : <small>/ {t('year')}</small>}</div>
-        <div><span>{t('Application fees')}</span><b>{x.application_fee ? money(x.application_fee, x.app_fee_currency) : t('Free')}</b></div></div>
+        <div><span>{t('Application fees')}</span><b>{appFee({ application_fee: x.application_fee, application_fee_currency: x.app_fee_currency }, t)}</b></div></div>
       <div className="ccard-rows">
-        <div><span>{t('Academic Requirement')}</span>{reqAcademic(rq)}</div><div><span>{t('English Proficiency')}</span><b>{rq.english || '-'}</b></div><div><span>{t('Intake')}</span><b>{x.intake || '-'}</b></div>
+        <div><span>{t('Academic Requirement')}</span><b>{needs(rq, t)}</b></div><div><span>{t('English Proficiency')}</span><b>{rq.english || '-'}</b></div><div><span>{t('Intake')}</span><b>{x.intake || '-'}</b></div>
         <div><span>{t('Deadline')}</span><b>{x.deadline ? <span className={x.deadline_passed ? 'muted' : dlClass(x.intake_deadline_days)}>{fmtDate(x.deadline)}{x.deadline_passed ? ' · ' + t('passed') : ' · ' + daysLeftTxt(x.intake_deadline_days)}</span> : '-'}</b></div>
         {x.duration ? <div><span>{t('Duration')}</span><b>{x.duration}{x.language ? ` · ${x.language}` : ''}</b></div> : null}</div>
       {x.remark_for_student ? <div className="info-box small">💬 {x.remark_for_student}</div> : null}{x.student_response_reason ? <div className="small muted">{t('Your reason')}: {x.student_response_reason}</div> : null}
@@ -402,7 +353,7 @@ export function Shortlist() {
       <h2 style={{ margin: '4px 0 10px' }}>{t('Suggested by your counsellor')}</h2>
       {me?.account_type === 'lead' ? <LockedCard /> : d.suggested.length ? <div className="courses">{d.suggested.map((x: Any) => <Suggestion key={x.id} x={x} load={load} />)}</div> : <div className="empty-p">{t('Your counsellor will share course options with you here.')}</div>}
       <h2 style={{ margin: '20px 0 10px' }}>{t('Saved by you')} ({d.saved.length})</h2>
-      {d.saved.length ? <div className="courses">{d.saved.map((c: Any) => <CourseCard key={c.id} c={c} />)}</div> : <div className="empty-p">{t('Tap ♡ on a course to save it here.')} <Link href="/courses">{t('Course Search')}</Link></div>}
+      {d.saved.length ? <div className="crs-list">{d.saved.map((c: Any) => <CourseCard key={c.id} c={c} />)}</div> : <div className="empty-p">{t('Tap ♡ on a course to save it here.')} <Link href="/courses">{t('Course Search')}</Link></div>}
       <CmpTray />
     </>
   );

@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { GET, POST } from '@/le/api';
 import { M } from '@/le/meta';
-import { apiSrc, fmtDate, money, qs } from '@/le/format';
+import { apiSrc, fmtDate, qs } from '@/le/format';
+import { CourseRow } from '@/le/courseview';
 import { Options } from '@/le/form';
 import { Modal, openOverlay, showError, toast } from '@/le/ui';
 
@@ -13,7 +14,6 @@ import { Modal, openOverlay, showError, toast } from '@/le/ui';
 type Any = Record<string, any>;
 const ELIG: Record<string, [string, string]> = { yes: ['Eligible', 'green'], maybe: ['Likely / close', 'orange'], no: ['Not eligible', 'red'], incomplete: ['Profile incomplete', 'grey'], unknown: ['No requirements', 'grey'] };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const days = (n?: number | null) => (n === null || n === undefined ? '' : n < 0 ? 'passed' : n === 0 ? 'today' : `${n} days left`);
 const Elig = ({ e }: { e?: Any }) => (e ? <span className={`badge ${ELIG[e.overall]?.[1] ?? 'grey'}`}>{ELIG[e.overall]?.[0] ?? e.overall}</span> : null);
 
 function AddShortlist({ st, c, fo, close, done }: { st: Any; c: Any; fo: Any; close: () => void; done: () => void }) {
@@ -37,35 +37,13 @@ function AddShortlist({ st, c, fo, close, done }: { st: Any; c: Any; fo: Any; cl
   );
 }
 function Card({ c, st, fo, onAdded }: { c: Any; st: Any; fo: Any; onAdded: () => void }) {
-  const ni = c.next_intake, rq = c.req || {};
   const link = `/courses/${c.id}${st ? qs({ student_id: st.id }) : ''}`;
   const right = st
     ? c.in_shortlist ? <span className="ccard-btn dark off">✓ In shortlist</span> : M.can('shortlist', 'add') ? <button className="ccard-btn dark" onClick={() => openOverlay((close) => <AddShortlist st={st} c={c} fo={fo} close={close} done={onAdded} />)}>+ Shortlist</button> : null
     : c.official_link ? <a className="ccard-btn dark" href={c.official_link} target="_blank" rel="noopener noreferrer">Official page ↗</a> : null;
-  return (
-    <div className="ccard">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <div className="ccard-hd"><img className="ccard-logo" src={apiSrc(c.university.logo || c.logo)} alt="" loading="lazy" width={46} height={46} /><div className="ccard-uni">{c.university.name}{c.city ? <small>{c.city}</small> : null}</div><span className="ccard-country">{c.country.name}</span></div>
-      <h3 className="ccard-title"><Link href={link}>{c.name} ({c.level})</Link></h3>
-      <div className="ccard-tags"><Elig e={c.eligibility} />{c.field ? <span className="badge">{c.field}</span> : null}{c.aps_required ? <span className="badge orange">APS</span> : null}{c.moi_accepted ? <span className="badge green">MOI accepted</span> : null}{c.scholarship ? <span className="badge green">Scholarship</span> : null}</div>
-      <div className="ccard-boxes">
-        <div><span>Tuition fees</span><b>{c.tuition_fee === 0 ? 'Free' : money(c.tuition_fee, c.currency)}</b>{c.tuition_fee === 0 ? null : <small>/ year</small>}</div>
-        <div><span>Application fees</span><b>{c.application_fee ? money(c.application_fee, c.application_fee_currency) : 'Free'}</b></div>
-      </div>
-      <div className="ccard-rows">
-        <div><span>Academic Requirement</span>{rq.min_percent ? <em className="pill-green">Min {rq.min_percent}%</em> : <b>{rq.required_level ? (rq.required_level === '12th' ? '12th pass' : rq.required_level + ' degree') : '-'}</b>}</div>
-        <div><span>English Proficiency</span><b>{rq.english || '-'}</b></div>
-        <div><span>Next intake</span><b>{ni ? ni.label : '-'}</b></div>
-        <div><span>Deadline</span><b className={ni && ni.days_left !== null && ni.days_left <= 14 ? 'text-red' : ''}>{ni?.deadline ? `${fmtDate(ni.deadline)} · ${days(ni.days_left)}` : c.deadline_passed ? 'passed' : '-'}</b></div>
-        <div><span>Duration</span><b>{c.duration || '-'}{c.language ? ` · ${c.language}` : ''}</b></div>
-      </div>
-      {c.eligibility?.checks?.length ? <div className="cs-why">{(() => {
-        const bad = c.eligibility.checks.filter((x: Any) => x.result !== 'yes').slice(0, 2);
-        return bad.length ? bad.map((x: Any, i: number) => <div key={i} className={x.result === 'no' ? 'text-red' : 'text-orange'}>{x.result === 'no' ? '✕' : '?'} {x.reason}</div>) : <div className="text-green">✓ Meets all entry requirements on file</div>;
-      })()}</div> : null}
-      <div className="ccard-acts"><Link className="ccard-btn light" href={link}>View Course ↗</Link>{right}</div>
-    </div>
-  );
+  const checks: Any[] = c.eligibility?.checks ?? [], bad = checks.filter((x) => x.result !== 'yes').slice(0, 2);
+  return <CourseRow c={c} href={link} logo={apiSrc(c.university.logo)} elig={<Elig e={c.eligibility} />} action={right} tags={c.field ? <span className="badge">{c.field}</span> : null}
+    note={checks.length ? <div className="cs-why">{bad.length ? bad.map((x, i) => <div key={i} className={x.result === 'no' ? 'text-red' : 'text-orange'}>{x.result === 'no' ? '✕' : '?'} {x.reason}</div>) : <div className="text-green">✓ Meets all entry requirements on file</div>}</div> : null} />;
 }
 function StudentPicker({ q }: { q: Record<string, string> }) {
   const [v, setV] = useState('');
@@ -141,8 +119,8 @@ function CourseSearch() {
         <button className="btn primary">Search</button>
       </form>
       <div className="row small muted" style={{ margin: '6px 0 10px' }}>{res ? <>{res.total} course{res.total === 1 ? '' : 's'}{c ? <> · <span className="badge green">{c.yes || 0} eligible</span> <span className="badge orange">{c.maybe || 0} likely</span> <span className="badge red">{c.no || 0} not eligible</span>{c.incomplete ? <> <span className="badge grey">{c.incomplete} need profile</span></> : null}</> : null}</> : null}</div>
-      <div className="cs-grid">{!res ? <div className="empty">Loading...</div> : res.rows.length ? res.rows.map((x) => <Card key={x.id} c={x} st={st} fo={fo} onAdded={() => setRes((r) => r && { ...r, rows: r.rows.map((y) => (y.id === x.id ? { ...y, in_shortlist: true } : y)) })} />) : (
-        <div className="empty" style={{ gridColumn: '1/-1' }}>{st && (eff.elig || 'eligible') === 'eligible' ? <>No eligible course with these filters. <Link href={'/courses' + qs({ ...q, elig: 'all' })}>Show all courses</Link></> : 'No courses match. Remove some filters.'}</div>
+      <div className="crs-list">{!res ? <div className="empty">Loading...</div> : res.rows.length ? res.rows.map((x) => <Card key={x.id} c={x} st={st} fo={fo} onAdded={() => setRes((r) => r && { ...r, rows: r.rows.map((y) => (y.id === x.id ? { ...y, in_shortlist: true } : y)) })} />) : (
+        <div className="empty">{st && (eff.elig || 'eligible') === 'eligible' ? <>No eligible course with these filters. <Link href={'/courses' + qs({ ...q, elig: 'all' })}>Show all courses</Link></> : 'No courses match. Remove some filters.'}</div>
       )}</div>
       {res?.has_more ? <div className="center" style={{ marginTop: 12 }}><button className="btn" onClick={() => setPage((p) => p + 1)}>Load more</button></div> : null}
     </>

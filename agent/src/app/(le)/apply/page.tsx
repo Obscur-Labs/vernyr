@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ApiError, GET, POST } from '@/le/api';
 import { DOC_COL, Kv, Loaded, useLoad, type Any } from '@/le/a';
+import { appFee } from '@/le/courseview';
 import { fmtDate, money } from '@/le/format';
 import { showError, toast } from '@/le/ui';
 
@@ -33,7 +34,7 @@ export default function Apply() {
           <div className="a-stack">
             <div className="card"><div className="hd"><h2>1. Course and intake</h2></div><div className="bd">
               <div className="kv"><Kv k="University">{c.university.name}</Kv><Kv k="Country">{c.country.name}</Kv><Kv k="Level">{c.level}</Kv><Kv k="Tuition fee (per year)">{money(c.tuition_fee, c.currency)}</Kv>
-                <Kv k="Application fee">{c.application_fee ? money(c.application_fee, c.application_fee_currency) : 'Free'}</Kv><Kv k="Duration">{c.duration}</Kv></div>
+                <Kv k="Application fee">{appFee(c)}</Kv><Kv k="Duration">{c.duration}</Kv></div>
               <div className="f" style={{ marginTop: 16 }}><label htmlFor="in">Intake<span className="req">*</span></label>
                 <select id="in" value={picked} onChange={(e) => setIntake(e.target.value)}><option value="">Select...</option>{d.intakes.map((i: Any) => <option key={i.id} value={i.id}>{i.label}{i.deadline ? ` (deadline ${fmtDate(i.deadline)})` : ''}</option>)}</select>
                 {d.intakes.length ? null : <div className="help">No intake is open for this course.</div>}</div></div></div>

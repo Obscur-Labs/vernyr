@@ -6,14 +6,14 @@ import { authenticate, type AuthRequest } from '../middleware/auth';
 import { upload } from '../middleware/upload';
 import { uploadBuffer, destroyAsset } from '../config/cloudinary';
 import University from '../models/University';
-import Course, { CourseChange, CourseImportBatch, COURSE_LEVELS } from '../models/Course';
+import Course, { CourseChange, CourseImportBatch, COURSE_LEVELS, type ICourse } from '../models/Course';
 import { Country, Intake, MasterItem } from '../models/Master';
 import { Shortlist } from '../models/Work';
 import { audit } from '../models/Audit';
 import { bad, fieldErr, forbidden, notFound, handle, isAdmin, need, oid, clean, num, istDate, addDays, escRx, timeline, userNames, nameIn, fullName } from '../services/crm';
 import { loadStudent } from '../services/students';
 import { checkFile } from '../services/files';
-import { TESTS, nextUniCode, defaultsOf, cleanDefaults, applyDefaults, normDate, saveCourse, setFollow, setStatus, logoOf } from '../services/catalogue';
+import { TESTS, MONTHS, nextUniCode, defaultsOf, cleanDefaults, applyDefaults, masterIntakes, readIntake, upcoming, yearOf, intakeRows, intakesOf, normDate, saveCourse, setFollow, setStatus, logoOf } from '../services/catalogue';
 import { courseDetail, searchCourses, searchFilters } from '../services/courseSearch';
 import { shortlistWarnings, workNames } from './work';
 
@@ -115,14 +115,14 @@ router.post('/admin/universities/logos/:mode(preview|commit)', upload.array('log
 
 // ---------- universities, one at a time ----------
 router.get('/admin/catalogue/universities', handle(async (_req, res) => {
-  const N = await names();
+  const N = await names(), masters = await masterIntakes();
   const rows = await University.find({ is_deleted: false }).sort({ uni_code: 1 }).lean();
   res.json(await Promise.all(rows.map(async (u) => {
-    const d = defaultsOf(u);
+    const d = defaultsOf(u, masters);
     const cnt = (f: Any = {}) => Course.countDocuments({ university_id: u._id, is_deleted: false, ...f });
     return { id: String(u._id), uni_code: u.uni_code, name: u.name, city: u.city ?? null, country: N(u.country_id), courses: await cnt(), published: await cnt({ status: 'Published' }), drafts: await cnt({ status: 'Draft' }),
       own_values: await cnt({ $or: [{ own_intakes: true }, { own_english: true }, { own_app_fee: true }, { own_academic: true }] }),
-      settings: { intakes: d.intakes.length, english: d.english.map((e) => `${e.test_type}${e.min_overall ? ' ' + e.min_overall : ''}`).join(', '), next_deadline: d.intakes.map((i) => i.deadline).filter(Boolean).sort()[0] ?? null } };
+      settings: { intakes: d.intakes.length, english: d.english.map((e) => `${e.test_type}${e.min_overall ? ' ' + e.min_overall : ''}`).join(', '), next_deadline: upcoming(d.intakes).map((i) => i.deadline).filter(Boolean).sort()[0] ?? null } };
   })));
 }));
 router.post('/admin/catalogue/universities', handle(async (req, res) => {
@@ -139,8 +139,8 @@ router.post('/admin/catalogue/universities', handle(async (req, res) => {
 }));
 router.get('/admin/catalogue/universities/:id/settings', handle(async (req, res) => {
   const u = await uniOf(req.params.id);
-  const N = await names();
-  res.json({ university: { id: String(u._id), uni_code: u.uni_code, name: u.name, country: N(u.country_id), city: u.city }, settings: defaultsOf(u),
+  const N = await names(), settings = defaultsOf(u, await masterIntakes());
+  res.json({ university: { id: String(u._id), uni_code: u.uni_code, name: u.name, country: N(u.country_id), city: u.city }, settings: { ...settings, intakes: upcoming(settings.intakes) },
     courses: (await Course.find({ university_id: u._id, is_deleted: false }).sort({ course_uid: 1 }).select('course_uid name level status own_intakes own_english own_app_fee own_academic').lean())
       .map((c) => ({ ...c, id: String(c._id), _id: undefined })) });
 }));
@@ -174,11 +174,13 @@ const COURSE_COLS: [string, string, number, string?][] = [['Course ID', 'course_
   ['Language', 'language', 12, 'Empty = university setting'], ['Tuition fee', 'tuition_fee', 12, 'Per year, number only. 0 allowed'], ['Currency', 'currency', 9, 'Empty = university setting'],
   ['Tuition fee non EU', 'tuition_fee_non_eu', 12, 'Only if different'], ['Fee note', 'fee_note', 20], ['Official link', 'course_link', 38, 'https:// only'], ['Description', 'description', 40, 'Max 1500 characters'],
   ['Scholarship text', 'scholarship_text', 26], ['Status', 'status', 11, 'Draft / Published / Hidden. Empty = keep (new courses: Draft)'], ['Last verified on', 'last_verified_on', 12, 'YYYY-MM-DD'],
+  ['Intake months (only if different)', 'intake_months', 18, 'Fill ONLY if this course does not start in all the months of the university, e.g. Feb, Oct. The deadlines still come from the university. Write All to follow every intake again.'],
+  ['Own application fee (only if different)', 'own_app_fee', 14, 'Fill ONLY if this course has another application fee than the university. Number, 0 = free'],
   ['Own deadline (only if different)', 'own_deadline', 16, 'Fill ONLY if this course has another deadline than the university. YYYY-MM-DD'],
   ['Own IELTS overall (only if different)', 'own_ielts_overall', 14, 'Fill ONLY if this course needs another IELTS than the university'], ['Own IELTS band (only if different)', 'own_ielts_band', 14, 'Fill ONLY if different']];
 router.get('/admin/catalogue/universities/:id/excel', handle(async (req, res) => {
   const u = await uniOf(req.params.id);
-  const d = defaultsOf(u);
+  const d = defaultsOf(u, await masterIntakes());
   const N = await names();
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Vernyr CRM';
@@ -192,13 +194,14 @@ router.get('/admin/catalogue/universities/:id/excel', handle(async (req, res) =>
   for (const [k, v, n] of [['University ID', u.uni_code, 'do not change'], ['University', u.name, 'do not change'], ['Country', N(u.country_id), 'do not change'], ['Application fee', d.application_fee ?? '', 'number, 0 = free'],
     ['Application fee currency', d.application_fee_currency || 'EUR', ''], ['Tuition currency (default)', d.currency || '', 'used when a course has no currency'], ['Language (default)', d.language || '', 'used when a course has no language'],
     ['Required previous level', d.academic.required_level || '', '12th / Bachelor / Master'], ['Minimum percent', d.academic.min_percent ?? '', 'e.g. 60'], ['Maximum backlogs', d.academic.max_backlogs ?? '', ''],
-    ['Work experience (months)', d.academic.min_work_months ?? '', ''], ['Entrance test', d.academic.entrance_test || '', 'none / GMAT / GRE / SAT']] as [string, unknown, string][]) {
+    ['Work experience (months)', d.academic.min_work_months ?? '', ''], ['Entrance test', d.academic.entrance_test || '', 'none / GMAT / GRE / SAT'],
+    ['3-year bachelor accepted', d.academic.three_year_ok ? 'Yes' : '', 'Yes / No (for Master and MBA courses)']] as [string, unknown, string][]) {
     const row = us.addRow([k, v, n]); row.getCell(1).font = { bold: true }; row.getCell(3).font = { italic: true, color: { argb: 'FF5B6478' } };
   }
   us.addRow([]);
   section('INTAKES (application opens / deadline)');
   us.addRow(['Intake', 'Application opens', 'Application deadline', 'Deadline note']).font = { bold: true };
-  for (const i of d.intakes.length ? d.intakes : [{} as Any]) us.addRow([i.intake_id ? N(i.intake_id) : '', i.open_date || '', i.deadline || '', i.deadline_note || '']);
+  for (const i of d.intakes.length ? upcoming(d.intakes) : [{} as Any]) us.addRow([i.month ? MONTHS[i.month - 1] : '', i.open_date || '', i.deadline || '', i.deadline_note || '']);
   for (let k = 0; k < 4; k++) us.addRow(['', '', '', '']);
   us.addRow([]);
   section('ENGLISH TESTS');
@@ -209,11 +212,11 @@ router.get('/admin/catalogue/universities/:id/excel', handle(async (req, res) =>
   const hr = cs.getRow(1); hr.font = { bold: true, color: { argb: 'FFFFFFFF' } }; hr.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF5B56E9' } }; hr.height = 32; hr.alignment = { vertical: 'middle', wrapText: true };
   COURSE_COLS.forEach(([, , , note], i) => { if (note) cs.getCell(1, i + 1).note = note; });
   for (const c of await Course.find({ university_id: u._id, is_deleted: false }).sort({ course_uid: 1 }).lean()) {
-    const ownI = c.own_intakes ? (c.intakes ?? []).map((i) => i.deadline).filter(Boolean).sort()[0] : '';
+    const ownI = c.own_intakes ? ((c.intakes ?? []).find((i) => i.deadline_note === OWN_DEADLINE)?.deadline ?? (c.intakes ?? []).map((i) => i.deadline).filter(Boolean).sort()[0]) : '';
     const ownE = c.own_english ? (c.english ?? []).find((e) => e.test_type === 'IELTS') : null;
     cs.addRow({ course_id: c.course_uid, name: c.name, level: c.level, field: c.field ?? N(c.field_of_study_id), duration_months: c.duration_months, language: c.language, tuition_fee: c.tuition_fee, currency: c.currency,
       tuition_fee_non_eu: c.tuition_fee_non_eu, fee_note: c.fee_note, course_link: c.course_link, description: c.description, scholarship_text: c.scholarship_text, status: c.status, last_verified_on: c.last_verified_on,
-      own_deadline: ownI ?? '', own_ielts_overall: ownE?.min_overall ?? '', own_ielts_band: ownE?.min_band ?? '' });
+      intake_months: (c.intake_months ?? []).map((m) => MONTHS[m - 1]).join(', '), own_app_fee: c.own_app_fee ? c.application_fee ?? '' : '', own_deadline: ownI ?? '', own_ielts_overall: ownE?.min_overall ?? '', own_ielts_band: ownE?.min_band ?? '' });
   }
   const last = Math.max(300, cs.rowCount + 200); // fixed first: getCell adds the row, so rowCount grows in the loop
   for (let i = 2; i <= last; i++) {
@@ -223,13 +226,12 @@ router.get('/admin/catalogue/universities/:id/excel', handle(async (req, res) =>
   const h = wb.addWorksheet('How to fill');
   h.columns = [{ width: 120 }];
   const fields = (await MasterItem.find({ type: 'field_of_study' }).sort({ sort: 1, name: 1 }).select('name').lean()).map((x) => x.name).join(', ');
-  const intakes = (await Intake.find({ active: true }).sort({ year: 1, month: 1 }).select('name').lean()).map((x) => x.name).join(', ');
   [`How to fill this file (${u.uni_code} ${u.name})`, '', '1. This file is for ONE university only. Upload it in Add / upload courses > this university > Upload Excel. A file of another university is refused.',
     '2. Sheet "University": the settings that are the same for all courses (intakes with application opening date and deadline, English tests, application fee, minimum academic requirement). Change them here once: every course follows.',
     '3. Sheet "Courses": one row per course. Course ID filled = update that course. Course ID empty = new course (the ID is made on upload). Same course name + level is matched too.',
     '4. Intakes, deadlines and English tests are NOT repeated per course. Use the "Own ... (only if different)" columns only for a course that really differs from the university.',
     '5. Empty cells keep what is there. Nothing is deleted. Upload shows a preview with errors first; only then you confirm.',
-    '6. Intake names must match Admin > Masters > Intakes, e.g. "Sep 2027". Dates: YYYY-MM-DD.', '', 'Fields of study: ' + fields, 'Intakes: ' + intakes]
+    '6. Intakes: write the month, e.g. Sep. The year moves on by itself. Opening date and deadline are optional. Dates: YYYY-MM-DD.', '', 'Fields of study: ' + fields]
     .forEach((x, i) => { const row = h.addRow([x]); row.alignment = { wrapText: true }; if (i === 0) row.font = { bold: true, size: 14 }; });
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="${u.uni_code}-courses.xlsx"`);
@@ -289,13 +291,16 @@ async function courseRows(u: UniDoc | null, lines: Line[], fields: { _id: unknow
     if (!existing && num(v('tuition_fee').replace(/[^\d.]/g, '')) === undefined) e.push('Tuition fee missing');
     if (v('currency') && !/^[A-Z]{3}$/.test(v('currency'))) e.push('Currency must be three capital letters, e.g. EUR');
     if (v('description').length > 1500) e.push('Description is longer than 1500 characters');
+    const all = /^all$/i.test(v('intake_months')), months = all ? [] : v('intake_months').split(/[,;/]+/).map((x) => x.trim()).filter(Boolean).map((x) => readIntake(x)?.month ?? null);
+    if (months.includes(null)) e.push('Intake months must be months, e.g. Feb, Oct');
+    if (v('own_app_fee') && num(v('own_app_fee')) === undefined) e.push('Own application fee is not a number');
     const od = normDate(v('own_deadline')); if (od === 'INVALID') e.push('Own deadline is not a date (YYYY-MM-DD)');
     const lvd = normDate(v('last_verified_on')); if (lvd === 'INVALID') e.push('Last verified on is not a date');
     const st = v('status'); if (st && !['Draft', 'Published', 'Hidden'].includes(st)) e.push('Status must be Draft, Published or Hidden');
     const key = (existing ? String(existing._id) : `${name}|${lv}`).toLowerCase();
     if (seen.has(key)) e.push('Same course twice in this file');
     seen.add(key);
-    rows.push({ row: n, status: e.length ? 'Error' : existing ? 'Update' : 'New', reason: e.join('; '), course: name || existing?.name, course_id: existing?.course_uid ?? null, existing, field, level: lv, link, od, lvd, st,
+    rows.push({ row: n, status: e.length ? 'Error' : existing ? 'Update' : 'New', reason: e.join('; '), course: name || existing?.name, course_id: existing?.course_uid ?? null, existing, field, level: lv, link, od, lvd, st, months: all || months.length ? months : null,
       v: Object.fromEntries(COURSE_COLS.map(([, k]) => [k, v(k)])) });
   }
   return rows;
@@ -310,17 +315,18 @@ async function analyse(u: UniDoc, wb: ExcelJS.Workbook) {
     const s = readUniversitySheet(us);
     const fileUni = (s.kv['university id'] || '').toUpperCase();
     if (fileUni && fileUni !== String(u.uni_code).toUpperCase()) throw bad(`This file is for ${fileUni}, not for ${u.uni_code} (${u.name}). Upload it on the right university.`);
-    const intakes = [];
+    const intakes = [], masters = await masterIntakes();
     for (const i of s.intakes) {
-      const it = await Intake.findOne({ name: new RegExp(`^${escRx(String(i.name).trim())}$`, 'i') }).lean();
-      if (!it) errors.push(`University sheet: intake "${i.name}" not found (Admin > Masters > Intakes)`); else intakes.push({ intake_id: String(it._id), open_date: i.open_date, deadline: i.deadline, deadline_note: i.deadline_note });
+      const it = readIntake(String(i.name), masters);
+      if (!it) errors.push(`University sheet: intake "${i.name}" is not a month, e.g. Sep`); else intakes.push({ ...it, open_date: i.open_date, deadline: i.deadline, deadline_note: i.deadline_note });
     }
     const english = s.english.map((e) => ({ test_type: TESTS.find((x) => x.toLowerCase() === String(e.test_type).toLowerCase()) ?? null, min_overall: e.min_overall, min_band: e.min_band, moi_accepted: yes(e.moi), min_12th_english_percent: e.w12 }))
       .filter((e) => { if (!e.test_type) errors.push('University sheet: English test must be IELTS, TOEFL, PTE or Duolingo'); return e.test_type; });
     try {
       settings = await cleanDefaults({ intakes, english, application_fee: s.kv['application fee'], application_fee_currency: s.kv['application fee currency'], currency: s.kv['tuition currency (default)'],
         language: s.kv['language (default)'], academic: { required_level: s.kv['required previous level'], min_percent: s.kv['minimum percent'], max_backlogs: s.kv['maximum backlogs'],
-          min_work_months: s.kv['work experience (months)'], entrance_test: s.kv['entrance test'] } });
+          min_work_months: s.kv['work experience (months)'], entrance_test: s.kv['entrance test'],
+          three_year_ok: s.kv['3-year bachelor accepted'] === undefined ? defaultsOf(u).academic.three_year_ok : yes(s.kv['3-year bachelor accepted']) } });
     } catch (e) { errors.push('University sheet: ' + (Object.values(((e as { extra?: { errors?: Record<string, string> } }).extra?.errors) ?? {}).join('; ') || (e as Error).message)); }
   }
   const { idx, lines } = readSheet(cs, COURSE_COLS);
@@ -337,15 +343,18 @@ async function saveRows(u: UniDoc, d: ReturnType<typeof defaultsOf>, rows: Any[]
         language: v.language || c?.language || d.language || 'English', tuition_fee: v.tuition_fee !== '' ? String(v.tuition_fee).replace(/[^\d.]/g, '') : c?.tuition_fee,
         currency: v.currency || c?.currency || d.currency || 'EUR', tuition_fee_non_eu: v.tuition_fee_non_eu !== '' ? v.tuition_fee_non_eu : c?.tuition_fee_non_eu ?? null, fee_note: v.fee_note || c?.fee_note,
         course_link: x.link || c?.course_link, description: v.description || c?.description, scholarship: !!(v.scholarship_text || c?.scholarship_text), scholarship_text: v.scholarship_text || c?.scholarship_text,
-        last_verified_on: x.lvd || c?.last_verified_on || istDate(), status: x.st || (publish && (!c || c.status === 'Draft') ? 'Published' : c ? c.status : 'Draft') };
+        last_verified_on: x.lvd || c?.last_verified_on || istDate(), status: x.st || (publish && (!c || c.status === 'Draft') ? 'Published' : c ? c.status : 'Draft'), ...(x.months ? { intake_months: x.months } : {}) };
       const id = await saveCourse(c?._id ?? null, b, userId, batchId);
       // "only if different": this course keeps its own deadline / IELTS
-      if (x.od || v.own_ielts_overall !== '' || v.own_ielts_band !== '') {
+      if (x.od || v.own_app_fee !== '' || v.own_ielts_overall !== '' || v.own_ielts_band !== '') {
         const course = (await Course.findById(id))!;
+        if (v.own_app_fee !== '') course.set({ own_app_fee: true, application_fee: num(v.own_app_fee), application_fee_currency: d.application_fee_currency || course.currency });
         if (x.od) {
-          const its = await Intake.find({ _id: { $in: d.intakes.map((i) => i.intake_id) } }).lean();
+          // the own deadline belongs to the first start after it; the other intakes keep the dates of the university
+          const only = course.intake_months ?? [], list = upcoming(d.intakes).filter((i) => !only.length || only.includes(i.month!));
+          const at = Math.max(0, list.findIndex((i) => `${i.year}-${String(i.month).padStart(2, '0')}` >= x.od.slice(0, 7)));
           course.own_intakes = true;
-          course.set('intakes', (d.intakes.length ? d.intakes : [{} as Any]).map((i) => { const it = its.find((y) => String(y._id) === i.intake_id); return { intake_id: i.intake_id || null, month: it?.month ?? null, year: it?.year ?? null, open_date: i.open_date || null, deadline: x.od, deadline_note: 'Course deadline' }; }));
+          course.set('intakes', list.length ? await intakeRows(list.map((i, n) => (n === at ? { ...i, deadline: x.od, deadline_note: OWN_DEADLINE } : i))) : [{ deadline: x.od, deadline_note: OWN_DEADLINE }]);
         }
         if (v.own_ielts_overall !== '' || v.own_ielts_band !== '') {
           course.own_english = true;
@@ -395,15 +404,17 @@ const MAX_BULK_COURSES = 3000;
 const UNI_COLS: Cols = [['University ID', 'uni_code', 15, 'Existing university: its ID (or leave empty, the name is enough). New university: leave empty (made on upload).'], ['University name', 'name', 40, 'Required. Write it the same way in every sheet.'],
   ['Country', 'country', 20, 'Required for a new university. Exact name from Admin > Masters > Countries'], ['City', 'city', 18], ['Website', 'website', 32, 'https://...'], ['Type', 'type', 11, 'Public / Private'],
   ['Application fee', 'application_fee', 12, 'Number, 0 = free'], ['Application fee currency', 'application_fee_currency', 12, 'e.g. EUR'], ['Tuition currency', 'currency', 11, 'Used when a course has no currency'], ['Language', 'language', 12, 'Used when a course has no language'],
-  ['Required previous level', 'required_level', 14, '12th / Bachelor / Master'], ['Minimum percent', 'min_percent', 11, 'e.g. 60'], ['Maximum backlogs', 'max_backlogs', 11], ['Work experience (months)', 'min_work_months', 13], ['Entrance test', 'entrance_test', 12, 'none / GMAT / GRE / SAT']];
-const INTAKE_COLS: Cols = [['University', 'university', 40, 'University name or University ID'], ['Intake', 'intake', 14, 'Exact name from Admin > Masters > Intakes, e.g. Sep 2027'], ['Application opens', 'open_date', 17, 'YYYY-MM-DD'], ['Application deadline', 'deadline', 18, 'YYYY-MM-DD'], ['Deadline note', 'deadline_note', 30]];
+  ['Required previous level', 'required_level', 14, '12th / Bachelor / Master'], ['Minimum percent', 'min_percent', 11, 'e.g. 60'], ['Maximum backlogs', 'max_backlogs', 11], ['Work experience (months)', 'min_work_months', 13], ['Entrance test', 'entrance_test', 12, 'none / GMAT / GRE / SAT'],
+  ['3-year bachelor accepted', 'three_year_ok', 14, 'Yes / No. Shown on the Master and MBA courses.']];
+const INTAKE_COLS: Cols = [['University', 'university', 40, 'University name or University ID'], ['Intake', 'intake', 14, 'The month, e.g. Sep. The year moves on by itself every year.'], ['Application opens', 'open_date', 17, 'Optional. YYYY-MM-DD'], ['Application deadline', 'deadline', 18, 'Optional. YYYY-MM-DD'], ['Deadline note', 'deadline_note', 30]];
 const ENGLISH_COLS: Cols = [['University', 'university', 40, 'University name or University ID'], ['Test', 'test', 12, TESTS.join(', ')], ['Min overall', 'min_overall', 12], ['Min band', 'min_band', 12], ['MOI accepted', 'moi', 13, 'Yes / No'], ['12th English waiver %', 'w12', 16]];
 const BULK_COURSE_COLS: Cols = [['University', 'university', 40, 'University name or University ID'], ...COURSE_COLS];
+const OWN_DEADLINE = 'Course deadline';
 const ENTRANCE = ['none', 'GMAT', 'GRE', 'SAT'], PREV = ['12th', 'Bachelor', 'Master'], UNI_TYPES = ['Public', 'Private'];
 
 router.get('/admin/catalogue/bulk/format.xlsx', handle(async (_req, res) => {
-  const [countries, fields, intakes, unis] = await Promise.all([Country.find({ active: true }).sort({ name: 1 }).select('name').lean(), MasterItem.find({ type: 'field_of_study', active: true }).sort({ sort: 1, name: 1 }).select('name').lean(),
-    Intake.find({ active: true }).sort({ year: 1, month: 1 }).select('name').lean(), University.find({ is_deleted: false }).sort({ uni_code: 1 }).select('name uni_code').lean()]);
+  const [countries, fields, unis] = await Promise.all([Country.find({ active: true }).sort({ name: 1 }).select('name').lean(), MasterItem.find({ type: 'field_of_study', active: true }).sort({ sort: 1, name: 1 }).select('name').lean(),
+    University.find({ is_deleted: false }).sort({ uni_code: 1 }).select('name uni_code').lean()]);
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Vernyr CRM';
   const head = (ws: ExcelJS.Worksheet, count: number) => {
@@ -425,11 +436,11 @@ router.get('/admin/catalogue/bulk/format.xlsx', handle(async (_req, res) => {
   const h = wb.addWorksheet('How to fill');
   h.columns = [{ width: 125 }];
   ['One Excel for many universities and their courses', '', '1. Sheet "Universities": one row per university. A new university needs its name and country. The University ID is made on upload.',
-    '2. Sheet "Intakes": one row per university and intake, with the application opening date and deadline. Every course of the university follows them.', '3. Sheet "English tests": one row per university and test. Every course of the university follows them.',
+    '2. Sheet "Intakes": one row per university and month it starts in, e.g. Sep. The opening date and the deadline are optional. Every course of the university follows them, and the year moves on by itself.', '3. Sheet "English tests": one row per university and test. Every course of the university follows them.',
     '4. Sheet "Courses": one row per course. Write the university in the first column exactly as in the sheet "Universities". A new course needs: university, course name, level, field of study, duration, tuition fee and official link (https://).',
     '5. A university that is already in the CRM needs no row in "Universities": its name or University ID in "Courses" is enough (see the sheet "Lists").',
     '6. Empty cells keep what is there. Nothing is deleted. A university or course that already exists (same ID, or same name) is updated, not made twice.',
-    '7. Use the "Own ... (only if different)" columns only for a course that really differs from its university.', '8. Dates: YYYY-MM-DD. Fees: numbers only. Countries, intakes and fields of study must be written as in the sheet "Lists".',
+    '7. Use the "Own ... (only if different)" columns only for a course that really differs from its university. A course that starts only in some of the months: write them in "Intake months", its deadlines still come from the university.', '8. Dates: YYYY-MM-DD. Fees: numbers only. Countries, intakes and fields of study must be written as in the sheet "Lists".',
     `9. Upload it in Add / upload courses > Upload all in one Excel. You see a preview with the errors first; nothing is saved until you press Import. At most ${MAX_BULK_COURSES} courses per file.`,
     '10. The sheets "How to fill", "Example" and "Lists" are only for reading. They are not uploaded.']
     .forEach((x, i) => { const row = h.addRow([x]); row.alignment = { wrapText: true, vertical: 'top' }; if (i === 0) row.font = { bold: true, size: 14 }; });
@@ -442,20 +453,20 @@ router.get('/admin/catalogue/bulk/format.xlsx', handle(async (_req, res) => {
     for (const r of rows) ex.addRow(keys.map(([, k]) => r[k] ?? ''));
     ex.addRow([]);
   };
-  const intake = intakes[0]?.name ?? 'Sep 2027', year = Number(intake.slice(-4)) || 2027, field = fields[0]?.name ?? '', A = 'Example University A', B = 'Example University B';
-  sample('Sheet "Universities"', UNI_COLS, [{ name: A, country: 'Germany', city: 'Berlin', website: 'https://www.example.com', type: 'Public', application_fee: 0, application_fee_currency: 'EUR', currency: 'EUR', language: 'English', required_level: 'Bachelor', min_percent: 60 },
+  const intake = 'Sep', year = yearOf(9), field = fields[0]?.name ?? '', A = 'Example University A', B = 'Example University B';
+  sample('Sheet "Universities"', UNI_COLS, [{ name: A, country: 'Germany', city: 'Berlin', website: 'https://www.example.com', type: 'Public', application_fee: 0, application_fee_currency: 'EUR', currency: 'EUR', language: 'English', required_level: 'Bachelor', min_percent: 60, three_year_ok: 'Yes' },
     { name: B, country: 'Italy', city: 'Milan', website: 'https://www.example.org', type: 'Private', application_fee: 50, application_fee_currency: 'EUR', currency: 'EUR', language: 'English', required_level: '12th', min_percent: 55 }]);
   sample('Sheet "Intakes"', INTAKE_COLS, [{ university: A, intake, open_date: `${year - 1}-11-01`, deadline: `${year}-05-31` }, { university: B, intake, open_date: `${year - 1}-12-01`, deadline: `${year}-04-30`, deadline_note: 'Round 1' }]);
   sample('Sheet "English tests"', ENGLISH_COLS, [{ university: A, test: 'IELTS', min_overall: 6.5, min_band: 6, moi: 'Yes' }, { university: B, test: 'IELTS', min_overall: 6, min_band: 5.5, moi: 'No' }]);
   sample('Sheet "Courses"', BULK_COURSE_COLS, [{ university: A, name: 'MSc Example Course', level: 'Master', field, duration_months: 24, tuition_fee: 12000, course_link: 'https://www.example.com/msc' }, { university: B, name: 'BSc Example Course', level: 'Bachelor', field, duration_months: 36, tuition_fee: 9000, course_link: 'https://www.example.org/bsc' }]);
   for (let i = 1; i <= 11; i++) ex.getColumn(i).width = i === 1 ? 26 : 20;
   const ls = wb.addWorksheet('Lists', { views: [{ state: 'frozen', ySplit: 1 }] });
-  const lists: [string, string[], number][] = [['Countries', countries.map((x) => x.name), 24], ['Fields of study', fields.map((x) => x.name), 34], ['Intakes', intakes.map((x) => x.name), 14], ['Levels', COURSE_LEVELS, 18],
+  const lists: [string, string[], number][] = [['Countries', countries.map((x) => x.name), 24], ['Fields of study', fields.map((x) => x.name), 34], ['Intakes', MONTHS, 14], ['Levels', COURSE_LEVELS, 18],
     ['Universities in the CRM', unis.map((x) => x.name), 44], ['University ID', unis.map((x) => x.uni_code ?? ''), 15]];
   lists.forEach(([title, values, width], i) => { const c = ls.getColumn(i + 1); c.width = width; c.values = [title, ...values]; });
   head(ls, lists.length);
   const range = (i: number) => `Lists!$${'ABCDEF'[i]}$2:$${'ABCDEF'[i]}$${Math.max(2, lists[i][1].length + 1)}`;
-  choices(us, UNI_COLS, 'country', range(0)); choices(us, UNI_COLS, 'type', inline(UNI_TYPES)); choices(us, UNI_COLS, 'required_level', inline(PREV)); choices(us, UNI_COLS, 'entrance_test', inline(ENTRANCE));
+  choices(us, UNI_COLS, 'country', range(0)); choices(us, UNI_COLS, 'type', inline(UNI_TYPES)); choices(us, UNI_COLS, 'required_level', inline(PREV)); choices(us, UNI_COLS, 'entrance_test', inline(ENTRANCE)); choices(us, UNI_COLS, 'three_year_ok', inline(['Yes', 'No']));
   choices(is, INTAKE_COLS, 'university', 'Universities!$B$2:$B$1000'); choices(is, INTAKE_COLS, 'intake', range(2));
   choices(es, ENGLISH_COLS, 'university', 'Universities!$B$2:$B$1000'); choices(es, ENGLISH_COLS, 'test', inline(TESTS)); choices(es, ENGLISH_COLS, 'moi', inline(['Yes', 'No']));
   choices(cs, BULK_COURSE_COLS, 'university', 'Universities!$B$2:$B$1000', MAX_BULK_COURSES); choices(cs, BULK_COURSE_COLS, 'level', range(3), MAX_BULK_COURSES); choices(cs, BULK_COURSE_COLS, 'field', range(1), MAX_BULK_COURSES);
@@ -481,14 +492,14 @@ async function analyseBulk(wb: ExcelJS.Workbook) {
   if (!sheets.some((x) => x.lines.length)) throw bad('This file is empty. Fill the sheets "Universities" and "Courses".');
   if (courseSheet.lines.length > MAX_BULK_COURSES) throw bad(`This file has ${courseSheet.lines.length} courses. Upload at most ${MAX_BULK_COURSES} at a time.`);
   const key = (s: unknown) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
-  const [countries, intakes, fields, docs] = await Promise.all([Country.find().select('name code').lean(), Intake.find().select('name').lean(), MasterItem.find({ type: 'field_of_study' }).select('name').lean(), University.find({ is_deleted: false })]);
+  const [countries, intakes, fields, docs] = await Promise.all([Country.find().select('name code').lean(), masterIntakes(), MasterItem.find({ type: 'field_of_study' }).select('name').lean(), University.find({ is_deleted: false })]);
   const known = new Map<string, UniDoc>();
   for (const d of docs) { known.set(key(d.name), d); if (d.uni_code) known.set(key(d.uni_code), d); }
   const plans = new Map<string, Plan>();
   const other: Any[] = []; // rows without a university, and wrong rows of the sheets Intakes and English tests
   const planOf = (doc: UniDoc | null, name: string) => {
     const k = doc ? String(doc._id) : key(name);
-    if (!plans.has(k)) plans.set(k, { name: doc?.name ?? name, doc, row: null, set: {}, settings: structuredClone(defaultsOf({ course_defaults: doc?.course_defaults })), changed: false, failed: false, lines: [], courses: [] });
+    if (!plans.has(k)) plans.set(k, { name: doc?.name ?? name, doc, row: null, set: {}, settings: structuredClone(defaultsOf({ course_defaults: doc?.course_defaults }, intakes)), changed: false, failed: false, lines: [], courses: [] });
     return plans.get(k)!;
   };
   const number = (v: string, label: string, e: string[]) => {
@@ -525,6 +536,7 @@ async function analyseBulk(wb: ExcelJS.Workbook) {
     put(s, 'currency', currency(v('currency'), 'Tuition currency', e)); put(s, 'language', v('language'));
     put(a, 'required_level', oneOf(PREV, v('required_level'), 'Required previous level', e)); put(a, 'min_percent', number(v('min_percent'), 'Minimum percent', e)); put(a, 'max_backlogs', number(v('max_backlogs'), 'Maximum backlogs', e));
     put(a, 'min_work_months', number(v('min_work_months'), 'Work experience', e)); put(a, 'entrance_test', oneOf(ENTRANCE, v('entrance_test'), 'Entrance test', e));
+    const three = oneOf(['Yes', 'No'], v('three_year_ok'), '3-year bachelor accepted', e); put(a, 'three_year_ok', three && three === 'Yes');
     const row = { sheet: 'Universities', row: n, status: e.length ? 'Error' : doc ? 'Update' : 'New', university: p.name, course_id: doc?.uni_code ?? null, reason: e.join('; ') };
     if (e.length) p.failed = true;
     if (p.row) { other.push(row); continue; }
@@ -540,14 +552,15 @@ async function analyseBulk(wb: ExcelJS.Workbook) {
   for (const { n, v } of intakeSheet.lines) {
     const e: string[] = [], ref = v('university'), p = find(ref);
     if (!p) { wrong('Intakes', n, null, ref, [noUni(ref)]); continue; }
-    const it = intakes.find((x) => key(x.name) === key(v('intake')));
-    if (!it) e.push(v('intake') ? `Intake "${v('intake')}" not found (Admin > Masters > Intakes)` : 'Intake missing');
+    const it = readIntake(v('intake'), intakes);
+    if (!it) e.push(v('intake') ? `Intake "${v('intake')}" is not a month, e.g. Sep` : 'Intake missing');
     const od = normDate(v('open_date')), dl = normDate(v('deadline'));
     if (od === 'INVALID' || dl === 'INVALID') e.push('Dates must be YYYY-MM-DD');
-    const old = p.settings.intakes.find((x) => String(x.intake_id) === String(it?._id));
-    const next = { intake_id: String(it?._id), open_date: od ?? old?.open_date ?? null, deadline: dl ?? old?.deadline ?? null, deadline_note: v('deadline_note') || old?.deadline_note || null };
+    const same = p.settings.intakes.filter((x) => x.month === it?.month), old = it?.year ? same.find((x) => x.year === it.year) : same.sort((x, y) => (y.year ?? 0) - (x.year ?? 0))[0];
+    const year = it?.year ?? (it && dl && dl !== 'INVALID' ? yearOf(it.month, dl) : old?.year ?? (it ? yearOf(it.month, null, od) : null));
+    const next = { month: it?.month, year, open_date: od ?? old?.open_date ?? null, deadline: dl ?? old?.deadline ?? null, deadline_note: v('deadline_note') || old?.deadline_note || null };
     if (!e.length && next.open_date && next.deadline && next.open_date > next.deadline) e.push('Application opens after the deadline');
-    const k = `${p.name}|${next.intake_id}`;
+    const k = `${p.name}|${next.month}|${it?.year ?? ''}`;
     if (it && twice.has(k)) e.push('Same intake twice for this university');
     twice.add(k);
     if (e.length) { wrong('Intakes', n, p, ref, e); continue; }
@@ -646,7 +659,7 @@ router.get('/admin/catalogue/:id', handle(async (req, res) => {
   const c = await Course.findById(oid(req.params.id)).lean();
   if (!c) throw notFound();
   const names0 = await userNames();
-  res.json({ ...c, id: String(c._id), _id: undefined, history: (await CourseChange.find({ course_id: c._id }).sort({ changed_at: -1 }).limit(50).lean()).map((h) => ({ ...h, id: String(h._id), by: nameIn(names0, h.changed_by) })) });
+  res.json({ ...c, id: String(c._id), _id: undefined, intakes: await intakesOf(c as unknown as ICourse), history: (await CourseChange.find({ course_id: c._id }).sort({ changed_at: -1 }).limit(50).lean()).map((h) => ({ ...h, id: String(h._id), by: nameIn(names0, h.changed_by) })) });
 }));
 router.post('/admin/catalogue', handle(async (req, res) => {
   const id = await saveCourse(null, req.body ?? {}, req.user!.id);
@@ -695,7 +708,7 @@ router.post('/students/:id/shortlist/from-catalogue/:cid', handle(async (req, re
   const uni = (await University.findById(c.university_id).lean())!;
   const intake = oid(req.body?.intake_id) ?? s.prefs?.intake_id;
   if (!intake) throw fieldErr('intake_id', 'Choose the intake');
-  const ci = (c.intakes ?? []).find((i) => String(i.intake_id) === String(intake));
+  const ci = (await intakesOf(c)).find((i) => i.intake_id === String(intake));
   const b = { country_id: uni.country_id, university_id: uni._id, course_id: c._id, level: c.level || 'Master', intake_id: intake, tuition_fee: c.tuition_fee, currency: c.currency,
     application_fee: c.application_fee, deadline: ci?.deadline ?? null, course_link: c.course_link, language: c.language, duration: c.duration };
   const N = await workNames();
