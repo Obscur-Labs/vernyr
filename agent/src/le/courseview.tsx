@@ -55,7 +55,7 @@ export function CourseRow({ c, href, logo, t = plain, elig, corner, action, comp
         <div className="crs-hd"><Logo src={logo} /><div className="crs-hdt">
           <div className="crs-uni"><b>{c.university.name}</b> · {[c.city, c.country?.name].filter(Boolean).join(', ')}</div>
           <h3 className="crs-name"><Link href={href}>{fullName(c, t)}</Link></h3><Tags c={c} t={t}>{tags}</Tags></div>{elig ? <div className="crs-elig">{elig}</div> : null}</div>
-        <div className="crs-facts"><Fact k={t('Duration')}>{[c.duration, c.language].filter(Boolean).join(' · ') || '-'}</Fact><Fact k={t('English Proficiency')}>{c.req?.english ? t(c.req.english) : '-'}</Fact><Fact k={t('Academic Requirement')}>{needs(c.req, t)}</Fact></div>
+        <div className="crs-facts"><Fact k={t('Duration')}>{c.duration || '-'}</Fact><Fact k={t('English Proficiency')}>{c.req?.english ? t(c.req.english) : '-'}</Fact><Fact k={t('Academic Requirement')}>{needs(c.req, t)}</Fact></div>
         <div className="crs-int"><span>{t('Intakes')}</span><div className="crs-months">{months.length ? months.map((m) => <i key={m}>{t(m)}</i>) : <b>-</b>}</div>
           {next?.deadline ? <div className="crs-dl">{t('Deadline for {intake}', { intake: next.label })}: <b><Deadline i={next} t={t} /></b></div> : null}</div>
         {note}
