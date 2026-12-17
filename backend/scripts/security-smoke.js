@@ -67,12 +67,12 @@ async function login(identifier, password, app, extra) {
   return { status: r.status, token: j && j.token, body: j || {} };
 }
 /** A staff member on a system the Super Admin approved. */
-async function staffLogin(identifier, password, door) {
+async function staffLogin(identifier, password) {
   const { LoginDevice } = m('Security');
-  const key = (await login(identifier, password, 'crm', { door })).body.device;
+  const key = (await login(identifier, password, 'crm')).body.device;
   const hash = require('crypto').createHash('sha256').update(String(key)).digest('hex');
   await LoginDevice.updateOne({ key_hash: hash }, { status: 'Approved' });
-  return { ...(await login(identifier, password, 'crm', { door, device: [key] })), key };
+  return { ...(await login(identifier, password, 'crm', { device: [key] })), key };
 }
 // emails of the suite, newest first: the codes are read from here
 const mails = [];
@@ -122,7 +122,7 @@ async function main() {
   check('GET /auth/me does not leak the bcrypt hash', meBody && !('password' in meBody) && !('password' in (meBody.user || {})));
   const injLogin = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ identifier: { $ne: null }, password: { $ne: null }, app: 'portal' }) });
   check('operator injection in the login body does not sign in', injLogin.status !== 200, 'status ' + injLogin.status);
-  const wrongApp = await login('alice.s', 'Secret#12345', 'crm', { door: 'counsellor' });
+  const wrongApp = await login('alice.s', 'Secret#12345', 'crm');
   check('a student login is refused by the CRM', wrongApp.status !== 200, 'status ' + wrongApp.status);
 
   // ── Cross-student reads through the portal ─────────────────────────────────
@@ -155,7 +155,7 @@ async function main() {
   const pv = previewToken(aliceLogin._id, String(counsellor._id));
   const pvWrite = await api('/api/portal/callback', { method: 'POST', body: '{}' }, pv);
   check('a staff preview token cannot write', pvWrite.status === 403, 'status ' + pvWrite.status);
-  const c = await staffLogin('cara.c', 'Secret#12345', 'counsellor');
+  const c = await staffLogin('cara.c', 'Secret#12345');
   check('counsellor can sign in', c.status === 200 && !!c.token, 'status ' + c.status);
   const staffOnPortal = await api('/api/portal/me', {}, c.token);
   check('a staff token is refused by the portal API', staffOnPortal.status === 403, 'status ' + staffOnPortal.status);
@@ -293,7 +293,7 @@ async function main() {
   const bankOk = await putBank({ password: 'Secret#12345' });
   const bankRaw = JSON.stringify(await Agent.findById(ag1._id).lean()), bankOut = await (await a1('/bank')).text();
   check('the bank account number is stored encrypted and never sent back in full', bankOk === 200 && !bankRaw.includes('123456789012') && bankOut.includes('9012') && !bankOut.includes('123456789012'), 'status ' + bankOk);
-  const bossLogin = await staffLogin('other.c', 'Secret#12345', 'counsellor');
+  const bossLogin = await staffLogin('other.c', 'Secret#12345');
   const bankStaff = [(await api(`/api/agents/${ag1._id}/bank`, {}, bossLogin.token)).status, (await api(`/api/agents/${ag1._id}/bank`, {}, c.token)).status];
   check('a counsellor cannot read the bank account of an agent', !!bossLogin.token && bankStaff.every(refused), bankStaff.join(' '));
   const noStudent = []; for (const student_id of [undefined, 'x', String(other2._id), String(bob._id)]) { const r = await api(`/api/agents/${ag1._id}/invoices`, { method: 'POST', body: JSON.stringify({ service_code: 'A', amount: 100, pos_code: '24', student_id }) }, bossLogin.token), j = await json(r); noStudent.push(r.status === 400 && !!j?.errors?.student_id); }
@@ -334,29 +334,31 @@ async function main() {
   await PortalAccount.updateOne({ _id: bobLogin._id }, { phone: '9811112222' });
   const byPhone = await login('9811112222', PW, 'portal');
   check('only an email or a username is accepted as login ID', odd.every((x) => x === 400 || x === 401) && byPhone.status !== 200 && !byPhone.token, odd.join(' ') + ' / phone ' + byPhone.status);
-  const noApp = [await login('cara.c', PW), await login('cara.c', PW, 'crm')];
-  check('a login without its app or its role is refused', noApp.every((x) => x.status === 400 && !x.token), noApp.map((x) => x.status).join(' '));
+  const noApp = await login('cara.c', PW);
+  check('a login without its app is refused', noApp.status === 400 && !noApp.token, 'status ' + noApp.status);
 
-  const three = []; for (let i = 0; i < 3; i++) three.push((await login('lockone.x', 'wrong-pass-1', 'crm', { door: 'counsellor' })).status);
-  const fourth = await login('lockone.x', PW, 'crm', { door: 'counsellor' }), byMail = await login('lockone@staff.example.com', PW, 'crm', { door: 'counsellor' });
+  const three = []; for (let i = 0; i < 3; i++) three.push((await login('lockone.x', 'wrong-pass-1', 'crm')).status);
+  const fourth = await login('lockone.x', PW, 'crm'), byMail = await login('lockone@staff.example.com', PW, 'crm');
   const until = (await User.findById(lock1._id)).lockedUntil, hours = (until - Date.now()) / 3600e3;
   check('3 wrong passwords lock the login for 24 hours, also for the right password and the email', three.join() === '401,401,423' && fourth.status === 423 && byMail.status === 423 && hours > 23.9 && hours <= 24, `${three.join(' ')} / ${fourth.status} ${byMail.status} / ${hours.toFixed(1)} h`);
-  const race = await Promise.all(Array.from({ length: 9 }, (_x, i) => login('locktwo.x', i === 8 ? PW : 'wrong-pass-' + i, 'crm', { door: 'counsellor' })));
+  const race = await Promise.all(Array.from({ length: 9 }, (_x, i) => login('locktwo.x', i === 8 ? PW : 'wrong-pass-' + i, 'crm')));
   check('parallel tries do not get more than 3', race.filter((x) => x.status === 401 || x.status === 423).length === 9 && (await LoginRecord.countDocuments({ account_id: lock2._id, result: 'wrong' })) === 3, race.map((x) => x.status).join(' '));
   const ghost = []; for (let i = 0; i < 4; i++) ghost.push((await login('nobody.here', 'wrong-pass-1', 'portal')).status);
   check('an unknown login ID answers like a known one', ghost.join() === '401,401,423,423', ghost.join(' '));
   const agTries = []; for (const p of ['bad-pass-1', 'bad-pass-2', 'bad-pass-3', PW]) agTries.push((await api('/api/agent/auth/login', { method: 'POST', body: JSON.stringify({ email: 'two@agent.example.com', password: p }) })).status);
   check('an agent login is locked after 3 wrong passwords', agTries.join() === '401,401,423,423', agTries.join(' '));
 
-  const wrongDoor = []; for (const d of ['admin', 'manager', 'super']) wrongDoor.push(await login('cara.c', PW, 'crm', { door: d, device: [c.key] }));
-  check('a counsellor cannot enter at the door of another role', wrongDoor.every((x) => x.status >= 400 && !x.token), wrongDoor.map((x) => x.status).join(' '));
+  const superDoor = await login('cara.c', PW, 'crm', { door: 'super', device: [c.key] }), asAdmin = await login('cara.c', PW, 'crm', { door: 'admin', role: 'admin', device: [c.key] });
+  check('the role comes from the account, not from the request', superDoor.status >= 400 && !superDoor.token && asAdmin.status === 200 && jwt.decode(asAdmin.token).role === 'counsellor', `${superDoor.status} / ${asAdmin.status}`);
+  const said = JSON.stringify([(await login('bob.nobody', 'wrong-pass-1', 'crm')).body, fourth.body, byMail.body]);
+  check('a login never says how many tries there are', !/\b3\b|three|tries|attempt|24/i.test(said), said.slice(0, 160));
   await LoginGuard.deleteMany({});
-  const fresh = await login('mona.x', PW, 'crm', { door: 'manager' }), still = await login('mona.x', PW, 'crm', { door: 'manager', device: [fresh.body.device] }), stolen = await login('mona.x', PW, 'crm', { door: 'manager', device: [c.key] });
+  const fresh = await login('mona.x', PW, 'crm'), still = await login('mona.x', PW, 'crm', { device: [fresh.body.device] }), stolen = await login('mona.x', PW, 'crm', { device: [c.key] });
   check('a new system waits for the Super Admin, and the key of another person does not help', [fresh, still, stolen].every((x) => x.status === 403 && !x.token && x.body.code === 'device_pending'), [fresh, still, stolen].map((x) => x.status).join(' '));
   const oldToken = await api('/api/meta', {}, jwt.sign({ id: String(counsellor._id), role: 'counsellor', name: 'x' }, 'smoke-test-secret'));
   check('a staff token without an approved system is refused', oldToken.status === 401, 'status ' + oldToken.status);
 
-  const ad = await staffLogin('adam.x', PW, 'admin'), mg = await staffLogin('mona.x', PW, 'manager');
+  const ad = await staffLogin('adam.x', PW), mg = await staffLogin('mona.x', PW);
   const secReads = []; for (const t of [ad.token, mg.token, c.token, a.token]) for (const [method, u] of [['GET', ''], ['GET', '/logins'], ['POST', '/super-admins']]) secReads.push((await api('/api/security' + u, { method, ...(method === 'POST' ? { body: JSON.stringify({ name: 'Evil', email: 'evil@example.com', password: PW }) } : {}) }, t)).status);
   check('only the Super Admin opens Login security', !!ad.token && !!mg.token && secReads.every(refused), secReads.join(' '));
   const put = (u, body, t, method = 'PUT') => api(u, { method, body: JSON.stringify(body) }, t).then((r) => r.status);
@@ -381,7 +383,7 @@ async function main() {
 
   // Super Admin: password, email code, Google Authenticator
   const superPost = async (u, body) => { const r = await api('/api/auth/super/' + u, { method: 'POST', body: JSON.stringify(body) }); return { status: r.status, body: (await json(r)) || {} }; };
-  const normalDoor = await login('sue@staff.example.com', PW, 'crm', { door: 'admin' }), s1 = await login('SUE@staff.example.com', PW, 'crm', { door: 'super' });
+  const normalDoor = await login('sue@staff.example.com', PW, 'crm'), s1 = await login('SUE@staff.example.com', PW, 'crm', { door: 'super' });
   check('the Super Admin password alone opens nothing', !normalDoor.token && normalDoor.status === 401 && s1.status === 200 && !s1.token && s1.body.superStep === 'email' && !s1.body.setup, `${normalDoor.status} / ${s1.status}`);
   const viaOtp = await api('/api/auth/otp', { method: 'POST', body: JSON.stringify({ otpId: s1.body.otpId, code: codeFor('sue@') }) });
   const skip = await superPost('totp', { ticket: s1.body.otpId, code: '000000' }), badCode = await superPost('email', { otpId: s1.body.otpId, code: '00000x' });
@@ -406,9 +408,19 @@ async function main() {
   await new Promise((r) => setTimeout(r, 1100));
   const cut = await api('/api/meta', {}, mg.token);
   check('the Super Admin approves a system, and blocking one ends its sessions', okd.status === 200 && blocked.status === 200 && cut.status === 401, [okd.status, blocked.status, cut.status].join(' '));
-  for (let i = 0; i < 3; i++) await login('lockone.x', 'wrong-pass-1', 'crm', { door: 'counsellor' });
+  // one computer and one phone each
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1', PC = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari/537.36';
+  const from = async (ua, keys) => { const r = await api('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': ua }, body: JSON.stringify({ identifier: 'mona.x', password: PW, app: 'crm', device: keys }) }); return { status: r.status, body: (await json(r)) || {} }; };
+  const allow = async (key) => { const row = await LoginDevice.findOne({ key_hash: require('crypto').createHash('sha256').update(String(key)).digest('hex') }); return (await api(`/api/security/devices/${row._id}/approve`, { method: 'POST' }, S)).status; };
+  const pc1 = (await from(PC, [])).body.device, ph1 = (await from(IPHONE, [])).body.device, set1 = [await allow(pc1), await allow(ph1)];
+  const both = [await from(PC, [pc1]), await from(IPHONE, [ph1])];
+  const pc2 = (await from(PC, [])).body.device, early = await from(PC, [pc1]); await allow(pc2);
+  const then = [await from(PC, [pc2]), await from(IPHONE, [ph1]), await from(PC, [pc1])], oldSession = await api('/api/meta', {}, early.body.token), phoneSession = await api('/api/meta', {}, both[1].body.token), kinds = await LoginDevice.find({ account_id: mona._id, status: 'Approved' });
+  check('one computer and one phone: a new computer takes the place of the earlier one only', set1.join() === '200,200' && both.every((x) => x.status === 200) && early.status === 200 && then.map((x) => x.status).join() === '200,200,403' && oldSession.status === 401 && phoneSession.status === 200 && kinds.length === 2,
+    `${both.map((x) => x.status)} / ${early.status} / ${then.map((x) => x.status)} / ${oldSession.status} ${phoneSession.status} / ${kinds.length}`);
+  for (let i = 0; i < 3; i++) await login('lockone.x', 'wrong-pass-1', 'crm');
   const lockRow = (await json(await api('/api/security', {}, S))).locks.find((x) => x.identifier === 'lockone.x');
-  const opened = lockRow && (await api(`/api/security/locks/${lockRow.id}/unlock`, { method: 'POST' }, S)), afterOpen = await login('lockone.x', PW, 'crm', { door: 'counsellor' });
+  const opened = lockRow && (await api(`/api/security/locks/${lockRow.id}/unlock`, { method: 'POST' }, S)), afterOpen = await login('lockone.x', PW, 'crm');
   check('the Super Admin can open a lock', opened && opened.status === 200 && afterOpen.body.code === 'device_pending', `${opened && opened.status} / ${afterOpen.status}`);
   const log = await json(await api('/api/security/logins?kind=student', {}, S));
   check('student logins are recorded with IP and system', log.rows.some((x) => x.name === 'Alice A' && x.result === 'ok' && x.ip && x.device), log.total + ' rows');

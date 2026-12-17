@@ -12,7 +12,7 @@ import { useMeta } from './meta';
 
 const KIND: Record<string, string> = { super: 'Super Admin', staff: 'Staff', student: 'Student', university: 'University', agent: 'Agent', agent_staff: 'Agent staff', unknown: 'Unknown' };
 const RESULT: Record<string, [string, string]> = { ok: ['Logged in', 'green'], wrong: ['Wrong password', 'red'], locked: ['Locked', 'red'], new_device: ['New system, waiting', 'orange'], blocked_device: ['Blocked system', 'red'],
-  wrong_role: ['Wrong role chosen', 'orange'], code_sent: ['Password right, code sent', 'blue'], wrong_code: ['Wrong code', 'red'] };
+  code_sent: ['Password right, code sent', 'blue'], wrong_code: ['Wrong code', 'red'] };
 const COL: Record<string, string> = { Pending: 'orange', Approved: 'green', Blocked: 'red' };
 
 function Logins() {
@@ -42,7 +42,7 @@ export function LoginSecurity() {
   const [d, load, err] = useLoad('/security');
   if (!d) return <Loading err={err} />;
   const decide = (x: Any, action: 'approve' | 'block') => act(async () => {
-    if (!(await confirmBox(action === 'approve' ? `Allow ${x.user} to log in from this system (${x.label}, IP ${x.ip})? Approve it only if you know that it is really ${x.user}.` : `Block this system of ${x.user}? Every open session of ${x.user} ends now.`))) return;
+    if (!(await confirmBox(action === 'approve' ? `Allow ${x.user} to log in from this system (${x.label}, IP ${x.ip})? Approve it only if you know that it is really ${x.user}.${devices.some((y: Any) => y.id !== x.id && y.status === 'Approved' && y.user_id === x.user_id && y.device_kind === x.device_kind) ? ` The earlier ${x.device_kind} of ${x.user} stops working at once.` : ''}` : `Block this system of ${x.user}? Every open session of ${x.user} ends now.`))) return;
     await POST(`/security/devices/${x.id}/${action}`); toast(action === 'approve' ? 'Approved' : 'Blocked', 'ok'); load();
   });
   const unlock = (x: Any) => act(async () => { if (await confirmBox(`Unlock ${x.name || x.identifier} before the 24 hours are over?`)) { await POST(`/security/locks/${x.id}/unlock`); toast('Unlocked', 'ok'); load(); } });
@@ -57,10 +57,10 @@ export function LoginSecurity() {
   const devices = [...d.devices].sort((a: Any, b: Any) => order[a.status] - order[b.status]), waiting = devices.filter((x: Any) => x.status === 'Pending').length;
   return (
     <>
-      <div className="card"><div className="hd"><h2>Systems of the staff</h2>{waiting ? <span className="badge orange">{waiting} waiting</span> : null}<span className="muted small">Staff can log in only from an approved system.</span></div>
+      <div className="card"><div className="hd"><h2>Systems of the staff</h2>{waiting ? <span className="badge orange">{waiting} waiting</span> : null}<span className="muted small">Each staff member has one computer and one phone. Approving a new one ends the earlier one.</span></div>
         <div className="table-wrap"><table className="tbl"><thead><tr><th>Staff</th><th>System</th><th>IP</th><th>First seen</th><th>Last login</th><th>Status</th><th /></tr></thead><tbody>
           {devices.length ? devices.map((x: Any) => (
-            <tr key={x.id}><td><b>{x.user || '-'}</b><div className="small muted">{x.role}</div></td><td className="small">{x.label}</td><td className="small mono">{x.last_ip || x.ip}</td><td className="small">{fmtDT(x.created_at)}</td><td className="small">{x.last_at ? ago(x.last_at) : '-'}</td>
+            <tr key={x.id}><td><b>{x.user || '-'}</b><div className="small muted">{x.role}</div></td><td className="small"><b>{x.device_kind === 'phone' ? 'Phone' : 'Computer'}</b><div className="muted">{x.label}</div></td><td className="small mono">{x.last_ip || x.ip}</td><td className="small">{fmtDT(x.created_at)}</td><td className="small">{x.last_at ? ago(x.last_at) : '-'}</td>
               <td><span className={`badge ${COL[x.status]}`}>{x.status}</span>{x.decided_by ? <div className="small muted">by {x.decided_by}</div> : null}</td>
               <td className="nowrap">{x.role === 'Super Admin' ? null : <>{x.status !== 'Approved' ? <button className="btn xs primary" onClick={decide(x, 'approve')}>Approve</button> : null}{' '}{x.status !== 'Blocked' ? <button className="btn xs danger" onClick={decide(x, 'block')}>Block</button> : null}</>}</td></tr>
           )) : <tr><td colSpan={7} className="empty">No system yet</td></tr>}</tbody></table></div></div>

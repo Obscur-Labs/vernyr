@@ -25,7 +25,7 @@ import { logActivity } from '../utils/activityLog';
 import { clientError } from '../utils/mongoErrors';
 import { serverError } from '../utils/httpError';
 import { loginLimiter, signupLimiter, lookupLimiter } from '../middleware/rateLimit';
-import { LOCKED, THREE, Try, deviceName, knownDevice, loginId, passwordOk, record, rememberDevice, staffDevice, type Who } from '../services/loginGuard';
+import { LOCKED, Try, deviceName, knownDevice, loginId, passwordOk, record, rememberDevice, staffDevice, type Who } from '../services/loginGuard';
 import { matchStep, newSecret, otpauth } from '../services/totp';
 import { decrypt, encrypt } from '../services/crm';
 import QRCode from 'qrcode';
@@ -49,23 +49,21 @@ type AccountDoc = IUser | IPortalAccount;
 type App = 'crm' | 'portal' | 'partner';
 const appOf = (v: unknown): App | null => (v === 'crm' || v === 'portal' || v === 'partner' ? v : null);
 
-/** The doors of the CRM: each opens only for its own role, and the Super Admin has a page of its own. */
-const DOORS = { admin: 'Admin', manager: 'Manager', counsellor: 'Counsellor', super: 'Super Admin' } as const;
-type Door = keyof typeof DOORS;
-const doorOf = (v: unknown): Door | null => (typeof v === 'string' && Object.prototype.hasOwnProperty.call(DOORS, v) ? (v as Door) : null);
+/** The CRM has two login pages: one for the staff, where the account itself says the role, and /super. */
+type Page = 'staff' | 'super' | 'forgot';
 
-const GENERIC = `Invalid login or password. ${THREE}`;
+const GENERIC = 'Invalid login or password';
 type Found = NonNullable<Awaited<ReturnType<typeof findAccountByCredential>>>;
 const isSuper = (f: Found) => f.kind === 'staff' && !!(f.doc as IUser).is_super_admin;
 
-/** Each app signs in only its own kind of account, with the same answer either way so nothing leaks. `door` null: forgot password. */
-function belongsTo(app: App, door: Door | null, found: Found, byEmail: boolean) {
+/** Each app signs in only its own kind of account, with the same answer either way so nothing leaks. */
+function belongsTo(app: App, page: Page, found: Found, byEmail: boolean) {
   const role = found.doc.role as string;
   if (app === 'portal') return found.kind === 'portal' && role === 'student';
   if (app === 'partner') return found.kind === 'portal' && role === 'university';
   if (found.kind !== 'staff') return false;
-  if (door === null) return !isSuper(found) || byEmail;
-  return door === 'super' ? isSuper(found) && byEmail : !isSuper(found);
+  if (page === 'forgot') return !isSuper(found) || byEmail;
+  return page === 'super' ? isSuper(found) && byEmail : !isSuper(found);
 }
 const whoIs = (app: App, identifier: string, f: Found | null): Who => ({ app, identifier, kind: !f ? 'unknown' : isSuper(f) ? 'super' : f.kind === 'staff' ? 'staff' : f.doc.role === 'university' ? 'university' : 'student',
   ...(f ? { id: f.doc._id, name: f.doc.name, role: f.doc.role, email: f.doc.email } : {}) });
@@ -97,16 +95,15 @@ const codeFailed = (res: Response, err: unknown) => {
   return false;
 };
 
-// POST /api/auth/login: staff (crm, with the `door` of their role), and students (portal)
+// POST /api/auth/login: staff (crm; `door: 'super'` from the page of the Super Admin), and students (portal)
 router.post('/login', loginLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   const app = appOf(req.body?.app);
   // universities have their own login with their own rules (POST /api/university/auth/login)
   if (!app || app === 'partner') { res.status(400).json({ message: 'Please reload the page and log in again' }); return; }
-  const door = app === 'crm' ? doorOf(req.body.door) : null;
-  if (app === 'crm' && !door) { res.status(400).json({ message: 'Choose your role first: Admin, Manager or Counsellor. If you do not see it, reload the page.' }); return; }
+  const page: Page = app === 'crm' && req.body.door === 'super' ? 'super' : 'staff';
   // an email or a username and nothing else: no mobile number, no code, no object
-  const ident = loginId(req.body.identifier, door === 'super' ? 'email' : undefined);
-  if (!ident) { res.status(400).json({ message: door === 'super' ? 'Enter your email address' : 'Enter a valid email or username' }); return; }
+  const ident = loginId(req.body.identifier, page === 'super' ? 'email' : undefined);
+  if (!ident) { res.status(400).json({ message: page === 'super' ? 'Enter your email address' : 'Enter a valid email or username' }); return; }
   const { password } = req.body;
   if (typeof password !== 'string' || !password) { res.status(400).json({ message: 'Enter your password' }); return; }
   const remember = req.body.remember !== false;
@@ -114,9 +111,9 @@ router.post('/login', loginLimiter, async (req: AuthRequest, res: Response): Pro
   try {
     if (req.body.hp) { res.status(401).json({ message: GENERIC }); return; } // honeypot: a hidden field only bots fill in
     const any = await findAccountByCredential(ident);
-    const found = any && belongsTo(app, door, any, ident.includes('@')) ? any : null;
+    const found = any && belongsTo(app, page, any, ident.includes('@')) ? any : null;
     const who = whoIs(app, ident, found);
-    const t = new Try(req, who, door === 'super' && found ? await knownDevice(found.doc._id, req.body.device) : undefined);
+    const t = new Try(req, who, page === 'super' && found ? await knownDevice(found.doc._id, req.body.device) : undefined);
     if (!(await t.take())) { res.status(423).json({ message: LOCKED }); return; }
     if (!(await passwordOk(password, found?.doc.password)) || !found) {
       const last = await t.wrong();
@@ -125,23 +122,19 @@ router.post('/login', loginLimiter, async (req: AuthRequest, res: Response): Pro
     }
     const user = found.doc;
 
-    if (door === 'super') {
+    if (page === 'super') {
       await t.release();
       const otpId = await issueCode({ accountId: user._id, email: user.email!, purpose: 'super_login', app: 'crm' });
       await record(req, who, 'code_sent');
       res.json({ superStep: 'email', otpId, masked: maskEmail(user.email!) });
       return;
     }
-    if (door) {
-      if (user.role !== door) {
-        await t.release(); await record(req, who, 'wrong_role');
-        res.status(403).json({ message: `This login is only for a ${DOORS[door]}. Please choose your own role.` }); return;
-      }
+    if (app === 'crm') {
       const d = await staffDevice(req, user, req.body.device);
       if (d.status !== 'Approved') {
         await t.release(); await record(req, who, d.status === 'Blocked' ? 'blocked_device' : 'new_device');
-        res.status(403).json(d.status === 'Blocked' ? { message: 'The Super Admin blocked this system. You cannot log in from here.' }
-          : { code: 'device_pending', device: d.key, message: 'This is a new system. Your login is waiting for the approval of the Super Admin.' }); return;
+        res.status(403).json(d.status === 'Blocked' ? { message: 'The Super Admin blocked this device. You cannot log in from here.' }
+          : { code: 'device_pending', device: d.key, message: 'This is a new device. Your login is waiting for the approval of the Super Admin.' }); return;
       }
       await t.ok(); await record(req, who, 'ok');
       await signedIn(req, res, user, remember, { dv: d.id });
@@ -209,7 +202,7 @@ router.post('/super/totp', loginLimiter, async (req: AuthRequest, res: Response)
     const used = step !== null && (await User.updateOne({ _id: u._id, $or: [{ totp_step: null }, { totp_step: { $lt: step } }] }, { totp_step: step, totp_on: true })).modifiedCount === 1;
     if (!used) {
       const last = await t.wrong('wrong_code');
-      res.status(last ? 423 : 400).json({ message: last ? LOCKED : `Wrong code. Enter the 6 digits that Google Authenticator shows now. ${THREE}` }); return;
+      res.status(last ? 423 : 400).json({ message: last ? LOCKED : 'Wrong code. Enter the 6 digits that Google Authenticator shows now.' }); return;
     }
     await t.ok();
     const device = await rememberDevice(req, u._id, req.body.device);
@@ -258,7 +251,7 @@ router.post('/forgot', signupLimiter, async (req: AuthRequest, res: Response): P
   try {
     const found = credential ? await findAccountByCredential(credential) : null;
     // the code goes to the email on file; staff without one ask their Admin to set a new password
-    const ok = found && belongsTo(app, null, found, credential!.includes('@')) && found.doc.email;
+    const ok = found && belongsTo(app, 'forgot', found, credential!.includes('@')) && found.doc.email;
     const otpId = ok
       ? await issueCode({ accountId: found.doc._id, email: found.doc.email!, purpose: 'reset', app })
       : new mongoose.Types.ObjectId().toString();

@@ -14,16 +14,17 @@ export const LoginGuard = mongoose.model<ILoginGuard>('LoginGuard', new Schema<I
 }, { timestamps: true }).index({ updatedAt: 1 }, { expireAfterSeconds: 30 * 86_400 }));
 
 export const DEVICE_STATUS = ['Pending', 'Approved', 'Blocked'] as const;
-/** One system (browser) of one staff member. Only the hash of its key is stored. */
+export const DEVICE_KINDS = ['computer', 'phone'] as const;
+/** One system (browser) of one staff member. Only the hash of its key is stored. At most one computer and one phone are Approved. */
 export interface ILoginDevice extends Document {
-  account_id: Types.ObjectId; key_hash: string; status: (typeof DEVICE_STATUS)[number]; label: string; ip?: string; last_ip?: string; user_agent?: string; last_at?: Date; decided_by?: Types.ObjectId; decided_at?: Date; createdAt: Date;
+  account_id: Types.ObjectId; key_hash: string; status: (typeof DEVICE_STATUS)[number]; device_kind: (typeof DEVICE_KINDS)[number]; label: string; ip?: string; last_ip?: string; user_agent?: string; last_at?: Date; decided_by?: Types.ObjectId; decided_at?: Date; createdAt: Date;
 }
 export const LoginDevice = mongoose.model<ILoginDevice>('LoginDevice', new Schema<ILoginDevice>({
   account_id: { type: Schema.Types.ObjectId, required: true, index: true }, key_hash: { type: String, required: true, unique: true }, status: { type: String, enum: DEVICE_STATUS, default: 'Pending', index: true },
-  label: String, ip: String, last_ip: String, user_agent: String, last_at: Date, decided_by: { type: Schema.Types.ObjectId, ref: 'User' }, decided_at: Date,
+  device_kind: { type: String, enum: DEVICE_KINDS, default: 'computer' }, label: String, ip: String, last_ip: String, user_agent: String, last_at: Date, decided_by: { type: Schema.Types.ObjectId, ref: 'User' }, decided_at: Date,
 }, { timestamps: true }));
 
-export const LOGIN_RESULTS = ['ok', 'wrong', 'locked', 'new_device', 'blocked_device', 'wrong_role', 'code_sent', 'wrong_code'] as const;
+export const LOGIN_RESULTS = ['ok', 'wrong', 'locked', 'new_device', 'blocked_device', 'code_sent', 'wrong_code'] as const;
 /** Every login and every refused login, of everybody. Kept three years. */
 export interface ILoginRecord extends Document {
   kind: LoginKind; app: string; account_id?: Types.ObjectId; name?: string; role?: string; identifier?: string; result: (typeof LOGIN_RESULTS)[number]; device?: string; ip?: string; user_agent?: string; createdAt: Date;

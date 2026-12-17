@@ -60,8 +60,7 @@ function SuperLogin() {
           <div className="f"><label htmlFor="code">6-digit code</label><input id="code" className="otp-input" inputMode="numeric" maxLength={6} autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(sixDigits(e.target.value))} /></div>
         </>}
         <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Please wait...' : at ? 'Continue' : 'Login'}</button>
-        {at ? <div className="row between" style={{ marginTop: 14 }}><a href="#" onClick={(e) => { e.preventDefault(); again(); }}>Start again</a>{at === 'email' ? <button type="button" className="btn ghost sm" onClick={resend}>Send a new code</button> : null}</div>
-          : <p className="small muted" style={{ marginTop: 14 }}>You have 3 tries. After 3 wrong ones the login is locked for 24 hours.</p>}
+        {at ? <div className="row between" style={{ marginTop: 14 }}><a href="#" onClick={(e) => { e.preventDefault(); again(); }}>Start again</a>{at === 'email' ? <button type="button" className="btn ghost sm" onClick={resend}>Send a new code</button> : null}</div> : null}
       </form>
     </AuthShell>
   );

@@ -45,7 +45,7 @@ function Forgot() {
     <AuthShell>
       <form onSubmit={send} noValidate>
         <h2>Forgot password</h2>
-        <p className="muted" style={{ margin: '0 0 18px' }}>{sup ? 'Enter your email: we will send a 6-digit code to it (valid for 10 minutes).' : 'Ask your Admin to set a new password for you. If your account has an email, enter your username or email: we will send a 6-digit code to that email (valid for 10 minutes).'} A login that is locked for 24 hours stays locked.</p>
+        <p className="muted" style={{ margin: '0 0 18px' }}>{sup ? 'Enter your email: we will send a 6-digit code to it (valid for 10 minutes).' : 'Ask your Admin to set a new password for you. If your account has an email, enter your username or email: we will send a 6-digit code to that email (valid for 10 minutes).'} A locked login stays locked.</p>
         <Notice error={error} ok={ok} />
         <div className="f">
           <label htmlFor="em">{label}</label>

@@ -10,9 +10,10 @@ export interface AuthRequest extends Request {
   principal?: Principal;
 }
 
-/** Staff tokens carry the approved system they were issued to (`dv`), a Super Admin's also the two codes (`sa`). Tokens without it are from before this rule. */
+/** Staff tokens carry the system they were issued to (`dv`), which must still be approved; a Super Admin's carry the two codes (`sa`). `dev` comes from the local console only. */
 export type StaffClaims = { dv?: string; sa?: boolean };
-export const staffTokenOk = (p: Pick<Principal, 'kind' | 'isSuper'>, t: StaffClaims) => p.kind !== 'staff' || (!!t.dv && (!p.isSuper || t.sa === true));
+export const staffTokenOk = (p: Pick<Principal, 'kind' | 'isSuper' | 'devices'>, t: StaffClaims) =>
+  p.kind !== 'staff' || (p.isSuper ? t.sa === true && !!t.dv : !!t.dv && (p.devices.includes(t.dv) || (t.dv === 'dev' && process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEV_ROUTES === 'true')));
 
 /** Verifies the token, then loads the caller's live record. */
 export async function authenticate(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {

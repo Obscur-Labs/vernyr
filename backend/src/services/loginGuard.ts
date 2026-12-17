@@ -5,16 +5,16 @@ import type { Types } from 'mongoose';
 import User, { USERNAME_RE } from '../models/User';
 import PortalAccount from '../models/PortalAccount';
 import Agent, { AgentStaff } from '../models/Agent';
-import { LoginDevice, LoginGuard, LoginRecord, type ILoginRecord, type LoginKind } from '../models/Security';
+import { LoginDevice, LoginGuard, LoginRecord, type ILoginDevice, type ILoginRecord, type LoginKind } from '../models/Security';
 import { notify } from './tasks';
 import { sendSecurity } from './email';
 
-/** The rules of every sign-in, in all apps: 3 tries, then 24 hours locked; CRM staff only from systems the Super Admin approved; every login recorded. */
+/** The rules of every sign-in, in all apps: 3 tries, then 24 hours locked; CRM staff only from systems the Super Admin approved, one computer and one phone each; every login recorded. */
 
 export const MAX_TRIES = 3;
 const LOCK_MS = 24 * 3600e3;
-export const LOCKED = 'This login is locked for 24 hours because of 3 wrong attempts. If this was not you, please contact Vernyr.';
-export const THREE = `After ${MAX_TRIES} wrong attempts the login is locked for 24 hours.`;
+/** The screens never say how many tries there are. */
+export const LOCKED = 'This login is locked. Please try again tomorrow or contact Vernyr.';
 const DUMMY = '$2a$12$abcdefghijklmnopqrstuuJ8sCn4C1k7fUo7lHQyR9oQkPqq7k9Ge';
 
 const EMAIL = /^[a-z0-9._%+'-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
@@ -34,6 +34,7 @@ export function deviceName(req: Request) {
   const app = /Edg\//.test(s) ? 'Edge' : /OPR\//.test(s) ? 'Opera' : /SamsungBrowser/.test(s) ? 'Samsung Internet' : /Firefox\/|FxiOS/.test(s) ? 'Firefox' : /Chrome\/|CriOS/.test(s) ? 'Chrome' : /Safari\//.test(s) ? 'Safari' : 'Unknown browser';
   return `${app}, ${os}`;
 }
+const deviceKind = (req: Request): ILoginDevice['device_kind'] => (/Mobi|Android|iPhone|iPad|iPod/i.test(uaOf(req)) ? 'phone' : 'computer');
 
 export interface Who { app: string; kind: LoginKind; identifier: string; id?: unknown; name?: string; role?: string; email?: string }
 export const record = (req: Request, w: Who, result: ILoginRecord['result']) =>
@@ -83,8 +84,8 @@ export class Try {
       await mirror(who, until);
       await tellSupers(`Login locked for 24 hours: ${who.name ?? who.identifier}`, '/console/security',
         ['staff', 'super'].includes(who.kind) ? `There were ${MAX_TRIES} wrong attempts on the login of ${who.name ?? who.identifier}.\n\nIP: ${ipOf(req)}\nSystem: ${deviceName(req)}\n\nIt is locked for 24 hours. You can unlock it in the CRM: Admin console > Login security.` : undefined);
-      if (who.email) await sendSecurity({ to: who.email, subject: 'Your Vernyr login is locked for 24 hours',
-        text: `There were ${MAX_TRIES} wrong attempts on your Vernyr login, so it is locked for 24 hours.\n\nIf this was not you, please tell Vernyr and choose a new password after the lock ends.` }).catch(() => {});
+      if (who.email) await sendSecurity({ to: who.email, subject: 'Your Vernyr login is locked',
+        text: 'Somebody entered a wrong password or code on your Vernyr login too often, so it is locked until tomorrow.\n\nIf this was not you, please tell Vernyr and choose a new password after the lock ends.' }).catch(() => {});
     }
     return true;
   }
@@ -123,9 +124,9 @@ export async function staffDevice(req: Request, u: { _id: unknown; name: string;
   const waiting = await LoginDevice.find({ account_id: u._id as Types.ObjectId, status: 'Pending' }).sort({ createdAt: -1 }).skip(4).select('_id').lean();
   if (waiting.length) await LoginDevice.deleteMany({ _id: { $in: waiting.map((x) => x._id) } });
   const key = crypto.randomBytes(32).toString('base64url');
-  const n = await LoginDevice.create({ account_id: u._id as Types.ObjectId, key_hash: hash(key), label: deviceName(req), ip: ipOf(req), last_ip: ipOf(req), last_at: new Date(), user_agent: uaOf(req) });
-  const line = `New system: ${u.name} (${u.role}) wants to log in`;
-  await tellSupers(line, '/console/security', `${u.name} (${u.role}) entered the right password on a new system.\n\nSystem: ${deviceName(req)}\nIP: ${ipOf(req)}\n\nThe login stays closed until you approve it in the CRM: Admin console > Login security. If you do not know this login, block it and change the password of ${u.name}.`);
+  const n = await LoginDevice.create({ account_id: u._id as Types.ObjectId, key_hash: hash(key), device_kind: deviceKind(req), label: deviceName(req), ip: ipOf(req), last_ip: ipOf(req), last_at: new Date(), user_agent: uaOf(req) });
+  const line = `New ${n.device_kind}: ${u.name} (${u.role}) wants to log in`;
+  await tellSupers(line, '/console/security', `${u.name} (${u.role}) entered the right password on a new system.\n\nSystem: ${deviceName(req)}\nIP: ${ipOf(req)}\n\nThe login stays closed until you approve it in the CRM: Admin console > Login security. A staff member has one computer and one phone: approving this ${n.device_kind} ends the earlier one. If you do not know this login, block it and change the password of ${u.name}.`);
   return { id: String(n._id), status: n.status, key };
 }
 /** A system the Super Admin signed in from before: somebody else's wrong attempts cannot lock the Super Admin out on it. */
@@ -134,6 +135,6 @@ export async function rememberDevice(req: Request, accountId: unknown, given: un
   const d = await findDevice(accountId, given);
   if (d) { d.set({ last_ip: ipOf(req), last_at: new Date() }); await d.save(); return undefined; }
   const key = crypto.randomBytes(32).toString('base64url');
-  await LoginDevice.create({ account_id: accountId as Types.ObjectId, key_hash: hash(key), label: deviceName(req), ip: ipOf(req), last_ip: ipOf(req), last_at: new Date(), user_agent: uaOf(req), status: 'Approved', decided_at: new Date() });
+  await LoginDevice.create({ account_id: accountId as Types.ObjectId, key_hash: hash(key), device_kind: deviceKind(req), label: deviceName(req), ip: ipOf(req), last_ip: ipOf(req), last_at: new Date(), user_agent: uaOf(req), status: 'Approved', decided_at: new Date() });
   return key;
 }

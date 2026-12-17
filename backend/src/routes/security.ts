@@ -22,7 +22,7 @@ router.get('/', handle(async (_req, res) => {
     User.find().select('role is_super_admin isActive').lean(), User.find({ is_super_admin: true }).select('name email isActive totp_on createdAt').sort({ createdAt: 1 }).lean()]);
   const role = new Map(users.map((u) => [String(u._id), u.is_super_admin ? 'Super Admin' : u.role]));
   res.json({
-    devices: devices.map((d) => ({ id: String(d._id), user: nameIn(names, d.account_id), role: role.get(String(d.account_id)) ?? '', status: d.status, label: d.label, ip: d.ip ?? null, last_ip: d.last_ip ?? null, created_at: d.createdAt, last_at: d.last_at ?? null, decided_by: nameIn(names, d.decided_by), decided_at: d.decided_at ?? null })),
+    devices: devices.map((d) => ({ id: String(d._id), user_id: String(d.account_id), user: nameIn(names, d.account_id), role: role.get(String(d.account_id)) ?? '', status: d.status, device_kind: d.device_kind ?? 'computer', label: d.label, ip: d.ip ?? null, last_ip: d.last_ip ?? null, created_at: d.createdAt, last_at: d.last_at ?? null, decided_by: nameIn(names, d.decided_by), decided_at: d.decided_at ?? null })),
     locks: locks.map((g) => ({ id: String(g._id), name: g.name ?? null, identifier: g.identifier, kind: g.kind, app: g.app, ip: g.ip ?? null, until: g.locked_until })),
     supers: supers.map((u) => ({ id: String(u._id), name: u.name, email: u.email ?? null, active: u.isActive, authenticator: !!u.totp_on, created_at: u.createdAt })),
   });
@@ -43,11 +43,15 @@ router.post('/devices/:id/:action(approve|block)', handle(async (req, res) => {
   const status: (typeof DEVICE_STATUS)[number] = req.params.action === 'approve' ? 'Approved' : 'Blocked';
   const u = await User.findById(d.account_id);
   if (!u) throw notFound('User');
+  // one computer and one phone: the earlier one of the same kind goes, and may ask again
+  const old = status === 'Approved' && !u.is_super_admin ? await LoginDevice.find({ account_id: u._id, device_kind: d.device_kind, status: 'Approved', _id: { $ne: d._id } }) : [];
+  if (old.length) await LoginDevice.deleteMany({ _id: { $in: old.map((x) => x._id) } });
   d.set({ status, decided_by: req.user!.id, decided_at: new Date() }); await d.save();
-  // a blocked system must not go on with a session it already has
-  if (status === 'Blocked') { u.sessionsEndedAt = new Date(); await u.save(); invalidateUser(String(u._id)); }
-  await audit(req, 'Update', 'LoginDevice', d._id, `${u.name}: ${d.label} ${status.toLowerCase()}`);
-  if (status === 'Approved' && u.email) await sendSecurity({ to: u.email, subject: 'Your new system is approved', text: `You can now log in to the Vernyr CRM on this system: ${d.label}.\n\nIf you did not try to log in there, tell your Super Admin now.` }).catch(() => {});
+  // a token works only while its system is approved, so a replaced one stops here; after a block every session ends
+  if (status === 'Blocked') { u.sessionsEndedAt = new Date(); await u.save(); }
+  invalidateUser(String(u._id));
+  await audit(req, 'Update', 'LoginDevice', d._id, `${u.name}: ${d.label} (${d.device_kind}) ${status.toLowerCase()}${old.length ? `, in place of ${old.map((x) => x.label).join(', ')}` : ''}`);
+  if (status === 'Approved' && u.email) await sendSecurity({ to: u.email, subject: 'Your new device is approved', text: `You can now log in to the Vernyr CRM on this ${d.device_kind}: ${d.label}.${old.length ? ` Your earlier ${d.device_kind} no longer works.` : ''}\n\nIf you did not try to log in there, tell your Super Admin now.` }).catch(() => {});
   res.json({ ok: true });
 }));
 router.post('/locks/:id/unlock', handle(async (req, res) => {

@@ -49,7 +49,7 @@ function TeamCard() {
   return <Loaded state={st}>{(t: Any) => (
     <div className="card"><div className="hd"><h2 className="grow">Your staff</h2><span className="small muted">{t.rows.length} of {t.max}</span>{t.rows.length < t.max ? <button className="btn sm primary" onClick={() => edit(null)}>Add staff member</button> : null}</div><div className="bd flush">
       {t.rows.length ? t.rows.map((p: Any) => (
-        <div key={p.id} className="d-row" style={{ flexWrap: 'wrap' }}><span className="grow"><b>{p.name}</b>{p.active ? null : <> <span className="badge grey">Switched off</span></>}{p.locked ? <> <span className="badge red">Locked for 24 hours</span></> : null}
+        <div key={p.id} className="d-row" style={{ flexWrap: 'wrap' }}><span className="grow"><b>{p.name}</b>{p.active ? null : <> <span className="badge grey">Switched off</span></>}{p.locked ? <> <span className="badge red">Locked</span></> : null}
           <div className="small muted">{p.email} · {p.country_code} {p.phone}{p.last_login_at ? ` · last login ${fmtDT(p.last_login_at)}` : ''}</div><div className="small">{STAFF_RIGHTS.filter(([k]) => p.rights.includes(k)).map(([, l]) => l.split(':')[0]).join(', ')}</div></span>
           <button className="btn sm" onClick={() => edit(p)}>Edit</button><button className="btn sm" onClick={() => password(p)}>New password</button><button className="btn sm danger" onClick={() => remove(p)}>Remove</button></div>
       )) : <div className="empty">You can give up to {t.max} people of your office their own login. They never see your commission.</div>}</div></div>

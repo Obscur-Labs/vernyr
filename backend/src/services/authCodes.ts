@@ -59,7 +59,7 @@ export async function checkCode(otpId: unknown, code: unknown, purpose: AuthCode
   const want = Buffer.from(row.codeHash);
   if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) {
     row.attempts += 1; await row.save();
-    throw new CodeError(400, `Wrong code. ${Math.max(0, TRIES - row.attempts)} attempt(s) left.`);
+    throw new CodeError(400, 'Wrong code. Please check it and enter it again.');
   }
   if (!keep) { row.used = true; await row.save(); }
   return row;

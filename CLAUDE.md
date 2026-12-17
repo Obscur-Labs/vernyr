@@ -101,7 +101,8 @@ JWT-based. Staff and students both sign in at `POST /api/auth/login`. The CRM ke
 
 **Login rules (`services/loginGuard.ts`, the same for every app; routes `auth.ts`, `agentAuth.ts`, `uniAuth.ts`):**
 - **3 wrong attempts lock the login for 24 hours.** `Try.take()` counts an attempt before the password is checked. Unknown login IDs are locked the same way. A password reset does not open the lock; only the Super Admin does (Admin console → Login security).
-- **Staff log in only from an approved system.** The login page sends the role (`door`: admin, manager, counsellor) and the browser's keys (`crm_devices`); a new system is `Pending` until the Super Admin approves it. Staff tokens carry the system (`dv`); `staffTokenOk()` refuses a staff token without it. Students, agents and universities are not held back.
+- No login screen, message or email says how many tries there are.
+- **Staff log in only from an approved system, one computer and one phone each.** The login page never asks for the role (the account has it) and sends the browser's keys (`crm_devices`); a new system is `Pending` until the Super Admin approves it, and approving one removes the earlier one of the same `device_kind`. Staff tokens carry the system (`dv`); `staffTokenOk()` refuses a staff token whose system is not approved any more (`Principal.devices`). Students, agents and universities are not held back.
 - **Every login and refused login is kept** in `LoginRecord` (IP, system, result; 3 years).
 - **The Super Admin is a separate account** (`is_super_admin`, stored role `admin`), made only by another Super Admin (`/api/security/super-admins`) or `npm run bootstrap -- --super`. No route ever sets the flag on an existing account. Sign-in only at `/super`: email + password, email code, Google Authenticator (`services/totp.ts`), every time, 12 hours; the token carries `sa`. Admins cannot see or change a Super Admin, change roles, or add an Admin.
 - A new login route must use `loginId`, `Try` and `record`.
@@ -141,7 +142,7 @@ Paths the API serves itself (`/api/logos/:id`, PDFs, `.ics`) need care: the apps
 - `scalar(req.query.x)` (`utils/query.ts`) and `oid()` before any query value lands in a filter.
 
 ```bash
-npm run test:security      # 105 checks; needs a local mongod, uses its own scratch db
+npm run test:security      # 107 checks; needs a local mongod, uses its own scratch db
 ```
 
 `backend/scripts/security-smoke.js` is the regression suite. Every check in it stands for a hole that was open in this codebase, so a failure is a return of one, not a style disagreement. Re-run it after any auth, permission or scoping change.

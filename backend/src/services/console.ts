@@ -78,7 +78,7 @@ export const LIST: Reg[] = [
   N('discount_limit_inr', 'Default discount limit for counsellors (INR)', 'finance', 10000, 0, 1000000, 'CD 9.4'), N('payment_edit_hours', 'Payment edit window (hours)', 'finance', 48, 1, 720, 'CD 9.4'),
   N('audit_years', 'Keep audit log (years, minimum 3)', 'privacy', 3, 3, 20, 'CD 14.5'), N('retention_notifications_days', 'In-app notifications (days)', 'privacy', 180, 30, 3650, 'Admin 14.4'),
   N('retention_deleted_days', 'Deleted student accounts kept (days)', 'privacy', 30, 0, 3650, 'SD 15.5'), N('privacy_sla_days', 'Privacy request SLA (days)', 'privacy', 30, 1, 90, 'Admin 14.2'),
-  T('login_rule', 'Login rule (fixed): 3 wrong attempts lock the login for 24 hours; staff log in only from a system the Super Admin approved; Super Admin with email code and Google Authenticator', 'security', 'On', 'Vernyr Dec 2026', { fixed: true }),
+  T('login_rule', 'Login rule (fixed): 3 wrong attempts lock the login for 24 hours; staff log in only from one computer and one phone, approved by the Super Admin; Super Admin with email code and Google Authenticator', 'security', 'On', 'Vernyr Dec 2026', { fixed: true }),
   B('new_device_alert', 'New device login alert', 'security', 1, 'SD 2'),
 ];
 export const BY = Object.fromEntries(LIST.map((s) => [s.key, s]));

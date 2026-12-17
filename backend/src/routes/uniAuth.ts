@@ -12,7 +12,7 @@ import { invalidateUser } from '../services/access';
 import { HttpError, bad, clean, handle, istDate } from '../services/crm';
 import { issueCode, checkCode, maskEmail, CodeError } from '../services/authCodes';
 import { passwordProblem } from '../services/passwords';
-import { LOCKED, THREE, Try, loginId, passwordOk, record, type Who } from '../services/loginGuard';
+import { LOCKED, Try, loginId, passwordOk, record, type Who } from '../services/loginGuard';
 import { sendSecurity } from '../services/email';
 import { notify, notifyAdmins } from '../services/tasks';
 import * as CONSENT from '../services/consent';
@@ -24,7 +24,7 @@ import { trigger, portalLink } from '../services/uemail';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const router = Router();
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
-const GENERIC = `Invalid email or password. ${THREE}`;
+const GENERIC = 'Invalid email or password';
 const EXPIRED = 'This link has expired. Please ask Vernyr to resend it.';
 const codeErr = (fn: (req: AuthRequest, res: Response) => Promise<void>) => async (req: AuthRequest, res: Response) => {
   try { await fn(req, res); } catch (e) { if (e instanceof CodeError) throw new HttpError(e.status, e.message, { errors: { code: e.message } }); throw e; }
@@ -84,7 +84,7 @@ router.post('/login', loginLimiter, handle(async (req, res) => {
     await UniLoginAttempt.create({ ident: key, success: false, ip: req.ip });
     (req as any).auditAccountId = su?._id;
     await P.uaudit(req as never, last && su ? 'Lockout' : 'Failed login', 'UniversityUser', su?._id, em.replace(/^(.{2}).*(@.*)$/, '$1***$2'), null, null, su?.universityId);
-    if (last && su) await P.notifyUni(su.universityId, { roles: ['admin'] }, `Login locked for 24 hours after 3 wrong passwords: ${su.name}`, '/users');
+    if (last && su) await P.notifyUni(su.universityId, { roles: ['admin'] }, `Login locked after too many wrong passwords: ${su.name}`, '/users');
     throw last ? new HttpError(423, LOCKED) : new HttpError(401, GENERIC);
   };
   if (!(await passwordOk(req.body?.password, su?.password)) || !su) return refuse();

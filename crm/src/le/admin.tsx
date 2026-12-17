@@ -65,7 +65,7 @@ export function Users() {
   });
   return (
     <div className="card">
-      <div className="hd"><h2>Users</h2><span className="muted small">No public sign-up. You create the username and password and give them to the staff member. Staff choose their role and log in with the username or email. A new system must be approved by the Super Admin. After 3 wrong attempts the login is locked for 24 hours.</span><span className="grow" /><button className="btn primary" onClick={add}>+ Add user</button></div>
+      <div className="hd"><h2>Users</h2><span className="muted small">No public sign-up. You create the username and password and give them to the staff member. Staff log in with the username or email, on one computer and one phone that the Super Admin approved.</span><span className="grow" /><button className="btn primary" onClick={add}>+ Add user</button></div>
       <div className="bd flush"><div className="table-wrap"><table className="t cards">
         <thead><tr><th>Name</th><th>Staff ID</th><th>Username (login)</th><th>Role</th><th>Mobile</th><th>Status</th><th>Workload</th><th>Last login</th><th /></tr></thead>
         <tbody>{rows.map((u) => (

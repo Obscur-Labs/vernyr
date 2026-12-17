@@ -2,7 +2,7 @@ import { Router, type Response } from 'express';
 import crypto from 'crypto';
 import type { AuthRequest } from '../middleware/auth';
 import Agent, { AgentStaff } from '../models/Agent';
-import { LOCKED, THREE, Try, loginId, passwordOk, record, type Who } from '../services/loginGuard';
+import { LOCKED, Try, loginId, passwordOk, record, type Who } from '../services/loginGuard';
 import { agentToken } from '../middleware/agent';
 import { loginLimiter, lookupLimiter, signupLimiter } from '../middleware/rateLimit';
 import { HttpError, bad, clean, handle } from '../services/crm';
@@ -19,7 +19,7 @@ const router = Router();
 const h = (fn: (req: AuthRequest, res: Response) => Promise<unknown>) => handle(async (req, res) => {
   try { await fn(req, res); } catch (e) { if (e instanceof CodeError) throw new HttpError(e.status, e.message, { errors: { code: e.message } }); throw e; }
 });
-const WRONG = `Wrong email or password. ${THREE}`;
+const WRONG = 'Wrong email or password';
 const EXPIRED = 'This link has expired or was already used. Please ask Vernyr for a new one.';
 export const checkPassword = (b: Record<string, unknown>, a: { email?: string; signatory_name?: string; company_name?: string }) => {
   const p = passwordProblem(String(b.password ?? ''), 'portal', [a.email, a.signatory_name, a.company_name]);
