@@ -11,7 +11,7 @@ import { Campus, CourseChangeRequest, Scholarship, UniContact, UniImportBatch, U
 import type { UniRequest } from '../middleware/university';
 import { upload } from '../middleware/upload';
 import { uploadBuffer } from '../config/cloudinary';
-import { HttpError, bad, clean, fieldErr, handle, isEmail, istDate, num, oid } from '../services/crm';
+import { HttpError, bad, clean, fieldErr, handle, isEmail, istDate, num, oid, safeHtml } from '../services/crm';
 import { fmtDate } from '../services/invoicePdf';
 import { checkFile } from '../services/files';
 import { notify, notifyAdmins } from '../services/tasks';
@@ -50,7 +50,7 @@ async function publicHttps(u: unknown) {
 const PROFILE_FIELDS = ['name', 'short_name', 'city', 'uni_type', 'website', 'intl_page', 'about', 'founded_year', 'students_count', 'languages', 'rankings', 'accreditations', 'social'];
 async function liveProfile(u: Any) {
   const country = u.country_id ? ((await (await import('../models/Master')).Country.findById(u.country_id).select('name').lean()) as Any)?.name : null;
-  return { name: u.name, short_name: u.short_name, city: u.city, uni_type: u.uni_type || u.type, website: u.website, intl_page: u.intl_page, about: u.about, founded_year: u.founded_year, students_count: u.students_count,
+  return { name: u.name, short_name: u.short_name, city: u.city, uni_type: u.uni_type || u.type, website: u.website, intl_page: u.intl_page, about: u.about && safeHtml(u.about), founded_year: u.founded_year, students_count: u.students_count,
     languages: u.languages ?? [], rankings: u.rankings ?? [], accreditations: u.accreditations ?? [], social: u.social ?? [], logo: logoOf(u), country };
 }
 function profileErrors(p: Any) {
@@ -67,8 +67,6 @@ function profileErrors(p: Any) {
   for (const x of p.rankings || []) if (x?.link && !/^https:\/\//i.test(x.link)) e.rankings = 'Ranking links must start with https://';
   return e;
 }
-const safeAbout = (s: unknown) => String(s || '').replace(/<(?!\/?(b|strong|i|em|ul|ol|li|br|p|a)(\s|>|\/))[^>]*>/gi, '').replace(/\son\w+="[^"]*"/gi, '')
-  .replace(/<a\s+[^>]*href="(?!https:\/\/)[^"]*"[^>]*>/gi, '<a>').replace(/<a\s+href="(https:\/\/[^"]+)"[^>]*>/gi, '<a href="$1" target="_blank" rel="noopener">');
 const officersEditContacts = async () => (await getSetting('uni_officers_edit_contacts')) === '1';
 router.get('/profile', h(async (req, res) => {
   const u = req.uni;
@@ -84,7 +82,7 @@ router.post('/profile/request', upload.fields([{ name: 'logo', maxCount: 1 }, { 
   let p: Any = {}; try { p = JSON.parse(String(req.body?.payload || '{}')); } catch { p = {}; }
   for (const k of ['rankings', 'accreditations', 'social', 'languages']) if (!Array.isArray(p[k])) p[k] = [];
   const errors = profileErrors(p); if (Object.keys(errors).length) throw bad('Please fix the highlighted fields', { errors });
-  p.about = safeAbout(p.about);
+  p.about = safeHtml(p.about);
   const keep: Any = Object.fromEntries(PROFILE_FIELDS.map((k) => [k, p[k] ?? null]));
   const fl = (req.files ?? {}) as Record<string, Express.Multer.File[]>;
   for (const [k, list] of Object.entries(fl)) {

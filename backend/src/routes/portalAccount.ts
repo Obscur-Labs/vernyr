@@ -18,7 +18,7 @@ import { Application, VisaCase, StudentDocument, FeeSummary, Payment, StageHisto
 import { ApplicationRequest, PaymentSubmission, FeeInstruction, ChatMessage, NotificationPreference, AccountDeletionRequest, DataExportRequest, Referral, ConsentRecord } from '../models/Portal';
 import { signedFileUrl, type MediaResourceType } from '../config/cloudinary';
 import { ConsentDocument, PrivacyRequest } from '../models/Privacy';
-import { HttpError, bad, fieldErr, notFound, handle, oid, clean, num, istDate, fmtDateTime, normPhone, isEmail, fullName } from '../services/crm';
+import { HttpError, bad, fieldErr, notFound, handle, oid, clean, safeHtml, num, istDate, fmtDateTime, normPhone, isEmail, fullName } from '../services/crm';
 import { fmtDate } from '../services/invoicePdf';
 import { stageList } from '../services/masters';
 import { createTask, notify, notifyAdmins } from '../services/tasks';
@@ -162,7 +162,7 @@ router.get('/payments', h(async (req, res) => {
     tuition.push({ application_id: String(a._id), university: N.name(a.university_id), course: a.course_name_text || N.name(a.course_id), intake: N.name(a.intake_id), stage_name: stages.find((x) => x.code === a.stage)?.name ?? a.stage,
       total: sm?.total_amount ?? null, scholarship: sm?.scholarship ?? null, deposit_required: sm?.deposit_required ?? null, deposit_deadline: sm?.deposit_deadline ?? null, currency: cur, paid, pending,
       overdue: !!(sm && (pending ?? 0) > 0 && sm.deposit_deadline && sm.deposit_deadline < istDate()), history: await Promise.all(ps.map(payOut)),
-      instructions: instr ? { amount: instr.amount, currency: instr.currency, due_date: instr.due_date, pay_to: instr.pay_to, instructions_html: String(instr.instructions_html ?? '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, '') } : null });
+      instructions: instr ? { amount: instr.amount, currency: instr.currency, due_date: instr.due_date, pay_to: instr.pay_to, instructions_html: safeHtml(instr.instructions_html) } : null });
   }
   const svc = await FeeSummary.findOne({ student_id: s._id, fee_kind: 'service', is_deleted: false }).lean();
   const svcPays = pays.filter((p) => p.payment_for === 'La Europa service fee');

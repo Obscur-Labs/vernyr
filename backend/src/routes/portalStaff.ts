@@ -18,7 +18,7 @@ import { DocumentVerification, SignedDocument, VERIFY_STATUS, type IDocumentVeri
 import { audit, getSetting, setSetting } from '../models/Audit';
 import { can } from '../config/clientPerms';
 import { signedFileUrl, type MediaResourceType } from '../config/cloudinary';
-import { bad, fieldErr, forbidden, notFound, handle, need, isAdmin, seesAll, oid, clean, num, istDate, timeline, userNames, nameIn, fullName, encrypt, hmac } from '../services/crm';
+import { bad, fieldErr, forbidden, notFound, handle, need, isAdmin, seesAll, oid, clean, safeHtml, num, istDate, timeline, userNames, nameIn, fullName, encrypt, hmac } from '../services/crm';
 import { loadStudent, studentScope, academicSummary } from '../services/students';
 import { closeSystemTask, notifyAdmins } from '../services/tasks';
 import { docFor, saveAs, fileUrl } from '../services/files';
@@ -530,7 +530,7 @@ router.post('/applications/:aid/fee-instructions', upload.single('file'), handle
   const uni = (await University.findById(a.university_id).select('name').lean())?.name ?? '';
   const docId = req.file ? (await saveAs(s._id as Types.ObjectId, 'Others', req.file, req.user!.id, { title: `Fee instructions: ${uni}`, application_id: a._id as Types.ObjectId, share: true })).document_id : null;
   const f = { amount: num(b.amount), currency: b.currency, due_date: b.due_date, pay_to: clean(b.pay_to, 300),
-    instructions_html: String(b.instructions_html).replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, '').replace(/javascript:/gi, '').slice(0, 10000) };
+    instructions_html: safeHtml(String(b.instructions_html).slice(0, 10000)) };
   let id = b.id as string | undefined;
   if (id) {
     const ex = await FeeInstruction.findOne({ _id: oid(id), application_id: a._id });

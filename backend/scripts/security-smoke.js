@@ -516,6 +516,16 @@ async function main() {
   check('open tasks go to the new counsellor of an agent', left.length > 0 && left.every((x) => String(x.assigned_to) === String(cNew._id)), left.length + ' task(s)');
   offers.push(await say(offerA, 'undo'), await say(offerB, 'accept')); await Application.updateOne({ _id: offerB._id }, { stage: 'offer_declined' }); offers.push(await say(offerA, 'accept'));
   check('an accepted offer can be taken back, and a declined one blocks no other', offers.join() === '200,400,200,200,200', offers.join(' '));
+  // HTML typed by staff: kept simple tags, nothing that runs, also in rows saved before
+  const { FeeInstruction } = m('Portal'), { safeHtml } = require(ROOT + '/src/services/crm');
+  const evil = ['<img src=x onerror=alert(1)>', "<b onclick='alert(1)'>Pay</b>", '<p/onmouseover=alert(1)>now</p>', '<svg/onload=alert(1)>', '<a href="java&#115;cript:alert(1)">x</a>', '<a href=javascript:alert(1)>y</a>', '<scr<script></script>ipt>alert(1)</script>', '<iframe src=//evil.example>', '<a href="https://ok.example/pay?a=1&b=2">ok</a>', '<img src=x onerror=alert(1) '].join(' ');
+  const safe = (h) => typeof h === 'string' && h.includes('<b>Pay</b>') && h.includes('<a href="https://ok.example/pay?a=1&b=2" target="_blank" rel="noopener noreferrer">ok</a>') && (h.match(/<[^>]*>?/g) || []).every((x) => /^<\/?(b|p|a)>$/.test(x) || x.startsWith('<a href="https://ok.example/'));
+  const feeForm = { amount: 100, currency: 'EUR', due_date: '2027-01-31', pay_to: 'University' };
+  await FeeInstruction.create({ application_id: offerA._id, ...feeForm, instructions_html: evil, is_published: true, published_at: new Date(), created_by: counsellor._id });
+  const seen = await json(await api('/api/agent/applications/' + offerA._id, {}, agentToken(ag2))), seenHtml = /"instructions_html":("(?:[^"\\]|\\.)*")/.exec(JSON.stringify(seen))?.[1];
+  check('fee instructions reach the agent without code', !!seenHtml && safe(JSON.parse(seenHtml)), seenHtml ? '' : 'not found');
+  const kept = (await post(`/api/applications/${offerA._id}/fee-instructions`, { ...feeForm, instructions_html: evil }, ad.token)).body, keptRow = kept?.id && (await FeeInstruction.findById(kept.id));
+  check('fee instructions are cleaned when they are saved', !!keptRow && safe(keptRow.instructions_html) && safeHtml(keptRow.instructions_html) === keptRow.instructions_html, JSON.stringify(kept));
   const names = await api('/api/auth/username-available?username=alice.s');
   check('nobody can ask from outside whether a username exists', names.status === 401, 'status ' + names.status);
   }

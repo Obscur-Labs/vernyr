@@ -15,7 +15,7 @@ import { nextCode } from '../models/Timeline';
 import { getSetting } from '../models/Audit';
 import { Application, Shortlist, StageHistory, VisaCase, StudentDocument, FeeSummary, Payment, type IApplication } from '../models/Work';
 import { ApplicationRequest, REQUEST_OPEN, SavedCourse, ProfileChangeRequest, OfferCondition, FeeInstruction, AccountDeletionRequest, type IApplicationRequest } from '../models/Portal';
-import { HttpError, bad, fieldErr, notFound, handle, oid, clean, istDate, addDays, fmtDateTime, maskPassport, fullName } from '../services/crm';
+import { HttpError, bad, fieldErr, notFound, handle, oid, clean, safeHtml, istDate, addDays, fmtDateTime, maskPassport, fullName } from '../services/crm';
 import { stageList as rawStages } from '../services/masters';
 import { fmtDate } from '../services/invoicePdf';
 const stageList = async (t: 'app_stage' | 'visa_stage') => (await rawStages(t)).map((x) => ({ ...x, code: String(x.code), sort: Number(x.sort) || 0 }));
@@ -323,14 +323,13 @@ async function appDetail(a: IApplication, c: Ctx, N: Names, stages: Any[]) {
     conditions: (await OfferCondition.find({ application_id: a._id, is_deleted: false }).sort({ createdAt: 1 }).lean()).map((x) => ({ id: String(x._id), text: x.text, status: x.status, proof_document_id: x.proof_document_id ?? null })),
     can_accept: OFFER_STAGES.includes(a.stage) && !sameIntake && a.student_offer_response !== 'Accepted', accepted_elsewhere: sameIntake ? N.name(sameIntake.university_id) : null,
     can_undo_accept: a.student_offer_response === 'Accepted' && OFFER_STAGES.includes(a.stage),
-    fee_instructions: instr ? { amount: instr.amount, currency: instr.currency, due_date: instr.due_date, pay_to: instr.pay_to, instructions_html: sanitize(instr.instructions_html),
+    fee_instructions: instr ? { amount: instr.amount, currency: instr.currency, due_date: instr.due_date, pay_to: instr.pay_to, instructions_html: safeHtml(instr.instructions_html),
       file_url: instrDoc?.current_version_id ? fileUrl(cv(instrDoc)) : null } : null,
     university_documents: shared.filter((d) => INST_NAMES.has(types.get(String(d.document_type_id)) ?? '')).map((d) => ({ id: String(d._id), name: types.get(String(d.document_type_id)), view_url: fileUrl(cv(d)), download_url: fileUrl(cv(d)), date: d.updatedAt })),
     can_decline: [...OFFER_STAGES, 'offer_accepted'].includes(a.stage),
     documents: c.student ? (await checklistFor(c.student, N, a.country_id)).map(checkOut) : [],
     updates: (await Notification.find({ userId: c.su._id, link: /^\/applications/, title: new RegExp(uni.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') || '^$') }).sort({ createdAt: -1 }).limit(10).lean()).map((n) => ({ title: n.title, created_at: n.createdAt })) };
 }
-const sanitize = (x?: string) => String(x ?? '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, '').replace(/javascript:/gi, '');
 
 // ---------- dashboard: one aggregated call ----------
 router.get('/dashboard', h(async (req, res) => {
