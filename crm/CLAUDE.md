@@ -2,7 +2,7 @@
 
 ## Structure
 
-Every staff screen is the client's, ported from `legacy/public/js/pages/` and living in the `app/(le)/` route group behind `le/Shell.tsx`. The rest of `app/` is ours: `login/`, `forgot/` (client-design sign-in screens), `dev/` (the local console), `not-found.tsx`.
+Every staff screen is the client's, ported from `legacy/public/js/pages/` and living in the `app/(le)/` route group behind `le/Shell.tsx`. The rest of `app/` is ours: `login/` (choose the role first; a new system waits for approval), `super/` (the Super Admin: password, email code, Google Authenticator), `forgot/` (client-design sign-in screens), `dev/` (the local console), `not-found.tsx`.
 
 - `app/layout.tsx` holds the global providers (`ThemeProvider`, `ToastProvider`, `InstallPrompt`) used by the screens outside `(le)`.
 - `app/(le)/layout.tsx` wraps every client screen in `Shell`: top bar (global search, bell, account menu), grouped sidebar, and Reports / Admin Settings below a separator, as in the client's `main.js`.
@@ -23,7 +23,7 @@ The ported screens share one toolkit, the client's `core.js` rewritten for React
 | `Shell.tsx`, `TopBar.tsx`, `Icon.tsx`, `badges.tsx` | chrome, icons (Lucide, the client's names), status badges |
 | `InfoForm.tsx` | the one student information form, shared with the portal (definition comes from the server) |
 
-Screens: `leads.tsx`, `tasks.tsx`, `notify.tsx`, `portalcrm.tsx` (requests, chat, change requests, file opening), `student/` (the student profile frame and tabs), `work/` (shortlist, applications and visa, documents, fees), `promotions.tsx`, `wallet.tsx`, `admin.tsx`, `catalogue.tsx`, `privacy.tsx`, `console.tsx`, `console2.tsx`, `university.tsx` (Admin > University portal, the University panel of an application, university updates and messages, the dashboard strip).
+Screens: `leads.tsx`, `tasks.tsx`, `notify.tsx`, `portalcrm.tsx` (requests, chat, change requests, file opening), `student/` (the student profile frame and tabs), `work/` (shortlist, applications and visa, documents, fees), `promotions.tsx`, `wallet.tsx`, `admin.tsx`, `catalogue.tsx`, `privacy.tsx`, `console.tsx`, `console2.tsx`, `security.tsx` (Login security, Super Admin only), `university.tsx` (Admin > University portal, the University panel of an application, university updates and messages, the dashboard strip).
 
 Rules the screens keep:
 - **Navigation is permission-driven**: `NAV` in `Shell.tsx` gives each entry a `show()` reading `M` (the caller's matrix permissions from `/api/meta`). The client copy decides what to draw; the server decides what to allow.

@@ -76,7 +76,7 @@ export function applyAccountBehaviour(schema: Schema) {
 
   schema.set('toJSON', {
     transform: (_doc, ret) => {
-      delete (ret as unknown as Record<string, unknown>).password;
+      for (const k of ['password', 'totp_enc', 'totp_step']) delete (ret as unknown as Record<string, unknown>)[k];
       return ret;
     },
   });

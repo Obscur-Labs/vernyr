@@ -14,6 +14,8 @@ import { env } from '../config/env';
 import { HttpError, bad, clean, decrypt, encrypt, fieldErr, fullName, isEmail, normPhone, num, oid, timeline } from './crm';
 import { ALLOWED, checkFile } from './files';
 import { agentMail, plainCode } from './agentNotify';
+import type { AgentRequest } from '../middleware/agent';
+import { managerFor } from './students';
 
 /** What the agent portal (routes/agent.ts) and the CRM's Agents screens (routes/agentStaff.ts) share. */
 
@@ -58,9 +60,9 @@ export async function setCounsellor(a: IAgent, to: Types.ObjectId, by: { id: str
   const from = a.counsellor_id;
   a.counsellor_id = to; await a.save();
   if (String(from ?? '') === String(to)) return 0;
-  const students = await Student.find({ agent_id: a._id, is_deleted: false, primary_counsellor_id: { $ne: to } }).select('primary_counsellor_id');
+  const students = await Student.find({ agent_id: a._id, is_deleted: false, primary_counsellor_id: { $ne: to } }).select('primary_counsellor_id manager_id');
   for (const s of students) {
-    await Student.updateOne({ _id: s._id }, { primary_counsellor_id: to, $push: { assignment_history: { role_type: 'primary', from_user_id: s.primary_counsellor_id, to_user_id: to, reason: by.reason, changed_by: by.id } } });
+    await Student.updateOne({ _id: s._id }, { primary_counsellor_id: to, ...(s.manager_id ? {} : { manager_id: await managerFor(to) }), $push: { assignment_history: { role_type: 'primary', from_user_id: s.primary_counsellor_id, to_user_id: to, reason: by.reason, changed_by: by.id } } });
     await Application.updateMany({ student_id: s._id, is_deleted: false }, { handled_by: to });
     await timeline({ student_id: s._id, type: 'profile', description: `Counsellor changed to ${u.name} (${by.reason})`, user_id: by.id });
   }
@@ -78,7 +80,7 @@ export async function findDuplicate(phone?: string, email?: string) {
 }
 
 export const agentAudit = (req: Request, a: IAgent, action: string, type: string, id: unknown, label: string) =>
-  AuditLog.create({ user_id: a._id, action, entity_type: type, entity_id: id ? String(id) : undefined, entity_label: label, ip: req.ip, user_agent: String(req.headers['user-agent'] ?? '').slice(0, 200), actor_type: 'agent' }).catch(() => {});
+  AuditLog.create({ user_id: a._id, action, entity_type: type, entity_id: id ? String(id) : undefined, entity_label: label + ((req as Partial<AgentRequest>).staff ? ` (by ${(req as Partial<AgentRequest>).staff!.name}, agent staff)` : ''), ip: req.ip, user_agent: String(req.headers['user-agent'] ?? '').slice(0, 200), actor_type: 'agent' }).catch(() => {});
 
 // ---------- bank account for the commission ----------
 const BANK_FIELDS = ['country', 'account_name', 'bank_name', 'branch', 'account_no', 'ifsc', 'account_type', 'swift'] as const;

@@ -26,6 +26,7 @@ import rewardRoutes from "./routes/rewards";
 import invoiceRoutes from "./routes/invoices";
 import privacyRoutes from "./routes/privacy";
 import uniAuthRoutes from "./routes/uniAuth";
+import securityRoutes, { warnWithoutSuperAdmin } from "./routes/security";
 import agentAuthRoutes from "./routes/agentAuth";
 import agentRoutes from "./routes/agent";
 import agentStaffRoutes from "./routes/agentStaff";
@@ -114,6 +115,7 @@ app.post("/api/webhooks/email", async (req, res) => {
 app.get("/api/logos/:id", (req, res) => { logoRoute(req, res).catch(() => res.status(500).end()); });
 app.use("/api/legal", legalRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/security", securityRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/leads", leadRoutes);
 app.use("/api/students", studentRoutes);
@@ -176,6 +178,7 @@ server.listen(env.port, () => {
   startEmailWorker();
   startDpdpJobs();
   startJobs();
+  warnWithoutSuperAdmin();
   seedTemplates().catch((e) => console.error("[email templates]", e));
   console.log(`StudyCRM backend running on port ${env.port} (mode: ${env.mode})`);
   console.log(`Allowed browser origins: ${env.allowedOrigins.join(", ") || "(none)"}`);

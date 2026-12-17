@@ -36,9 +36,10 @@ export function Users() {
   useEffect(() => { load(); }, [load]);
   if (!d) return <div className="empty">Loading...</div>;
   const { rows, roles } = d;
+  const sup = !!me?.super_admin;
   const base: Field[] = [{ k: 'name', label: 'Full name', req: true, col: 3 }, { k: 'username', label: 'Username (login)', req: true, col: 3, help: 'Small letters, numbers, dot, dash, underscore. Example: neha.patel' },
-    { k: 'mobile', label: 'Mobile', type: 'tel', req: true, col: 2 }, { k: 'role', label: 'Role', type: 'select', req: true, noBlank: true, opts: roles.map((r) => [r.code, r.name] as [string, string]), col: 2 }, { k: 'designation', label: 'Designation', col: 2 },
-    { k: 'reports_to', label: 'Reports to', type: 'select', opts: rows.map((u) => [u.id, u.name] as [string, string]), col: 3 }, { k: 'email', label: 'Email (optional, not used to log in)', type: 'email', col: 3 }];
+    { k: 'mobile', label: 'Mobile', type: 'tel', req: true, col: 2 }, { k: 'role', label: 'Role', type: 'select', req: true, noBlank: true, opts: roles.map((r) => [r.code, r.name] as [string, string]), col: 2, help: sup ? undefined : 'Only the Super Admin can add an Admin' }, { k: 'designation', label: 'Designation', col: 2 },
+    { k: 'reports_to', label: 'Reports to', type: 'select', opts: rows.map((u) => [u.id, u.name] as [string, string]), col: 3 }, { k: 'email', label: 'Email (optional, can be used to log in)', type: 'email', col: 3 }];
   const pwField: Field = { k: 'password', label: 'Password (min 12, a letter and a number)', type: 'text', req: true, col: 3, help: 'Give this password to the staff member. They can change it in My profile.' };
   const shown = (title: string, v: { username: string; password: string }) => openOverlay((close) => <LoginDetails title={title} v={v} close={close} />);
   const act = (fn: () => Promise<unknown>) => async () => { try { await fn(); } catch (e) { showError(e); } };
@@ -47,7 +48,7 @@ export function Users() {
     const r = await formModal<Any>({ title: 'Add user', size: 'lg', fields: [...base, pwField], values: { role: 'counsellor' }, save: (v) => { pw = v.password; return POST('/admin/users', v); } });
     if (r) { await reloadMeta(); shown('User created', { username: r.username, password: pw }); load(); }
   });
-  const edit = (u: Any) => act(async () => { if (await formModal({ title: 'Edit user', size: 'lg', fields: base, values: u, save: (v) => PUT(`/admin/users/${u.id}`, v) })) { await reloadMeta(); load(); } });
+  const edit = (u: Any) => act(async () => { if (await formModal({ title: 'Edit user', size: 'lg', fields: base.map((f) => (f.k === 'role' ? { ...f, disabled: !sup || u.is_super_admin, opts: roles.some((r) => r.code === u.role) ? f.opts : [[u.role, u.role_name] as [string, string]], help: sup ? undefined : 'Only the Super Admin changes a role' } : u.is_super_admin && f.k === 'username' ? { ...f, req: false } : u.is_super_admin && f.k === 'email' ? { ...f, label: 'Email (login)', req: true } : f)), values: u, save: (v) => PUT(`/admin/users/${u.id}`, v) })) { await reloadMeta(); load(); } });
   const reset = (u: Any) => act(async () => {
     let pw = '';
     const r = await formModal({ title: `Set a new password: ${u.name}`, fields: [pwField], values: {}, saveLabel: 'Set password', intro: <p className="small muted" style={{ marginTop: 0 }}>The user is logged out everywhere and logs in again with the new password.</p>, save: (v) => { pw = v.password; return POST(`/admin/users/${u.id}/reset-password`, v); } });
@@ -64,7 +65,7 @@ export function Users() {
   });
   return (
     <div className="card">
-      <div className="hd"><h2>Users</h2><span className="muted small">No public sign-up. You create the username and password and give them to the staff member. Staff log in with the username; only the Super Admin logs in with email.</span><span className="grow" /><button className="btn primary" onClick={add}>+ Add user</button></div>
+      <div className="hd"><h2>Users</h2><span className="muted small">No public sign-up. You create the username and password and give them to the staff member. Staff choose their role and log in with the username or email. A new system must be approved by the Super Admin. After 3 wrong attempts the login is locked for 24 hours.</span><span className="grow" /><button className="btn primary" onClick={add}>+ Add user</button></div>
       <div className="bd flush"><div className="table-wrap"><table className="t cards">
         <thead><tr><th>Name</th><th>Staff ID</th><th>Username (login)</th><th>Role</th><th>Mobile</th><th>Status</th><th>Workload</th><th>Last login</th><th /></tr></thead>
         <tbody>{rows.map((u) => (
@@ -79,7 +80,7 @@ export function Users() {
             <td className="nowrap">
               <button className="btn xs" onClick={edit(u)}>Edit</button> <button className="btn xs" onClick={reset(u)}>Set password</button>{' '}
               <button className="btn xs" onClick={act(async () => { if (await confirmBox('End all sessions of this user?')) { await POST(`/admin/users/${u.id}/force-logout`); toast('User logged out everywhere', 'ok'); } })}>Force logout</button>
-              {u.locked ? <> <button className="btn xs" onClick={act(async () => { await POST(`/admin/users/${u.id}/unlock`); toast('Unlocked', 'ok'); load(); })}>Unlock</button></> : null}{' '}
+              {u.locked && u.can_unlock ? <> <button className="btn xs" onClick={act(async () => { await POST(`/admin/users/${u.id}/unlock`); toast('Unlocked', 'ok'); load(); })}>Unlock</button></> : null}{' '}
               {u.status === 'active' ? (u.id !== me?.id ? <button className="btn xs danger" onClick={deactivate(u)}>Deactivate</button> : null) : <button className="btn xs" onClick={act(async () => { await POST(`/admin/users/${u.id}/activate`); await reloadMeta(); load(); })}>Activate</button>}
             </td>
           </tr>

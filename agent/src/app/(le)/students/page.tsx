@@ -4,13 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { GET, POST } from '@/le/api';
-import { Loaded, useLoad, type Any } from '@/le/a';
+import { Loaded, may, useLoad, useMe, type Any } from '@/le/a';
 import { fmtDate, qs } from '@/le/format';
 import { formModal, type Field } from '@/le/form';
 import { showError, toast } from '@/le/ui';
 
 export default function Students() {
-  const router = useRouter(), params = useSearchParams();
+  const router = useRouter(), params = useSearchParams(), canAdd = may(useMe((s) => s.me), 'students');
   const [q, setQ] = useState(''), [sent, setSent] = useState('');
   useEffect(() => { const t = setTimeout(() => setSent(q.trim()), 300); return () => clearTimeout(t); }, [q]);
   const st = useLoad<Any[]>(() => GET(`/students${qs({ q: sent })}`), [sent]);
@@ -32,11 +32,11 @@ export default function Students() {
   useEffect(() => {
     if (!asked) { opened.current = false; return; }
     if (opened.current) return;
-    opened.current = true; router.replace('/students'); add();
-  }, [asked, add, router]);
+    opened.current = true; router.replace('/students'); if (canAdd) add();
+  }, [asked, add, router, canAdd]);
   return (
     <>
-      <div className="page-head"><div className="grow"><h1>Students</h1><div className="sub">Only the students you added.</div></div><button className="btn primary" onClick={add}>Add student</button></div>
+      <div className="page-head"><div className="grow"><h1>Students</h1><div className="sub">Only the students of your agency.</div></div>{canAdd ? <button className="btn primary" onClick={add}>Add student</button> : null}</div>
       <div className="card">
         <div className="filters"><input aria-label="Search" placeholder="Name, email, phone or ID" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <Loaded state={st}>{(rows) => (rows.length ? (

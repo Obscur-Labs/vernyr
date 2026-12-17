@@ -287,6 +287,7 @@ function Profile({ a }: { a: Any }) {
   return (
     <div className="card"><div className="bd"><div className="kv">
       <Kv k="Company name">{a.company_name}</Kv><Kv k="Registration number">{a.registration_no}</Kv><Kv k="Authorised signatory">{a.signatory_name}</Kv><Kv k="Designation">{a.designation}</Kv><Kv k="Email">{a.email}</Kv><Kv k="Mobile number">{a.country_code} {a.phone}</Kv><Kv k="City">{a.city}</Kv><Kv k="Address" full>{a.address}</Kv>
-      <Kv k="Requested">{fmtDT(a.requested_at)}</Kv><Kv k="Link sent">{fmtDT(a.invite_sent_at)}</Kv><Kv k="Last seen">{a.last_seen_at ? ago(a.last_seen_at) : ''}</Kv><Kv k="Message with the request" full>{a.message}</Kv></div></div></div>
+      <Kv k="Requested">{fmtDT(a.requested_at)}</Kv><Kv k="Link sent">{fmtDT(a.invite_sent_at)}</Kv><Kv k="Last seen">{a.last_seen_at ? ago(a.last_seen_at) : ''}</Kv><Kv k="Message with the request" full>{a.message}</Kv>
+      <Kv k="Staff of the agent (at most 2)" full>{a.staff?.length ? a.staff.map((p: Any) => <div key={p.id}>{p.name} · {p.email} · {p.phone}{p.active ? '' : ' · switched off'}<span className="small muted"> · {p.rights.join(', ')}{p.last_login_at ? ` · last login ${ago(p.last_login_at)}` : ''}</span></div>) : ''}</Kv></div></div></div>
   );
 }

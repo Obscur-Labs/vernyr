@@ -3,6 +3,7 @@ import { Router } from 'express';
 import mongoose, { Types } from 'mongoose';
 import { authenticate, type AuthRequest } from '../middleware/auth';
 import User from '../models/User';
+import { releaseManager } from '../services/students';
 import Student from '../models/Student';
 import Lead from '../models/Lead';
 import Task from '../models/Task';
@@ -83,7 +84,7 @@ router.get('/console/users', handle(async (req, res) => {
   const sup = await isSuper(req);
   const [users, branches, teams] = await Promise.all([User.find(sup ? {} : { is_super_admin: { $ne: true } }).sort({ name: 1 }).lean(), Branch.find({ is_deleted: false }).sort({ name: 1 }).lean(), Team.find({ is_deleted: false }).sort({ name: 1 }).lean()]);
   res.json({
-    rows: await Promise.all(users.map(async (u) => ({ id: String(u._id), name: u.name, email: u.email ?? null, mobile: u.phone ?? null, role_id: u.role, role_name: ROLE_NAMES[u.role as typeof ROLES[number]] ?? u.role, role_code: u.role,
+    rows: await Promise.all(users.map(async (u) => ({ id: String(u._id), name: u.name, email: u.email ?? null, mobile: u.phone ?? null, role_id: u.role, role_name: u.is_super_admin ? 'Super Admin' : ROLE_NAMES[u.role as typeof ROLES[number]] ?? u.role, role_code: u.role,
       status: u.isActive ? 'active' : 'inactive', designation: u.designation ?? null, reports_to: u.reports_to ?? null, branch_id: u.branch_id ?? null, branch: branches.find((b) => String(b._id) === String(u.branch_id))?.name ?? null,
       team_id: u.team_id ?? null, team: teams.find((t) => String(t._id) === String(u.team_id))?.name ?? null, countries: u.countries ?? [], languages: u.languages ?? [], capacity: u.capacity ?? 0,
       active_load: await activeCount(u._id), leave: u.leave ?? [], on_leave: onLeave(u), super_admin: !!u.is_super_admin, signing_authority: !!u.signing_authority, finance: !!u.finance,
@@ -106,8 +107,8 @@ router.put('/console/users/:id/profile', handle(async (req, res) => {
   const before = u.toObject();
   if (b.role_id !== undefined) {
     if (!ROLES.includes(b.role_id)) throw fieldErr('role_id', 'Choose a role');
-    if (String(u._id) === req.user!.id && b.role_id !== 'admin' && !sup) throw bad('You cannot remove your own Admin role');
-    if (u.is_super_admin && b.role_id !== 'admin') throw bad('A Super Admin must keep the Admin role. Remove Super Admin first.');
+    if (b.role_id !== u.role && !sup) throw fieldErr('role_id', 'Only a Super Admin can change a role');
+    if (u.is_super_admin && b.role_id !== 'admin') throw bad('A Super Admin is a separate account and has no other role');
     u.role = b.role_id;
   }
   if (b.branch_id !== undefined) u.branch_id = oid(b.branch_id) ?? undefined;
@@ -128,23 +129,13 @@ router.put('/console/users/:id/profile', handle(async (req, res) => {
     if (u.team_id) await Team.updateOne({ _id: u.team_id }, { $addToSet: { members: u._id } });
   }
   // a role change takes effect now: the next request reloads the account
-  if (b.role_id !== undefined && before.role !== u.role) { u.passwordChangedAt = new Date(); await u.save(); }
+  if (b.role_id !== undefined && before.role !== u.role) { u.passwordChangedAt = new Date(); await u.save(); if (before.role === 'manager') await releaseManager(u._id); }
   invalidateUser(String(u._id));
   await audit(req, 'Update', 'User', u._id, u.username ?? u.email ?? u.name, { role: before.role, capacity: before.capacity }, b);
   res.json({ ok: true });
 }));
-router.post('/console/users/:id/super', handle(async (req, res) => {
-  await needSuper(req);
-  const u = await loadUser(req);
-  const on = !!req.body?.on;
-  if (on && u.role !== 'admin') throw bad('Give the user the Admin role first');
-  if (on && !u.isActive) throw bad('The user is inactive');
-  if (!on && (await User.countDocuments({ is_super_admin: true, isActive: true, _id: { $ne: u._id } })) < 1) throw bad('At least one active Super Admin must always exist');
-  u.is_super_admin = on; await u.save();
-  invalidateUser(String(u._id));
-  await audit(req, 'Role change', 'User', u._id, `${u.username ?? u.name}: Super Admin ${on ? 'on' : 'off'}`);
-  res.json({ ok: true });
-}));
+// no account is ever turned into a Super Admin, and none is turned back: they are separate accounts (POST /api/security/super-admins)
+router.post('/console/users/:id/super', handle(async (req) => { await needSuper(req); throw forbidden(); }));
 
 // ---------- branches and teams ----------
 router.get('/console/branches', handle(async (req, res) => {

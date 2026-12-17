@@ -4,13 +4,14 @@ import { use } from 'react';
 import Link from 'next/link';
 import { GET, POST } from '@/le/api';
 import { Stage } from '@/le/Applications';
-import { Kv, Loaded, openFile, useLoad, type Any } from '@/le/a';
+import { Kv, Loaded, may, openFile, useLoad, useMe, type Any } from '@/le/a';
 import { fmtDT, fmtDate, money } from '@/le/format';
 import { formModal, type Field } from '@/le/form';
 import { toast } from '@/le/ui';
 
 export default function Application({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const chat = may(useMe((s) => s.me), 'chat');
   const st = useLoad(() => GET(`/applications/${id}`), [id]);
   return <Loaded state={st}>{(a) => {
     const answer = async (yes: boolean) => {
@@ -25,7 +26,7 @@ export default function Application({ params }: { params: Promise<{ id: string }
     const two = { gridTemplateColumns: '1fr 1fr' };
     return (
       <>
-        <div className="page-head"><div className="grow"><h1>{a.university}</h1><div className="sub">{a.course} · <Link href={`/students/${a.student_id}`}>{a.student}</Link> · App ID <b>{a.code}</b></div></div><Stage a={a} /><Link className="btn" href={`/chat?student=${a.student_id}&app=${a.id}`}>Chat</Link></div>
+        <div className="page-head"><div className="grow"><h1>{a.university}</h1><div className="sub">{a.course} · <Link href={`/students/${a.student_id}`}>{a.student}</Link> · App ID <b>{a.code}</b></div></div><Stage a={a} />{chat ? <Link className="btn" href={`/chat?student=${a.student_id}&app=${a.id}`}>Chat</Link> : null}</div>
         {offer && !accepted ? (
           <div className="card" style={{ marginBottom: 20 }}><div className="hd"><h2>There is an offer</h2></div><div className="bd">
             {a.offer_conditions ? <p style={{ whiteSpace: 'pre-line' }}><b>Conditions:</b> {a.offer_conditions}</p> : null}

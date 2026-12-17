@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { GET, SEND } from '@/le/api';
-import { Loaded, openFile, refreshMe, useLoad, type Any } from '@/le/a';
+import { Loaded, openFile, refreshMe, useLoad, useMe, type Any } from '@/le/a';
 import { fmtDate, istToday, money } from '@/le/format';
 import { formModal, toFormData } from '@/le/form';
 import { toast } from '@/le/ui';
@@ -33,7 +33,7 @@ function Pay({ i, bank, proof }: { i: Any; bank: Any | null; proof: () => void }
 }
 
 export default function Invoices() {
-  const st = useLoad(() => GET('/invoices'), []);
+  const st = useLoad(() => GET('/invoices'), []), staff = useMe((s) => s.me?.staff);
   const proof = async (i: Any) => {
     const r = await formModal({
       title: `Upload payment proof: ${i.invoice_no}`, saveLabel: 'Send proof', values: { payment_date: istToday(), mode: 'UPI' },
@@ -47,7 +47,7 @@ export default function Invoices() {
   };
   return (
     <>
-      <div className="page-head"><div className="grow"><h1>Invoices</h1><div className="sub">What you pay to Vernyr for services. Your commission is on its own page.</div></div></div>
+      <div className="page-head"><div className="grow"><h1>Invoices</h1><div className="sub">{staff ? 'What your agency pays to Vernyr for services.' : 'What you pay to Vernyr for services. Your commission is on its own page.'}</div></div></div>
       <Loaded state={st}>{(d) => (d.rows.length ? d.rows.map((i: Any) => (
         <div key={i.id} className="p-card" style={{ marginBottom: 16 }}>
           <div className="hd"><h3 className="mono">{i.invoice_no}</h3><span className="small muted">{fmtDate(i.invoice_date)} · due {fmtDate(i.due_date)}</span><span className="grow" />

@@ -12,7 +12,7 @@ import { GET, POST } from './api';
 import { Icon } from './Icon';
 import { UiHost, toast } from './ui';
 import { ago, fmtDate, initials } from './format';
-import { logout, refreshMe, useMe, type Any } from './a';
+import { logout, may, refreshMe, useMe, type AMe, type Any } from './a';
 import { BackButton, BarTitle, useBackClose, usePhone, useTrail } from './phone';
 import { Gate } from './Gate';
 
@@ -21,6 +21,9 @@ const NAV: [href: string, label: string, icon: string][] = [
   ['/commission', 'Commission', 'gift'], ['/commission-structure', 'Commission structure', 'reports'], ['/invoices', 'Invoices', 'pay'], ['/chat', 'Chat with counsellor', 'chat'], ['/account', 'Account', 'user'],
 ];
 const TABS: [string, string, string][] = [['/dashboard', 'Home', 'dash'], ['/students', 'Students', 'students'], ['/applications', 'Applications', 'apps'], ['/chat', 'Chat', 'chat']];
+/** What a staff member of the agent needs to open a page; `null` = never (only the agent). */
+const NEEDS: Record<string, string[] | null> = { '/students': ['students', 'documents', 'applications', 'chat'], '/courses': ['applications'], '/applications': ['applications'], '/apply': ['applications'], '/chat': ['chat'], '/invoices': ['invoices'], '/commission': null, '/commission-structure': null };
+const open = (me: AMe, path: string) => { const need = NEEDS['/' + path.split('/')[1]]; return need === undefined || !me.staff || (!!need && may(me, ...need)); };
 const Count = ({ n }: { n?: number }) => (n ? <span className="badge-count">{n > 99 ? '99+' : n}</span> : null);
 
 function Bell({ unread }: { unread: number }) {
@@ -95,7 +98,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <img className="mark" src="/brand/vernyr-icon.svg" alt="" width={34} height={34} /><span className="txt">Vernyr <b>Agent</b></span></Link>}
           <span className="grow" />
           <div className="top-actions">
-            {phone ? null : <Link className="btn accent" href="/students?new=1"><Icon name="plus" /><span>Add student</span></Link>}
+            {phone || !may(me, 'students') ? null : <Link className="btn accent" href="/students?new=1"><Icon name="plus" /><span>Add student</span></Link>}
             <Bell unread={me.unread_news} />
             {phone ? null : <div className="usermenu" onClick={(e) => e.stopPropagation()}>
               <button onClick={() => setMenu(!menu)}><span className="avatar">{initials(me.name)}</span><span className="uname">{me.company}</span></button>
@@ -105,7 +108,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <nav className="side" onClick={() => setNavOpen(false)}>
-          {NAV.map(([href, label, icon]) => <Link key={href} href={href} className={on(href) ? 'on' : ''}><Icon name={icon} /><span>{label}</span>{href === '/chat' ? <Count n={me.unread_chat} /> : href === '/invoices' ? <Count n={me.invoices_due} /> : null}</Link>)}
+          {NAV.filter(([h]) => open(me, h)).map(([href, label, icon]) => <Link key={href} href={href} className={on(href) ? 'on' : ''}><Icon name={icon} /><span>{label}</span>{href === '/chat' ? <Count n={me.unread_chat} /> : href === '/invoices' ? <Count n={me.invoices_due} /> : null}</Link>)}
           {phone ? <><div className="sep" /><button onClick={logout}>Logout</button></> : null}
           <div className="sep" />
           <div className="small muted" style={{ padding: '4px 12px' }}>{me.code}<br />{me.counsellor ? `Your counsellor: ${me.counsellor.name}` : ''}</div>
@@ -113,9 +116,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <main className={`main${sub ? ' sub-page' : ''}`}>
           {me.new_version && path !== '/chat' ? <div className="warn-box row" style={{ marginBottom: 16 }}><span className="grow"><b>New version of your agreement.</b> Please read and sign it by {fmtDate(me.new_version.by)}. You can add new students again after you sign. Your present students are not affected.</span>
             <button className="btn sm primary" onClick={() => setSigning(true)}>Read and sign</button></div> : null}
-          <Suspense fallback={<div className="empty">Loading...</div>}>{children}</Suspense></main>
+          {open(me, path) ? <Suspense fallback={<div className="empty">Loading...</div>}>{children}</Suspense> : <div className="card"><div className="bd"><h2>Not available</h2><p className="muted">Your agency has not given you access to this page.</p></div></div>}</main>
         {phone ? <nav className="app-tabs">
-          {TABS.map(([href, label, icon]) => <Link key={href} href={href} className={on(href) && !navOpen ? 'on' : ''} onClick={() => setNavOpen(false)} style={{ position: 'relative' }}><Icon name={icon} /><span>{label}</span>{href === '/chat' ? <Count n={me.unread_chat} /> : null}</Link>)}
+          {TABS.filter(([h]) => open(me, h)).map(([href, label, icon]) => <Link key={href} href={href} className={on(href) && !navOpen ? 'on' : ''} onClick={() => setNavOpen(false)} style={{ position: 'relative' }}><Icon name={icon} /><span>{label}</span>{href === '/chat' ? <Count n={me.unread_chat} /> : null}</Link>)}
           <button className={navOpen || !TABS.some(([h]) => on(h)) ? 'on' : ''} aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}><Icon name="menu" /><span>Menu</span></button>
         </nav> : null}
       </div>

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { GET } from '@/le/api';
 import { qs } from '@/le/format';
 import { Approvals, Assignment, Branches, CatalogueQuality, Ctx, Duplicates, Home, LinkCard, Loading, Roles, Staff, Transfer, Universities, canFor, type Any, type Q } from '@/le/console';
+import { LoginSecurity } from '@/le/security';
 import { Announcements, Channels, SendEmail, Checklists, Company, ConsoleAudit, ConsoleReports, ConsoleSettings, ConsoleTemplates, EmailLog, Fees, Health, Reconciliation, Storage } from '@/le/console2';
 
 type Can = (m: string, a?: string) => boolean;
@@ -19,7 +20,7 @@ const MENU: [string, [string, string, (c: Can, me: Any) => boolean][]][] = [
   ['Communication', [['templates', 'Email templates', (c) => c('templates')], ['email-log', 'Email log and delivery', (c) => c('templates')], ['channels', 'SMS and WhatsApp', (c) => c('channels')], ['announcements', 'Announcements', (c) => c('announcements')], ['send-email', 'Send email', (_c, me) => me.role === 'admin']]],
   ['Documents and data', [['checklists', 'Checklist templates', (c) => c('checklists')], ['storage', 'Storage', (c) => c('checklists')], ['masters', 'Masters', (c) => c('checklists')]]],
   ['Insights', [['reports', 'Reports', (c) => c('reports') || c('reconciliation')], ['audit', 'Audit log', (c) => c('audit')]]],
-  ['Privacy and security', [['privacy', 'Privacy centre', (c) => c('privacy')], ['health', 'Backups and system health', (c) => c('security') || c('settings')]]],
+  ['Privacy and security', [['security', 'Login security', (_c, me) => me.super_admin], ['privacy', 'Privacy centre', (c) => c('privacy')], ['health', 'Backups and system health', (c) => c('security') || c('settings')]]],
   ['Settings', [['settings', 'System settings', (c) => c('settings')], ['company', 'Company profile', (c) => c('company')]]],
 ];
 const SECTIONS: Record<string, () => React.ReactNode> = {
@@ -29,7 +30,7 @@ const SECTIONS: Record<string, () => React.ReactNode> = {
   masters: () => <LinkCard title="Masters" text="Countries, intakes, stages, document types, lead sources and other masters. Values are never hard-deleted." href="/admin/masters" />,
   reports: () => <ConsoleReports />, audit: () => <ConsoleAudit />,
   privacy: () => <LinkCard title="Privacy centre" text="Deletion and data export requests, consent register, breach register and legal texts (versions)." href="/admin/privacy" />,
-  health: () => <Health />, settings: () => <ConsoleSettings />, company: () => <Company />,
+  security: () => <LoginSecurity />, health: () => <Health />, settings: () => <ConsoleSettings />, company: () => <Company />,
 };
 
 // The client's Admin console (legacy/public/js/pages/console.js, console2.js)

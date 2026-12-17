@@ -32,6 +32,7 @@ export interface Principal {
   hasOverrides: boolean;
   passwordChangedAt?: Date;
   sessionsEndedAt?: Date;
+  isSuper: boolean;
 }
 
 /* ── Preset resolution ─────────────────────────────────────────────────── */
@@ -133,6 +134,7 @@ async function resolve(userId: string): Promise<Principal | null> {
     hasOverrides: Object.keys(overrides).length > 0,
     passwordChangedAt: account.passwordChangedAt,
     sessionsEndedAt: account.sessionsEndedAt,
+    isSuper: account.isSuper,
   };
 }
 

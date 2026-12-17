@@ -3,9 +3,10 @@ import mongoose from 'mongoose';
 import AuthCode, { type AuthCodePurpose, type IAuthCode } from '../models/AuthCode';
 import { sendMail } from './mailer';
 
-/** 6-digit email codes: 10 minutes, 5 wrong tries, 3 resends, 6 sends per account per hour (client rules). */
+/** 6-digit email codes: 10 minutes, 3 wrong tries, 3 resends, 6 sends per account per hour (client rules). */
 
 const TTL_MS = 10 * 60_000;
+const TRIES = 3;
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 const newCode = () => String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
 
@@ -17,6 +18,7 @@ type App = 'crm' | 'portal' | 'partner' | 'agent';
 const brand = (app: App) => (app === 'crm' ? 'Vernyr CRM' : 'Vernyr');
 
 function text(app: App, purpose: AuthCodePurpose, code: string) {
+  if (purpose === 'super_login') return { subject: 'Your Vernyr Super Admin login code', text: `Your Super Admin login code is ${code}.\n\nIt is valid for 10 minutes. After it you enter the code of Google Authenticator.\n\nIf you did not try to log in, somebody knows your password: change it now.` };
   return purpose !== 'reset'
     ? { subject: `Your ${brand(app)} verification code`, text: `Your ${brand(app)} verification code is ${code}.\n\nYou need it only for your first login. It is valid for 10 minutes.` }
     : { subject: `Your ${brand(app)} password reset code`, text: `Your password reset code is ${code}.\n\nIt is valid for 10 minutes. If you did not ask for this, ignore this email.` };
@@ -52,12 +54,12 @@ export async function checkCode(otpId: unknown, code: unknown, purpose: AuthCode
   if (typeof otpId !== 'string' || !mongoose.isValidObjectId(otpId)) throw new CodeError(400, expired);
   const row = await AuthCode.findOne({ _id: otpId, used: false, purpose });
   if (!row || row.expiresAt < new Date()) throw new CodeError(400, expired);
-  if (row.attempts >= 5) throw new CodeError(400, 'Too many wrong codes. Please request a new one.');
+  if (row.attempts >= TRIES) throw new CodeError(400, 'Too many wrong codes. Please request a new one.');
   const given = Buffer.from(sha(row._id.toString() + String(code ?? '').trim()));
   const want = Buffer.from(row.codeHash);
   if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) {
     row.attempts += 1; await row.save();
-    throw new CodeError(400, `Wrong code. ${Math.max(0, 5 - row.attempts)} attempt(s) left.`);
+    throw new CodeError(400, `Wrong code. ${Math.max(0, TRIES - row.attempts)} attempt(s) left.`);
   }
   if (!keep) { row.used = true; await row.save(); }
   return row;
@@ -74,7 +76,7 @@ export async function resendCode(otpId: unknown, email: string, app: App) {
   const row = await AuthCode.findOne({ _id: otpId, used: false });
   if (!row) throw new CodeError(400, 'Please start again.');
   if (Date.now() - row.lastSentAt.getTime() < 30_000) throw new CodeError(400, 'Please wait 30 seconds before requesting a new code.');
-  if (row.resends >= 3 || row.attempts >= 5) throw new CodeError(400, 'Too many codes. Please start again.');
+  if (row.resends >= 3 || row.attempts >= TRIES) throw new CodeError(400, 'Too many codes. Please start again.');
   if ((await sentLastHour(row.accountId)) >= 6) throw new CodeError(429, 'Too many codes. Please try again in an hour.');
   const code = newCode();
   row.codeHash = sha(row._id.toString() + code);

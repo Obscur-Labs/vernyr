@@ -3,6 +3,7 @@ import { linkOnConvert, autoInvite } from '../services/portal';
 import { trigger, fire } from '../services/email';
 import { getSetting, setSetting } from '../models/Audit';
 import { pick, record } from '../services/assign';
+import { managerFor } from '../services/students';
 import { fmtDateTime, fmtTime } from '../services/crm';
 import mongoose from 'mongoose';
 import { authenticate, AuthRequest } from '../middleware/auth';
@@ -408,7 +409,7 @@ router.post('/:id/convert', handle(async (req, res) => {
   const s = await Student.create({
     student_code, lead_id: l._id, first_name: l.first_name, last_name: l.last_name, country_code: l.country_code, phone: l.phone, phone_normalised: l.phone_normalised,
     whatsapp: l.is_whatsapp ? l.phone : undefined, email: em, city: l.city, state: l.state, source_id: l.source_id, sub_agent_id: l.sub_agent_id,
-    primary_counsellor_id: counsellor, pinned_notes: l.notes_internal, status: 'Active',
+    primary_counsellor_id: counsellor, manager_id: (oid(req.body?.manager_id) && seesAll(req) && (await User.exists({ _id: oid(req.body.manager_id), role: 'manager', isActive: true })) ? oid(req.body.manager_id)! : await managerFor(counsellor)), pinned_notes: l.notes_internal, status: 'Active',
     prefs: { country_ids: l.interested_countries ?? [], course: l.course_interest, level: l.level, intake_id: l.intake_id, languages: [], aps_needed: null },
     assignment_history: [{ role_type: 'primary', to_user_id: counsellor, reason: `Converted from lead ${l.lead_code}`, changed_by: req.user!.id }],
     created_by: req.user!.id, updated_by: req.user!.id,

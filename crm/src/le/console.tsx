@@ -144,18 +144,13 @@ export function Staff() {
   if (!d) return <Loading err={err} />;
   const edit = (u: Any) => act(async () => {
     const r = await formModal({ title: `Edit ${u.name}`, size: 'lg', values: { ...u, languages: (u.languages || []).join(', '), leave: (u.leave || []).map((x: Any) => `${x.from} to ${x.to}`).join('\n') },
-      fields: [{ k: 'role_id', label: 'Role', type: 'select', noBlank: true, col: 3, opts: d.roles.map((x: Any) => [x.id, x.name] as [string, string]) }, { k: 'branch_id', label: 'Branch', type: 'select', col: 3, opts: d.branches }, { k: 'team_id', label: 'Team', type: 'select', col: 3, opts: d.teams },
+      fields: [{ k: 'role_id', label: 'Role', type: 'select', noBlank: true, col: 3, disabled: !d.super || u.super_admin, help: u.super_admin ? 'The Super Admin is a separate account' : d.super ? undefined : 'Only the Super Admin changes a role', opts: d.roles.map((x: Any) => [x.id, x.name] as [string, string]) }, { k: 'branch_id', label: 'Branch', type: 'select', col: 3, opts: d.branches }, { k: 'team_id', label: 'Team', type: 'select', col: 3, opts: d.teams },
         { k: 'capacity', label: 'Capacity (max active students, 0 = no limit)', type: 'number', col: 3 }, { k: 'countries', label: 'Countries handled', type: 'multi', opts: d.countries }, { k: 'languages', label: 'Languages (comma separated)' },
         { k: 'finance', label: 'Finance permission', type: 'checkbox', col: 2 }, { k: 'discount_approver', label: 'Can approve discounts', type: 'checkbox', col: 2 }, { k: 'partner_manager', label: 'Partner manager', type: 'checkbox', col: 2 },
         ...(d.super ? [{ k: 'signing_authority', label: 'Signing authority', type: 'checkbox' } as Field] : []), { k: 'leave', label: 'Leave periods: one per line as YYYY-MM-DD to YYYY-MM-DD (skipped by auto-assignment)', type: 'textarea' }],
       save: (v) => PUT(`/console/users/${u.id}/profile`, { ...v, languages: String(v.languages || '').split(',').map((x) => x.trim()).filter(Boolean),
         leave: String(v.leave || '').split('\n').map((l) => l.match(/(\d{4}-\d{2}-\d{2})\s*to\s*(\d{4}-\d{2}-\d{2})/)).filter(Boolean).map((m) => ({ from: m![1], to: m![2] })) }) });
     if (r) { toast('Saved', 'ok'); load(); }
-  });
-  const sup = (u: Any) => act(async () => {
-    const on = !u.super_admin;
-    if (!(await confirmBox(on ? 'Make this Admin a Super Admin? Super Admins can change roles, security and bank details.' : 'Remove Super Admin? At least one active Super Admin must remain.'))) return;
-    await POST(`/console/users/${u.id}/super`, { on }); toast('Saved', 'ok'); load();
   });
   return (
     <div className="card"><div className="hd"><h2>Staff users</h2><span className="grow" /><Link className="btn sm" href="/admin/users">Add / deactivate users</Link></div>
@@ -165,7 +160,7 @@ export function Staff() {
             <td><b>{u.name}</b>{u.super_admin ? <> <span className="badge purple">Super Admin</span></> : null}<div className="small muted">{u.email}{u.status !== 'active' ? ' · inactive' : ''}{u.on_leave ? <> · <b>on leave</b></> : null}</div></td><td>{u.role_name}</td>
             <td className="small">{u.branch || '-'}{u.team ? ' / ' + u.team : ''}</td><td className="small">{u.active_load}{u.capacity ? ' / ' + u.capacity : ''}</td>
             <td className="small">{[u.finance && 'Finance', u.discount_approver && 'Discounts', u.partner_manager && 'Partner manager', u.signing_authority && 'Signing'].filter(Boolean).join(', ') || '-'}</td>
-            <td className="nowrap"><button className="btn xs" onClick={edit(u)}>Edit</button>{d.super ? <> <button className="btn xs" onClick={sup(u)}>{u.super_admin ? 'Remove Super Admin' : 'Make Super Admin'}</button></> : null}</td>
+            <td className="nowrap"><button className="btn xs" onClick={edit(u)}>Edit</button></td>
           </tr>
         ))}</tbody></table></div></div>
   );

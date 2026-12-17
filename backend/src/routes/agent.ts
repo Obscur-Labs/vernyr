@@ -3,7 +3,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import type { Types } from 'mongoose';
 import { agentSigned, agentToken, type AgentRequest } from '../middleware/agent';
 import { upload, requireCloudinary } from '../middleware/upload';
-import { AgentCommission, AgentConsent, AgentSignedDocument, CommissionRate, type IAgent } from '../models/Agent';
+import Agent, { AgentCommission, AgentConsent, AgentMessage, AgentSignedDocument, AgentStaff, CommissionRate, MAX_STAFF, STAFF_RIGHTS, type IAgent, type IAgentStaff, type StaffRight } from '../models/Agent';
 import Student from '../models/Student';
 import User from '../models/User';
 import Course from '../models/Course';
@@ -35,6 +35,8 @@ import { readProof, sendPdf } from './invoices';
 import { send as sendMailWithFile } from '../services/mailer';
 import { NO_UPLOAD, appOut, docReason, hit, typeInfo } from './portal';
 import { checkPassword } from './agentAuth';
+import { loginId } from '../services/loginGuard';
+import { managerFor } from '../services/students';
 import { checklistFor, workNames, CLOSED, type Names } from './work';
 
 /** The agent portal API. Every student is loaded by `agent_id`, so another agent's or Vernyr's own student answers 404. */
@@ -58,21 +60,38 @@ async function tell(a: IAgent, type: string, title: string, link: string, to: un
 const studentName = (s: Any) => fullName(s as { first_name?: string });
 
 // ---------- me ----------
+/** Which right opens a notification. Commission, bank, agreement and the general chat have none: they are only the agent's. */
+const newsRight = (link = ''): StaffRight | null => (link.startsWith('/invoices') ? 'invoices' : link.startsWith('/chat?student=') && !link.includes('student=general') ? 'chat'
+  : link.startsWith('/students/') ? (link.includes('tab=documents') ? 'documents' : link.includes('tab=applications') ? 'applications' : 'students') : link.startsWith('/applications') ? 'applications' : null);
+async function newsOf(a: IAgent, p?: IAgentStaff) {
+  const rows = await Notification.find({ userId: a._id }).sort({ createdAt: -1 }).limit(p ? 300 : 60).lean();
+  if (!p) return rows;
+  const seen = p.newsSeenAt ?? p.createdAt;
+  return rows.filter((n) => { const r = newsRight(n.link); return r && p.rights.includes(r); }).slice(0, 60).map((n) => ({ ...n, read: n.createdAt <= seen }));
+}
+const studentChats = { student_id: { $ne: null }, sender: 'staff', read_at: null };
+async function staffOut(a: IAgent, p: IAgentStaff) {
+  const may = (r: StaffRight) => p.rights.includes(r);
+  const [c, chat, invoices, news] = await Promise.all([a.counsellor_id ? User.findById(a.counsellor_id).select('name').lean() : null, may('chat') ? AgentMessage.countDocuments({ agent_id: a._id, ...studentChats }) : 0,
+    may('invoices') ? AgentInvoice.countDocuments({ agent_id: a._id, is_deleted: false, status: 'Unpaid' }) : 0, newsOf(a, p)]);
+  return { id: String(p._id), staff: true, rights: p.rights, code: a.agent_code, name: p.name, company: a.company_name, email: p.email, country_code: p.country_code, phone: p.phone, signed: !!a.signed_at, signed_at: null, new_version: null, details: null, bank: false,
+    counsellor: c ? { name: c.name } : null, unread_chat: chat, invoices_due: invoices, unread_news: news.filter((n) => !n.read).length, idle_min: Number(await getSetting('portal_idle_min')) || 60 };
+}
 async function meOut(a: IAgent) {
   const [invoices, c, unread, news, due] = await Promise.all([AgentInvoice.countDocuments({ agent_id: a._id, is_deleted: false, status: 'Unpaid' }), a.counsellor_id ? User.findById(a.counsellor_id).select('name').lean() : null, A.chatUnread(a._id, 'agent'), Notification.countDocuments({ userId: a._id, read: false }), SIGN.due(a)]);
   return { id: String(a._id), code: a.agent_code, name: a.signatory_name, company: a.company_name, email: a.email, signed: !!a.signed_at, signed_at: a.signed_at ?? null, new_version: due?.again ? due : null, details: SIGN.details(a), country_code: a.country_code, phone: a.phone, bank: !!a.bank,
     counsellor: c ? { name: c.name } : null, unread_chat: unread, invoices_due: invoices, unread_news: news, idle_min: Number(await getSetting('portal_idle_min')) || 60 };
 }
-router.get('/me', h(async (req, res) => res.json(await meOut(req.agent))));
+router.get('/me', h(async (req, res) => res.json(await (req.staff ? staffOut(req.agent, req.staff) : meOut(req.agent)))));
 router.post('/password', h(async (req, res) => {
-  const a = req.agent, b = req.body ?? {};
-  hit(`pw:${a._id}`, 10, 3600e3);
-  if (!(await a.comparePassword(String(b.current ?? '').slice(0, 200)))) throw fieldErr('current', 'The current password is not correct');
-  checkPassword(b, a);
-  a.set({ password: String(b.password), passwordChangedAt: new Date() });
-  await a.save();
-  await A.agentAudit(req, a, 'Update', 'Agent', a._id, 'Password changed');
-  res.json({ ok: true, token: agentToken(a) });
+  const a = req.agent, p = req.staff, me = p ?? a, b = req.body ?? {};
+  hit(`pw:${me._id}`, 10, 3600e3);
+  if (!(await me.comparePassword(String(b.current ?? '').slice(0, 200)))) throw fieldErr('current', 'The current password is not correct');
+  checkPassword(b, p ? { email: p.email, signatory_name: p.name, company_name: a.company_name } : a);
+  me.set({ password: String(b.password), passwordChangedAt: new Date() });
+  await me.save();
+  await A.agentAudit(req, a, 'Update', p ? 'AgentStaff' : 'Agent', me._id, 'Password changed');
+  res.json({ ok: true, token: agentToken(a, p) });
 }));
 
 // ---------- the Agent Declaration & Consent, which accepts the public Agent Constitution ----------
@@ -144,6 +163,61 @@ router.get('/agreement.pdf', h(async (req, res) => {
 
 router.use(agentSigned);
 
+// ---------- the agent's own staff: at most two, made by the agent, signing in with email and password ----------
+const teamOut = (p: IAgentStaff) => ({ id: String(p._id), name: p.name, country_code: p.country_code, phone: p.phone, email: p.email, rights: p.rights, active: p.isActive, locked: !!p.lockedUntil && p.lockedUntil > new Date(), last_login_at: p.lastLoginAt ?? null });
+function readStaff(b: Any) {
+  const errors: Record<string, string> = {};
+  const d = { name: clean(b.name, 100) ?? '', country_code: /^\+\d{1,4}$/.test(String(b.country_code ?? '')) ? String(b.country_code) : '+91', phone: clean(String(b.phone ?? '').replace(/[^\d ]/g, ''), 20) ?? '',
+    email: loginId(b.email, 'email') ?? '', rights: STAFF_RIGHTS.filter((r) => Array.isArray(b.rights) && b.rights.includes(r)) };
+  if (!d.name) errors.name = 'Full name is required';
+  if (d.phone.replace(/\D/g, '').length < 7) errors.phone = 'A valid mobile number is required';
+  if (!d.email) errors.email = 'A valid email is required';
+  if (!d.rights.length) errors.rights = 'Choose at least one';
+  if (Object.keys(errors).length) throw bad('Please fix the highlighted fields', { errors });
+  return d;
+}
+const emailFree = async (email: string, self?: unknown) => { if ((await Agent.exists({ email })) || (await AgentStaff.exists({ email, _id: { $ne: self ?? null } }))) throw fieldErr('email', 'This email is already used. Please choose another one.'); };
+const loadStaff = async (req: AgentRequest) => own(await AgentStaff.findOne({ _id: oid(req.params.sid), agent_id: req.agent._id }));
+router.get('/team', h(async (req, res) => res.json({ max: MAX_STAFF, rows: (await AgentStaff.find({ agent_id: req.agent._id }).sort({ slot: 1 })).map(teamOut) })));
+router.post('/team', h(async (req, res) => {
+  const a = req.agent, b = req.body ?? {};
+  hit(`agent-team:${a._id}`, 30, 3600e3);
+  const full = `You can add at most ${MAX_STAFF} staff members.`;
+  const taken = (await AgentStaff.find({ agent_id: a._id }).select('slot').lean()).map((x) => x.slot);
+  const slot = Array.from({ length: MAX_STAFF }, (_x, i) => i + 1).find((n) => !taken.includes(n));
+  if (!slot) throw bad(full);
+  const d = readStaff(b);
+  await emailFree(d.email);
+  checkPassword(b, { email: d.email, signatory_name: d.name, company_name: a.company_name });
+  let p: IAgentStaff;
+  try { p = await new AgentStaff({ ...d, agent_id: a._id, slot, password: String(b.password) }).save(); } // the unique slot also stops two requests at the same moment
+  catch (e) { if ((e as { code?: number }).code === 11000) throw bad('This email is already used, or two staff members were added already.'); throw e; }
+  await A.agentAudit(req, a, 'Create', 'AgentStaff', p._id, `${p.name} (${p.email})`);
+  await tell(a, 'agent', `Agent ${a.company_name} added a staff member: ${p.name}`, `/agents/${a._id}`);
+  res.json(teamOut(p));
+}));
+router.put('/team/:sid', h(async (req, res) => {
+  const p = await loadStaff(req), d = readStaff(req.body ?? {});
+  await emailFree(d.email, p._id);
+  const active = req.body?.active !== false;
+  p.set({ ...d, isActive: active, ...(d.email !== p.email || !active ? { sessionsEndedAt: new Date() } : {}) }); await p.save();
+  await A.agentAudit(req, req.agent, 'Update', 'AgentStaff', p._id, `${p.name}: ${active ? p.rights.join(', ') : 'switched off'}`);
+  res.json(teamOut(p));
+}));
+router.post('/team/:sid/password', h(async (req, res) => {
+  const p = await loadStaff(req), b = req.body ?? {};
+  checkPassword(b, { email: p.email, signatory_name: p.name, company_name: req.agent.company_name });
+  p.set({ password: String(b.password), passwordChangedAt: new Date() }); await p.save();
+  await A.agentAudit(req, req.agent, 'Update', 'AgentStaff', p._id, `${p.name}: new password`);
+  res.json({ ok: true });
+}));
+router.delete('/team/:sid', h(async (req, res) => {
+  const p = await loadStaff(req);
+  await AgentStaff.deleteOne({ _id: p._id });
+  await A.agentAudit(req, req.agent, 'Delete', 'AgentStaff', p._id, `${p.name} (${p.email})`);
+  res.json({ ok: true });
+}));
+
 // ---------- dashboard, notifications ----------
 const OFFER = ['conditional_offer', 'unconditional_offer', 'offer_accepted'];
 const newsOut = (n: Any) => ({ id: String(n._id), title: n.title, link: n.link, read: n.read, at: n.createdAt });
@@ -157,18 +231,21 @@ router.get('/dashboard', h(async (req, res) => {
     ApplicationRequest.find({ student_id: { $in: ids }, is_deleted: false, status: { $in: REQUEST_OPEN } }).select('status student_id request_code application_code').lean(),
     StudentDocument.find({ student_id: { $in: ids }, is_deleted: false, status: 'Rejected' }).select('student_id document_type_id title rejection_reason rejection_text status').limit(30).lean(),
     AgentCommission.find({ agent_id: req.agent._id, is_deleted: false }).select('currency status amount').lean(),
-    Notification.find({ userId: req.agent._id }).sort({ createdAt: -1 }).limit(8).lean(), workNames()]);
+    newsOf(req.agent, req.staff), workNames()]);
+  const may = (r: StaffRight) => !req.staff || req.staff.rights.includes(r);
   const todo = [
-    ...(req.agent.bank ? [] : [{ text: 'Add your bank details, so that Vernyr can pay your commission', link: '/account' }]),
-    ...unpaid.map((i) => ({ text: `${i.due_date < istDate() ? 'Overdue: pay' : 'Pay'} ${i.invoice_no}, ${INV.inr(i.total)}, due ${fmtDate(i.due_date)}`, link: '/invoices' })),
-    ...requests.filter((r) => r.status === 'Info needed').map((r) => ({ text: `${nm.get(String(r.student_id))}: your counsellor needs more information for ${A.appCode(r)}`, link: `/chat?student=${r.student_id}&app=${r._id}` })),
-    ...rejected.map((d) => ({ text: `${nm.get(String(d.student_id))}: ${d.title || N.name(d.document_type_id)} was not accepted${docReason(d) ? ` (${docReason(d)})` : ''}`, link: `/students/${d.student_id}?tab=documents` })),
+    ...(req.agent.bank || req.staff ? [] : [{ text: 'Add your bank details, so that Vernyr can pay your commission', link: '/account' }]),
+    ...(may('invoices') ? unpaid : []).map((i) => ({ text: `${i.due_date < istDate() ? 'Overdue: pay' : 'Pay'} ${i.invoice_no}, ${INV.inr(i.total)}, due ${fmtDate(i.due_date)}`, link: '/invoices' })),
+    ...(may('chat') ? requests : []).filter((r) => r.status === 'Info needed').map((r) => ({ text: `${nm.get(String(r.student_id))}: your counsellor needs more information for ${A.appCode(r)}`, link: `/chat?student=${r.student_id}&app=${r._id}` })),
+    ...(may('documents') ? rejected : []).map((d) => ({ text: `${nm.get(String(d.student_id))}: ${d.title || N.name(d.document_type_id)} was not accepted${docReason(d) ? ` (${docReason(d)})` : ''}`, link: `/students/${d.student_id}?tab=documents` })),
   ];
   res.json({ students: students.length, in_progress: apps.filter((a) => !CLOSED.includes(a.stage) && a.stage !== 'enrolment_confirmed').length + requests.length, offers: apps.filter((a) => OFFER.includes(a.stage)).length,
-    enrolled: apps.filter((a) => a.stage === 'enrolment_confirmed').length, commission: A.totals(comm as never), todo, news: news.map(newsOut) });
+    enrolled: apps.filter((a) => a.stage === 'enrolment_confirmed').length, commission: req.staff ? null : A.totals(comm as never), todo, news: news.slice(0, 8).map(newsOut) });
 }));
-router.get('/notifications', h(async (req, res) => res.json((await Notification.find({ userId: req.agent._id }).sort({ createdAt: -1 }).limit(60).lean()).map(newsOut))));
+router.get('/notifications', h(async (req, res) => res.json((await newsOf(req.agent, req.staff)).map(newsOut))));
 router.post('/notifications/read', h(async (req, res) => {
+  // staff have their own mark, so the agent still sees what is new
+  if (req.staff) { await AgentStaff.updateOne({ _id: req.staff._id }, { newsSeenAt: new Date() }); res.json({ ok: true }); return; }
   const id = oid(req.body?.id);
   await Notification.updateMany({ userId: req.agent._id, read: false, ...(id ? { _id: id } : {}) }, { read: true });
   res.json({ ok: true });
@@ -216,7 +293,7 @@ router.post('/students', h(async (req, res) => {
   }
   const country = oid(b.country_id) && (await Country.exists({ _id: oid(b.country_id), active: true })) ? [oid(b.country_id)!] : [];
   const s = await new Student({ student_code: await nextCode('S'), first_name: clean(b.first_name, 80), last_name: b.no_surname ? undefined : clean(b.last_name, 80), no_surname: !!b.no_surname, email,
-    country_code: /^\+\d{1,4}$/.test(String(b.country_code ?? '')) ? b.country_code : '+91', phone, phone_normalised: normPhone(phone), city: clean(b.city, 80), agent_id: a._id, primary_counsellor_id: a.counsellor_id, status: 'Active',
+    country_code: /^\+\d{1,4}$/.test(String(b.country_code ?? '')) ? b.country_code : '+91', phone, phone_normalised: normPhone(phone), city: clean(b.city, 80), agent_id: a._id, primary_counsellor_id: a.counsellor_id, manager_id: await managerFor(a.counsellor_id), status: 'Active',
     prefs: { country_ids: country, course: clean(b.course, 150), level: LEVELS.includes(b.level) ? b.level : undefined, intake_id: oid(b.intake_id) ?? undefined, languages: [], aps_needed: null },
     assignment_history: [{ role_type: 'primary', to_user_id: a.counsellor_id, reason: `Added by agent ${a.company_name}` }] }).save();
   await timeline({ student_id: s._id, type: 'stage', description: `Student added by agent ${a.company_name} (${a.agent_code}). The agent confirmed the consent of the student.`, data: { actor_type: 'agent', agent_id: String(a._id), ip: req.ip } });
@@ -372,7 +449,7 @@ router.post('/students/:id/applications', h(async (req, res) => {
   const base = { student_id: s._id, agent_id: a._id };
   const consent = { ...base, request_code, application_code: code, agent_name: a.company_name, signatory_name: a.signatory_name, student_name: studentName(s), university: uni.name, course: course.name, intake: ci.label, statements: STATEMENTS,
     documents: docs.map((d) => { const v = curVer(d); return { document_id: d._id, version_id: v?._id, name: d.title || N.name(d.document_type_id), version_no: v?.version_no, file_name: v?.stored_name, status: d.status }; }),
-    ip: req.ip, user_agent: ua(req), timezone: clean(b.client?.timezone, 60) };
+    sent_by: req.staff ? `${req.staff.name} (${req.staff.email}), staff of the agent` : undefined, ip: req.ip, user_agent: ua(req), timezone: clean(b.client?.timezone, 60) };
   const row = await new AgentConsent({ ...consent, seal: hmac(`agent-consent|${JSON.stringify(consent)}`) }).save();
   let q: IApplicationRequest;
   try {
@@ -486,11 +563,15 @@ router.get('/commission-structure', h(async (_req, res) => res.json((await Commi
 // ---------- invoices ----------
 router.get('/invoices', h(async (req, res) => {
   res.locals.legal = true; // the payee must be the real name on the bank account; agentOut() cleans the rest
-  res.json(await INV.agentOut(req.agent, (link) => QRCode.toDataURL(link, { margin: 1, width: 220 })));
+  const d = await INV.agentOut(req.agent, (link) => QRCode.toDataURL(link, { margin: 1, width: 220 }));
+  // an invoice can be settled from the commission: the staff only see that it is paid
+  if (req.staff) for (const r of d.rows) if (r.paid && /commission/i.test(String(r.paid.mode))) { r.paid.mode = 'Adjusted'; r.receipt_no = null; }
+  res.json(d);
 }));
 const myInvoice = async (req: AgentRequest) => own(await AgentInvoice.findOne({ _id: oid(req.params.id), agent_id: req.agent._id, is_deleted: false, status: { $ne: 'Cancelled' } }));
 router.get('/invoices/:id/:doc(invoice|receipt).pdf', h(async (req, res) => {
   const inv = await myInvoice(req);
+  if (req.staff && req.params.doc === 'receipt' && /commission/i.test(String(inv.payment?.mode))) throw new HttpError(403, 'Please ask your agency for this receipt.');
   if (req.params.doc === 'invoice') sendPdf(res, await INV.pdf(inv), inv.invoice_no); else sendPdf(res, await INV.receipt(inv), String(inv.receipt_no));
 }));
 router.post('/invoices/:id/proof', requireCloudinary, upload.single('receipt'), h(async (req, res) => {
@@ -510,10 +591,11 @@ router.post('/invoices/:id/proof', requireCloudinary, upload.single('receipt'), 
 const filesNeedStorage = (req: Request, res: Response, next: NextFunction) => (String(req.headers['content-type']).startsWith('multipart/') ? requireCloudinary(req, res, next) : next());
 router.get('/chat', h(async (req, res) => {
   const [students, c] = await Promise.all([Student.find(mine(req)).select('first_name middle_name last_name student_code').lean(), req.agent.counsellor_id ? User.findById(req.agent.counsellor_id).select('name').lean() : null]);
-  res.json({ counsellor: c?.name ?? null, threads: await A.chatThreads(req.agent._id, 'agent', students) });
+  res.json({ counsellor: c?.name ?? null, threads: await A.chatThreads(req.agent._id, 'agent', students, !req.staff) });
 }));
 // one thread: a student, or `general`
 router.get('/chat/:student', h(async (req, res) => {
+  if (req.staff && req.params.student === 'general') throw notFound('Chat'); // the general thread is where commission is talked about
   const s = req.params.student === 'general' ? null : await loadStudent(req, req.params.student);
   const c = s?.primary_counsellor_id ?? req.agent.counsellor_id;
   const [messages, apps, u] = await Promise.all([A.chatList(req.agent._id, 'agent', s?._id, req.query.before), s ? A.chatApps(s._id, await workNames()) : [], c ? User.findById(c).select('name').lean() : null]);
@@ -524,14 +606,15 @@ router.post('/chat', filesNeedStorage, upload.array('files', 5), h(async (req, r
   const a = req.agent, b = req.body ?? {};
   hit(`agent-chat:${a._id}`, 60, 60e3);
   const s = b.student_id ? await loadStudent(req, b.student_id) : null;
+  if (req.staff && !s) throw fieldErr('student_id', 'Choose a student');
   const first = !(await A.chatUnread(a._id, 'staff', s?._id ?? null));
-  const m = await A.chatSend(a, { sender: 'agent', name: a.signatory_name || a.company_name }, b, (req.files as Express.Multer.File[]) ?? []);
+  const m = await A.chatSend(a, { sender: 'agent', name: req.staff?.name || a.signatory_name || a.company_name }, b, (req.files as Express.Multer.File[]) ?? []);
   if (first) await tell(a, 'chat', `Agent ${a.company_name}${s ? ` about ${studentName(s)}` : ''}: ${(m.body || 'File').slice(0, 60)}`, s ? `/students/${s._id}/chat` : `/agents/${a._id}?tab=chat`, s?.primary_counsellor_id ?? a.counsellor_id);
   res.json({ id: String(m._id) });
 }));
 router.get('/chat/files/:fid', h(async (req, res) => {
   const f = own(await A.chatFile(req.params.fid));
-  if (f.agentId !== String(req.agent._id)) throw notFound('File');
+  if (f.agentId !== String(req.agent._id) || (req.staff && !f.studentId)) throw notFound('File');
   await A.streamFile(res, f.file, f.file.name, f.file.mime);
 }));
 

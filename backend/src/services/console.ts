@@ -33,17 +33,8 @@ export async function saveRoleOverrides(o: Record<string, Record<string, string[
 }
 export const consoleActions = (role: string, m: string) => overrides?.[role]?.[m] ?? L[DEFAULTS[role]?.[m] ?? '-'];
 
-// ---------- Super Admin: at least one; the first active Admin becomes it ----------
-let superChecked = 0;
-async function ensureSuper() {
-  if (Date.now() - superChecked < 60_000) return;
-  superChecked = Date.now();
-  if (await User.exists({ is_super_admin: true, isActive: true })) return;
-  const first = await User.findOne({ role: 'admin', isActive: true }).sort({ createdAt: 1 });
-  if (first) { first.set({ is_super_admin: true, signing_authority: true, finance: true }); await first.save(); }
-}
+// ---------- Super Admin: a separate account, made only by another Super Admin or in the terminal (npm run bootstrap -- --super). No other account ever becomes one. ----------
 export async function isSuper(req: AuthRequest) {
-  await ensureSuper();
   return !!(await User.findById(req.user!.id).select('is_super_admin').lean())?.is_super_admin;
 }
 export async function can(req: AuthRequest, m: string, action = 'view') {
@@ -87,8 +78,7 @@ export const LIST: Reg[] = [
   N('discount_limit_inr', 'Default discount limit for counsellors (INR)', 'finance', 10000, 0, 1000000, 'CD 9.4'), N('payment_edit_hours', 'Payment edit window (hours)', 'finance', 48, 1, 720, 'CD 9.4'),
   N('audit_years', 'Keep audit log (years, minimum 3)', 'privacy', 3, 3, 20, 'CD 14.5'), N('retention_notifications_days', 'In-app notifications (days)', 'privacy', 180, 30, 3650, 'Admin 14.4'),
   N('retention_deleted_days', 'Deleted student accounts kept (days)', 'privacy', 30, 0, 3650, 'SD 15.5'), N('privacy_sla_days', 'Privacy request SLA (days)', 'privacy', 30, 1, 90, 'Admin 14.2'),
-  T('login_rule', 'Login rule, all portals (fixed): no 2FA; email code only on the first login; forgot password by email code', 'security', 'On', 'Vernyr Nov 2026', { fixed: true }),
-  N('lockout_attempts', 'Lockout after wrong attempts', 'security', 5, 3, 10, 'CD 2'), N('lockout_minutes', 'Lockout minutes', 'security', 15, 5, 60, 'CD 2'),
+  T('login_rule', 'Login rule (fixed): 3 wrong attempts lock the login for 24 hours; staff log in only from a system the Super Admin approved; Super Admin with email code and Google Authenticator', 'security', 'On', 'Vernyr Dec 2026', { fixed: true }),
   B('new_device_alert', 'New device login alert', 'security', 1, 'SD 2'),
 ];
 export const BY = Object.fromEntries(LIST.map((s) => [s.key, s]));

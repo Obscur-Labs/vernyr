@@ -61,11 +61,24 @@ function check(name, pass, detail) {
   results.push({ name, pass, detail });
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
 }
-async function login(identifier, password, app) {
-  const r = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password, app }) });
+async function login(identifier, password, app, extra) {
+  const r = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password, app, ...extra }) });
   const j = await json(r);
   return { status: r.status, token: j && j.token, body: j || {} };
 }
+/** A staff member on a system the Super Admin approved. */
+async function staffLogin(identifier, password, door) {
+  const { LoginDevice } = m('Security');
+  const key = (await login(identifier, password, 'crm', { door })).body.device;
+  const hash = require('crypto').createHash('sha256').update(String(key)).digest('hex');
+  await LoginDevice.updateOne({ key_hash: hash }, { status: 'Approved' });
+  return { ...(await login(identifier, password, 'crm', { door, device: [key] })), key };
+}
+// emails of the suite, newest first: the codes are read from here
+const mails = [];
+const MAILER = require(ROOT + '/src/services/mailer');
+MAILER.send = MAILER.sendMail = async (x) => { mails.unshift(x); return { status: 'Sent' }; };
+const codeFor = (to) => /\b(\d{6})\b/.exec((mails.find((x) => String(x.to).includes(to)) || {}).text || '')?.[1];
 
 async function main() {
   // This suite deletes collections. Never let it point anywhere but its own scratch database.
@@ -109,7 +122,7 @@ async function main() {
   check('GET /auth/me does not leak the bcrypt hash', meBody && !('password' in meBody) && !('password' in (meBody.user || {})));
   const injLogin = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ identifier: { $ne: null }, password: { $ne: null }, app: 'portal' }) });
   check('operator injection in the login body does not sign in', injLogin.status !== 200, 'status ' + injLogin.status);
-  const wrongApp = await login('alice.s', 'Secret#12345', 'crm');
+  const wrongApp = await login('alice.s', 'Secret#12345', 'crm', { door: 'counsellor' });
   check('a student login is refused by the CRM', wrongApp.status !== 200, 'status ' + wrongApp.status);
 
   // ── Cross-student reads through the portal ─────────────────────────────────
@@ -142,7 +155,7 @@ async function main() {
   const pv = previewToken(aliceLogin._id, String(counsellor._id));
   const pvWrite = await api('/api/portal/callback', { method: 'POST', body: '{}' }, pv);
   check('a staff preview token cannot write', pvWrite.status === 403, 'status ' + pvWrite.status);
-  const c = await login('cara.c', 'Secret#12345', 'crm');
+  const c = await staffLogin('cara.c', 'Secret#12345', 'counsellor');
   check('counsellor can sign in', c.status === 200 && !!c.token, 'status ' + c.status);
   const staffOnPortal = await api('/api/portal/me', {}, c.token);
   check('a staff token is refused by the portal API', staffOnPortal.status === 403, 'status ' + staffOnPortal.status);
@@ -280,7 +293,7 @@ async function main() {
   const bankOk = await putBank({ password: 'Secret#12345' });
   const bankRaw = JSON.stringify(await Agent.findById(ag1._id).lean()), bankOut = await (await a1('/bank')).text();
   check('the bank account number is stored encrypted and never sent back in full', bankOk === 200 && !bankRaw.includes('123456789012') && bankOut.includes('9012') && !bankOut.includes('123456789012'), 'status ' + bankOk);
-  const bossLogin = await login('other.c', 'Secret#12345', 'crm');
+  const bossLogin = await staffLogin('other.c', 'Secret#12345', 'counsellor');
   const bankStaff = [(await api(`/api/agents/${ag1._id}/bank`, {}, bossLogin.token)).status, (await api(`/api/agents/${ag1._id}/bank`, {}, c.token)).status];
   check('a counsellor cannot read the bank account of an agent', !!bossLogin.token && bankStaff.every(refused), bankStaff.join(' '));
   const noStudent = []; for (const student_id of [undefined, 'x', String(other2._id), String(bob._id)]) { const r = await api(`/api/agents/${ag1._id}/invoices`, { method: 'POST', body: JSON.stringify({ service_code: 'A', amount: 100, pos_code: '24', student_id }) }, bossLogin.token), j = await json(r); noStudent.push(r.status === 400 && !!j?.errors?.student_id); }
@@ -308,6 +321,122 @@ async function main() {
   check('a student token cannot send an admin email', refused(sMail.status), 'status ' + sMail.status);
   const dev = await api('/api/dev/users', {}, a.token);
   check('dev console is not mounted without ENABLE_DEV_ROUTES', dev.status === 404, 'status ' + dev.status);
+
+  // ── Login security ─────────────────────────────────────────────────────────
+  const { LoginDevice, LoginGuard, LoginRecord } = m('Security');
+  const { AgentStaff } = m('Agent');
+  const TOTP = require(ROOT + '/src/services/totp');
+  const PW = 'Secret#12345', mkUser = (name, role, x) => User.create({ name, username: name.toLowerCase() + '.x', email: name.toLowerCase() + '@staff.example.com', password: PW, role, emailVerifiedAt: verified, ...x });
+  const [adam, mona, lock1, lock2] = [await mkUser('Adam', 'admin'), await mkUser('Mona', 'manager'), await mkUser('Lockone', 'counsellor'), await mkUser('Locktwo', 'counsellor')];
+  const sue = await mkUser('Sue', 'admin', { is_super_admin: true, username: undefined });
+
+  const odd = []; for (const x of ['9800000002', '+919800000002', 'LE-SMOKE-0001', 'A B', '<x>', '', { $ne: null }, ['cara.c'], 12345678]) odd.push((await login(x, PW, 'portal')).status);
+  await PortalAccount.updateOne({ _id: bobLogin._id }, { phone: '9811112222' });
+  const byPhone = await login('9811112222', PW, 'portal');
+  check('only an email or a username is accepted as login ID', odd.every((x) => x === 400 || x === 401) && byPhone.status !== 200 && !byPhone.token, odd.join(' ') + ' / phone ' + byPhone.status);
+  const noApp = [await login('cara.c', PW), await login('cara.c', PW, 'crm')];
+  check('a login without its app or its role is refused', noApp.every((x) => x.status === 400 && !x.token), noApp.map((x) => x.status).join(' '));
+
+  const three = []; for (let i = 0; i < 3; i++) three.push((await login('lockone.x', 'wrong-pass-1', 'crm', { door: 'counsellor' })).status);
+  const fourth = await login('lockone.x', PW, 'crm', { door: 'counsellor' }), byMail = await login('lockone@staff.example.com', PW, 'crm', { door: 'counsellor' });
+  const until = (await User.findById(lock1._id)).lockedUntil, hours = (until - Date.now()) / 3600e3;
+  check('3 wrong passwords lock the login for 24 hours, also for the right password and the email', three.join() === '401,401,423' && fourth.status === 423 && byMail.status === 423 && hours > 23.9 && hours <= 24, `${three.join(' ')} / ${fourth.status} ${byMail.status} / ${hours.toFixed(1)} h`);
+  const race = await Promise.all(Array.from({ length: 9 }, (_x, i) => login('locktwo.x', i === 8 ? PW : 'wrong-pass-' + i, 'crm', { door: 'counsellor' })));
+  check('parallel tries do not get more than 3', race.filter((x) => x.status === 401 || x.status === 423).length === 9 && (await LoginRecord.countDocuments({ account_id: lock2._id, result: 'wrong' })) === 3, race.map((x) => x.status).join(' '));
+  const ghost = []; for (let i = 0; i < 4; i++) ghost.push((await login('nobody.here', 'wrong-pass-1', 'portal')).status);
+  check('an unknown login ID answers like a known one', ghost.join() === '401,401,423,423', ghost.join(' '));
+  const agTries = []; for (const p of ['bad-pass-1', 'bad-pass-2', 'bad-pass-3', PW]) agTries.push((await api('/api/agent/auth/login', { method: 'POST', body: JSON.stringify({ email: 'two@agent.example.com', password: p }) })).status);
+  check('an agent login is locked after 3 wrong passwords', agTries.join() === '401,401,423,423', agTries.join(' '));
+
+  const wrongDoor = []; for (const d of ['admin', 'manager', 'super']) wrongDoor.push(await login('cara.c', PW, 'crm', { door: d, device: [c.key] }));
+  check('a counsellor cannot enter at the door of another role', wrongDoor.every((x) => x.status >= 400 && !x.token), wrongDoor.map((x) => x.status).join(' '));
+  await LoginGuard.deleteMany({});
+  const fresh = await login('mona.x', PW, 'crm', { door: 'manager' }), still = await login('mona.x', PW, 'crm', { door: 'manager', device: [fresh.body.device] }), stolen = await login('mona.x', PW, 'crm', { door: 'manager', device: [c.key] });
+  check('a new system waits for the Super Admin, and the key of another person does not help', [fresh, still, stolen].every((x) => x.status === 403 && !x.token && x.body.code === 'device_pending'), [fresh, still, stolen].map((x) => x.status).join(' '));
+  const oldToken = await api('/api/meta', {}, jwt.sign({ id: String(counsellor._id), role: 'counsellor', name: 'x' }, 'smoke-test-secret'));
+  check('a staff token without an approved system is refused', oldToken.status === 401, 'status ' + oldToken.status);
+
+  const ad = await staffLogin('adam.x', PW, 'admin'), mg = await staffLogin('mona.x', PW, 'manager');
+  const secReads = []; for (const t of [ad.token, mg.token, c.token, a.token]) for (const [method, u] of [['GET', ''], ['GET', '/logins'], ['POST', '/super-admins']]) secReads.push((await api('/api/security' + u, { method, ...(method === 'POST' ? { body: JSON.stringify({ name: 'Evil', email: 'evil@example.com', password: PW }) } : {}) }, t)).status);
+  check('only the Super Admin opens Login security', !!ad.token && !!mg.token && secReads.every(refused), secReads.join(' '));
+  const put = (u, body, t, method = 'PUT') => api(u, { method, body: JSON.stringify(body) }, t).then((r) => r.status);
+  await put('/api/users/' + adam._id, { name: 'Adam', is_super_admin: true, signing_authority: true, role: 'admin' }, ad.token);
+  await put('/api/users/' + counsellor._id, { name: 'Cara', is_super_admin: true, finance: true, role: 'admin' }, c.token);
+  await put('/api/admin/users/' + adam._id, { is_super_admin: true }, ad.token);
+  await put(`/api/console/users/${adam._id}/super`, { on: true }, ad.token, 'POST');
+  const after = await User.find({ _id: { $in: [adam._id, counsellor._id] } }).sort({ name: 1 }).lean();
+  check('nobody turns an account into a Super Admin', after.every((u) => !u.is_super_admin && !u.signing_authority && !u.finance) && after[1].role === 'counsellor', after.map((u) => `${u.role}:${u.is_super_admin}`).join(' '));
+  const roleUp = [await put('/api/admin/users/' + counsellor._id, { role: 'admin' }, ad.token), await put('/api/admin/users/' + counsellor._id, { role: 'manager' }, ad.token), await put(`/api/console/users/${counsellor._id}/profile`, { role_id: 'manager' }, ad.token),
+    await put('/api/admin/users', { name: 'New Admin', username: 'new.admin', mobile: '9800000012', role: 'admin', password: PW }, ad.token, 'POST')];
+  check('an Admin cannot change roles or add an Admin', roleUp.every((x) => x === 400 || x === 403) && (await User.findById(counsellor._id)).role === 'counsellor', roleUp.join(' '));
+  const sueHits = []; for (const [method, u] of [['PUT', ''], ['GET', '/workload'], ['POST', '/deactivate'], ['POST', '/reset-password'], ['POST', '/force-logout'], ['POST', '/unlock'], ['POST', '/activate']])
+    sueHits.push((await api(`/api/admin/users/${sue._id}${u}`, { method, ...(method === 'GET' ? {} : { body: JSON.stringify({ name: 'x', email: 'x@x.com', password: 'Other#12345678' }) }) }, ad.token)).status);
+  sueHits.push(await put('/api/users/' + sue._id, { name: 'x', email: 'x@x.com' }, ad.token), (await api('/api/users/' + sue._id, { method: 'DELETE' }, ad.token)).status, await put(`/api/console/users/${sue._id}/profile`, { role_id: 'counsellor' }, ad.token));
+  const adam2 = await mkUser('Adamtwo', 'admin'), otherAdmin = [await put('/api/users/' + adam2._id, { email: 'adam@staff.example.com2.com' }, ad.token), await put('/api/admin/users/' + adam2._id, { email: 'x@x.com' }, ad.token), await put(`/api/admin/users/${adam2._id}/reset-password`, { password: 'Other#12345678' }, ad.token, 'POST')];
+  check('an Admin cannot take over another Admin', otherAdmin.every((x) => x >= 400 && x < 500) && (await User.findById(adam2._id)).email === 'adamtwo@staff.example.com', otherAdmin.join(' '));
+  const sueNow = await User.findById(sue._id), seen = JSON.stringify(await json(await api('/api/admin/users', {}, ad.token)));
+  check('an Admin cannot see or touch the Super Admin', sueHits.every(refused) && sueNow.isActive && sueNow.email === 'sue@staff.example.com' && !seen.includes('sue@staff'), sueHits.join(' '));
+  const selfUnlock = await api(`/api/admin/users/${lock1._id}/unlock`, { method: 'POST' }, ad.token);
+  check('an Admin cannot open a 24-hour lock', selfUnlock.status === 403, 'status ' + selfUnlock.status);
+
+  // Super Admin: password, email code, Google Authenticator
+  const superPost = async (u, body) => { const r = await api('/api/auth/super/' + u, { method: 'POST', body: JSON.stringify(body) }); return { status: r.status, body: (await json(r)) || {} }; };
+  const normalDoor = await login('sue@staff.example.com', PW, 'crm', { door: 'admin' }), s1 = await login('SUE@staff.example.com', PW, 'crm', { door: 'super' });
+  check('the Super Admin password alone opens nothing', !normalDoor.token && normalDoor.status === 401 && s1.status === 200 && !s1.token && s1.body.superStep === 'email' && !s1.body.setup, `${normalDoor.status} / ${s1.status}`);
+  const viaOtp = await api('/api/auth/otp', { method: 'POST', body: JSON.stringify({ otpId: s1.body.otpId, code: codeFor('sue@') }) });
+  const skip = await superPost('totp', { ticket: s1.body.otpId, code: '000000' }), badCode = await superPost('email', { otpId: s1.body.otpId, code: '00000x' });
+  const s2 = await superPost('email', { otpId: s1.body.otpId, code: codeFor('sue@') });
+  check('the steps cannot be skipped', viaOtp.status >= 400 && skip.status >= 400 && badCode.status >= 400 && s2.status === 200 && !s2.body.token && !!s2.body.setup, [viaOtp.status, skip.status, badCode.status, s2.status].join(' '));
+  const ticketAsToken = await api('/api/meta', {}, s2.body.ticket);
+  const good = () => TOTP.codeAt(s2.body.setup.secret, TOTP.stepNow());
+  const s3 = await superPost('totp', { ticket: s2.body.ticket, code: good() }), replay = await superPost('totp', { ticket: s2.body.ticket, code: good() });
+  check('email code and authenticator together sign the Super Admin in, and a code works once', ticketAsToken.status === 401 && s3.status === 200 && !!s3.body.token && replay.status === 400, [ticketAsToken.status, s3.status, replay.status].join(' '));
+  check('no answer carries the authenticator secret', !/totp_enc|totp_step/.test(JSON.stringify(s3.body) + JSON.stringify(await json(await api('/api/auth/me', {}, s3.body.token)))));
+  const again1 = await login('sue@staff.example.com', PW, 'crm', { door: 'super' }), again2 = await superPost('email', { otpId: again1.body.otpId, code: codeFor('sue@') });
+  check('the authenticator key is shown only at the set-up', again2.status === 200 && !again2.body.setup, 'status ' + again2.status);
+  const halfToken = await api('/api/meta', {}, jwt.sign({ id: String(sue._id), role: 'admin', name: 'Sue', dv: 'x' }, 'smoke-test-secret'));
+  check('a Super Admin token without both codes is refused', halfToken.status === 401, 'status ' + halfToken.status);
+  for (let i = 0; i < 3; i++) await login('sue@staff.example.com', 'wrong-pass-1', 'crm', { door: 'super' });
+  const strangers = await login('sue@staff.example.com', PW, 'crm', { door: 'super' }), known = await login('sue@staff.example.com', PW, 'crm', { door: 'super', device: [s3.body.device] });
+  check('strangers cannot lock the Super Admin out of their own system', strangers.status === 423 && known.status === 200, `${strangers.status} / ${known.status}`);
+
+  const S = s3.body.token, sec = await json(await api('/api/security', {}, S)), pend = sec.devices.find((x) => x.user === 'Mona' && x.status === 'Pending');
+  const okd = await api(`/api/security/devices/${pend.id}/approve`, { method: 'POST' }, S), monaDev = await LoginDevice.findOne({ account_id: mona._id, status: 'Approved' }).sort({ createdAt: -1 });
+  const blocked = await api(`/api/security/devices/${monaDev._id}/block`, { method: 'POST' }, S);
+  await new Promise((r) => setTimeout(r, 1100));
+  const cut = await api('/api/meta', {}, mg.token);
+  check('the Super Admin approves a system, and blocking one ends its sessions', okd.status === 200 && blocked.status === 200 && cut.status === 401, [okd.status, blocked.status, cut.status].join(' '));
+  for (let i = 0; i < 3; i++) await login('lockone.x', 'wrong-pass-1', 'crm', { door: 'counsellor' });
+  const lockRow = (await json(await api('/api/security', {}, S))).locks.find((x) => x.identifier === 'lockone.x');
+  const opened = lockRow && (await api(`/api/security/locks/${lockRow.id}/unlock`, { method: 'POST' }, S)), afterOpen = await login('lockone.x', PW, 'crm', { door: 'counsellor' });
+  check('the Super Admin can open a lock', opened && opened.status === 200 && afterOpen.body.code === 'device_pending', `${opened && opened.status} / ${afterOpen.status}`);
+  const log = await json(await api('/api/security/logins?kind=student', {}, S));
+  check('student logins are recorded with IP and system', log.rows.some((x) => x.name === 'Alice A' && x.result === 'ok' && x.ip && x.device), log.total + ' rows');
+
+  // ── The agent's own staff ──────────────────────────────────────────────────
+  await Agent.updateOne({ _id: ag1._id }, { status: 'Active' });
+  const person = (n, x) => ({ name: 'Staff ' + n, email: `staff${n}@agent.example.com`, country_code: '+91', phone: '98000000' + n, password: 'Agent#Staff2026', confirm: 'Agent#Staff2026', rights: ['students', 'documents', 'applications', 'chat', 'invoices', 'commission', 'bank'], ...x });
+  const team = (body, t = t1) => api('/api/agent/team', { method: 'POST', body: JSON.stringify(body) }, t);
+  const tooMany = [(await team(person(11, { email: 'one@agent.example.com' }))).status, (await team(person(11))).status, (await team(person(12))).status, (await team(person(13))).status];
+  check('an agent adds at most two staff, each with an unused email', tooMany.join() === '400,200,200,400' && (await AgentStaff.countDocuments({ agent_id: ag1._id })) === 2, tooMany.join(' '));
+  const p1 = await AgentStaff.findOne({ email: 'staff11@agent.example.com' });
+  check('commission and bank are not rights an agent can give', p1.rights.length === 5 && !p1.rights.includes('commission') && !p1.rights.includes('bank'), p1.rights.join(' '));
+  const inStaff = await json(await api('/api/agent/auth/login', { method: 'POST', body: JSON.stringify({ email: 'staff11@agent.example.com', password: 'Agent#Staff2026' }) }));
+  const st = (u, method = 'GET', body) => api('/api/agent' + u, { method, ...(body ? { body: JSON.stringify(body) } : {}) }, inStaff.token);
+  const no = []; for (const [u, method, body] of [['/commission'], ['/Commission/'], ['/commission-structure'], [`/commission/${otherCom._id}/file`], ['/bank'], ['/bank', 'PUT', bankBody], ['/agreement'], ['/agreement.pdf'], ['/details', 'PUT', {}], ['/team'], ['/team', 'POST', person(14)], ['/team/' + p1._id, 'PUT', person(11)]]) no.push((await st(u, method, body)).status);
+  check("an agent's staff never reach commission, bank, agreement or the team", !!inStaff.token && no.every((x) => x === 403), no.join(' '));
+  const dash = await json(await st('/dashboard')), general = [(await st('/chat/general')).status, (await st('/chat', 'POST', { body: 'x' })).status], meStaff = await (await st('/me')).text();
+  check('the dashboard, the chat and /me of staff show no commission', dash.commission === null && !/commission|bank details/i.test(JSON.stringify({ ...dash, commission: undefined })) && general.join() === '404,400' && !/signatory|registration/.test(meStaff), general.join(' '));
+  const ownS = (await st('/students/' + own1._id)).status, alien = []; for (const u of agentReads.filter((x) => !x.startsWith('/commission'))) alien.push((await st(u)).status);
+  check("staff open the agent's own students and nobody else's", ownS === 200 && alien.every((x) => x === 404), ownS + ' / ' + alien.join(' '));
+  await a1('/team/' + p1._id, { method: 'PUT', body: JSON.stringify({ ...person(11), rights: ['chat'] }) });
+  const fewer = [(await st('/students/' + own1._id + '/documents')).status, (await st('/applications')).status, (await st('/invoices')).status, (await st('/students', 'POST', {})).status, (await st('/chat')).status];
+  check('rights the agent takes away stop at once', fewer.join() === '403,403,403,403,200', fewer.join(' '));
+  const otherTeam = [(await api('/api/agent/team/' + p1._id, { method: 'DELETE' }, agentToken(ag2))).status, (await api(`/api/agent/team/${p1._id}/password`, { method: 'POST', body: JSON.stringify(person(11)) }, agentToken(ag2))).status];
+  check("an agent cannot touch another agent's staff", otherTeam.every((x) => x === 404), otherTeam.join(' '));
+  await a1('/team/' + p1._id, { method: 'DELETE' });
+  const gone = await st('/me');
+  check('removed staff are logged out at once', gone.status === 401, 'status ' + gone.status);
 
   // ── Signed out by an admin ─────────────────────────────────────────────────
   await PortalAccount.updateOne({ _id: aliceLogin._id }, { sessionsEndedAt: new Date(Date.now() + 5000) });

@@ -16,7 +16,7 @@ type Entry = {
 };
 
 /** Trims proxy prefixes so loopback reads as `127.0.0.1`, not `::ffff:127.0.0.1`. */
-const clientIp = (req: Request) => (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+const clientIp = (req: Request) => (req.ip ?? req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
 
 /**
  * Fire-and-forget: an audit entry must never fail the request that produced it,

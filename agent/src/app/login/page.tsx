@@ -18,7 +18,7 @@ export default function Login() {
       <form onSubmit={submit} noValidate>
         <PhoneLogo />
         <h2>Agent login</h2>
-        <p className="muted" style={{ margin: '0 0 16px' }}>For agents approved by Vernyr.</p>
+        <p className="muted" style={{ margin: '0 0 16px' }}>For agents approved by Vernyr, and their staff.</p>
         <Notice error={error} />
         <div className="f"><label htmlFor="em">Email</label><input id="em" type="email" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></div>
         <PasswordField id="pw1" label="Password" value={password} onChange={setPassword} auto="current-password" />

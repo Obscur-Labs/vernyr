@@ -9,6 +9,7 @@ import { bad, fieldErr, handle, HttpError } from '../services/crm';
 import { sha } from '../services/portal';
 import { issueCode, checkCode, CodeError } from '../services/authCodes';
 import { passwordProblem } from '../services/passwords';
+import { record as recordLogin } from '../services/loginGuard';
 import { record } from '../services/consent';
 import { loadCtx, displayName, notifyStaff, studentTimeline, portalAudit } from '../services/portalCtx';
 
@@ -56,6 +57,7 @@ router.post('/invite/:token/accept', loginLimiter, handle(codeErr(async (req, re
   await notifyStaff(c, 'portal', `${displayName(c)} activated the student portal account`);
   if (su.studentId) await studentTimeline(su.studentId, null, 'profile', 'Student activated the portal account (invite)');
   await portalAudit(Object.assign(req, { su }), 'Create', 'StudentUser', su._id, 'Invite activated');
+  await recordLogin(req, { app: 'portal', kind: 'student', identifier: String(su.email), id: su._id, name: su.name, role: su.role }, 'ok');
   const token = jwt.sign({ id: String(su._id), role: su.role, name: su.name }, env.jwtSecret, { expiresIn: '12h' as SignOptions['expiresIn'] });
   res.json({ token, user: su, studentId: su.studentId ? String(su.studentId) : null });
 })));

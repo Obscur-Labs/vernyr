@@ -22,20 +22,20 @@ function Students() {
   const me = useMeta((s) => s.me)!;
   const lv = useRef<ListHandle>(null);
   const [sel, setSel] = useState<string[]>([]);
-  const [to, setTo] = useState('');
+  const [to, setTo] = useState(''), [boss, setBoss] = useState('');
   const [agents, setAgents] = useState<[string, string][]>([]);
   useEffect(() => { GET('/agents').then((d) => setAgents(d.rows.filter((a: Row) => a.students).map((a: Row) => [a.id, a.company_name]))).catch(() => {}); }, []);
-  const [f, setF] = useState<Record<string, string>>(() => Object.fromEntries(['q', 'status', 'stage', 'country', 'intake', 'source', 'counsellor', 'agent', 'created_from', 'updated_from'].map((k) => [k, q.get(k) ?? ''])));
+  const [f, setF] = useState<Record<string, string>>(() => Object.fromEntries(['q', 'status', 'stage', 'country', 'intake', 'source', 'counsellor', 'manager', 'agent', 'created_from', 'updated_from'].map((k) => [k, q.get(k) ?? ''])));
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
   const transfer = async () => {
-    if (!to) { toast('Choose a counsellor', 'err'); return; }
+    if (!to && !boss) { toast('Choose a counsellor or a manager', 'err'); return; }
     const r = await formModal<{ transferred: number }>({
-      title: `Transfer ${sel.length} student(s) to ${M.user(to)?.name}`, size: 'sm', values: { transfer_tasks: true },
+      title: `${sel.length} student(s): ${[to && `counsellor ${M.user(to)?.name}`, boss && `manager ${M.user(boss)?.name}`].filter(Boolean).join(', ')}`, size: 'sm', values: { transfer_tasks: true },
       fields: [{ k: 'reason', label: 'Reason', type: 'textarea', req: true, col: 6 }, { k: 'transfer_tasks', label: 'Also transfer open tasks', type: 'checkbox', col: 6 }],
       intro: <p className="small muted" style={{ marginTop: 0 }}>Old and new counsellors are notified and each student gets email E20 (if On).</p>,
-      save: (v) => POST('/students/bulk-transfer', { ids: sel, to_user_id: to, ...v }),
+      save: (v) => POST('/students/bulk-transfer', { ids: sel, to_user_id: to || undefined, manager_id: boss || undefined, ...v }),
     });
-    if (r) { toast(`${r.transferred} student(s) transferred`, 'ok'); lv.current?.clearSelection(); setSel([]); lv.current?.reload(); }
+    if (r) { toast(`${r.transferred} student(s) assigned`, 'ok'); setTo(''); setBoss(''); lv.current?.clearSelection(); setSel([]); lv.current?.reload(); }
   };
   return (
     <>
@@ -46,8 +46,9 @@ function Students() {
       </div>
       {sel.length ? (
         <div className="card" style={{ marginBottom: 10 }}><div className="bd row"><b>{sel.length}</b> selected<span className="grow" />
-          <select className="input" style={{ width: 220 }} value={to} onChange={(e) => setTo(e.target.value)}><option value="">Transfer to counsellor...</option><Options list={M.users(['counsellor', 'admin']).map((u) => [u.id, u.name] as [string, string])} /></select>
-          <button className="btn sm primary" onClick={transfer}>Transfer</button></div></div>
+          <select className="input" style={{ width: 220 }} value={to} onChange={(e) => setTo(e.target.value)}><option value="">Counsellor...</option><Options list={M.users(['counsellor', 'admin']).map((u) => [u.id, u.name] as [string, string])} /></select>
+          <select className="input" style={{ width: 200 }} value={boss} onChange={(e) => setBoss(e.target.value)}><option value="">Manager...</option><Options list={M.users(['manager']).map((u) => [u.id, u.name] as [string, string])} /></select>
+          <button className="btn sm primary" onClick={transfer}>Assign</button></div></div>
       ) : null}
       <ListView<Row>
         ref={lv} listKey="students" sort="updated_at" dir="desc" selectable={M.admin()} onSelect={setSel} filters={f} setFilters={(v) => setF((s) => ({ ...s, ...v }))}
@@ -60,6 +61,7 @@ function Students() {
           <select value={f.intake} onChange={set('intake')}><option value="">All intakes</option><Options list={M.intakes(true)} /></select>
           <select value={f.source} onChange={set('source')}><option value="">All sources</option><Options list={M.list('lead_source', true)} /></select>
           {M.admin() ? <select value={f.counsellor} onChange={set('counsellor')}><option value="">All counsellors</option><Options list={M.users().map((u) => [u.id, u.name] as [string, string])} /></select> : null}
+          {M.admin() || me.role === 'manager' ? <select value={f.manager} onChange={set('manager')}><option value="">All managers</option>{me.role === 'manager' ? <option value={me.id}>My students (I am the manager)</option> : null}<option value="none">Without manager</option><Options list={M.users(['manager']).filter((u) => u.id !== me.id).map((u) => [u.id, u.name] as [string, string])} /></select> : null}
           <select value={f.agent} onChange={set('agent')}><option value="">With or without agent</option><option value="any">From any agent</option><option value="none">Without agent</option><Options list={agents} /></select>
           <input type="date" title="Created from" value={f.created_from} onChange={set('created_from')} />
           <input type="date" title="Updated since" value={f.updated_from} onChange={set('updated_from')} />
@@ -71,7 +73,7 @@ function Students() {
           { k: 'phone', label: 'Phone', render: (r) => <><span className="nowrap">{r.phone}</span>{r.whatsapp ? <span className="wa">WA</span> : null}</> },
           { k: 'email', label: 'Email', sort: 'email' }, { k: 'passport', label: 'Passport', render: (r) => <span className="mono">{r.passport || '-'}</span> },
           { k: 'stage', label: 'Stage', render: (r) => <span className="badge blue">{r.stage}</span> }, { k: 'countries', label: 'Country' }, { k: 'intake', label: 'Intake' },
-          { k: 'status', label: 'Status', sort: 'status', render: (r) => <StatusBadge s={r.status} /> }, { k: 'counsellor', label: 'Counsellor', sort: 'counsellor' },
+          { k: 'status', label: 'Status', sort: 'status', render: (r) => <StatusBadge s={r.status} /> }, { k: 'counsellor', label: 'Counsellor', sort: 'counsellor' }, { k: 'manager', label: 'Manager' },
           { k: 'source', label: 'Source', hide: true }, { k: 'city', label: 'City', hide: true, sort: 'city' },
           { k: 'updated_at', label: 'Last updated', sort: 'updated_at', render: (r) => ago(r.updated_at) },
         ]}

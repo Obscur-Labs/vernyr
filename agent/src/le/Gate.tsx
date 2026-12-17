@@ -28,7 +28,8 @@ function useRead(ref: React.RefObject<HTMLDivElement | null>) {
 }
 
 function Details({ me, next, onLater }: { me: AMe; next: () => void; onLater?: () => void }) {
-  const [v, setV] = useState<Vals>({ company_name: me.details.company, country_code: me.country_code, phone: me.phone, registration_no: me.details.registration, address: me.details.address, signatory_name: me.details.signatory, designation: me.details.designation });
+  const o = me.details!; // only the agent signs, never the staff
+  const [v, setV] = useState<Vals>({ company_name: o.company, country_code: me.country_code, phone: me.phone, registration_no: o.registration, address: o.address, signatory_name: o.signatory, designation: o.designation });
   const [err, setErr] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true); setErr({});

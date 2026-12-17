@@ -670,7 +670,7 @@ router.post('/admin/student-accounts/:id/:action(lock|unlock|force-logout)', han
     if (su.studentId) await Student.updateOne({ _id: su.studentId }, { portal_status: 'Locked' });
   }
   if (action === 'unlock') {
-    su.set({ status: 'Active', lockReason: undefined, lockedUntil: undefined, isActive: true, failedLogins: 0 });
+    su.set({ status: 'Active', lockReason: undefined, isActive: true });
     if (su.studentId) await Student.updateOne({ _id: su.studentId }, { portal_status: 'Active' });
   }
   // a session issued before passwordChangedAt is refused by authenticate

@@ -19,7 +19,8 @@ import {
   HttpError, bad, fieldErr, handle, need, isAdmin, seesAll, oid, sid, clean, num, normPhone, isEmail, escRx,
   istDate, istDayStart, addDays, timeline, userNames, nameIn, encrypt, hmac, maskPassport, validPassport, fullName,
 } from '../services/crm';
-import { loadStudent, studentScope, passportOf, overallStage, academicSummary, header, mmyyyy } from '../services/students';
+import { notify } from '../services/tasks';
+import { loadStudent, managerFor, studentScope, passportOf, overallStage, academicSummary, header, mmyyyy } from '../services/students';
 
 /** The client's Student profile (legacy/server/routes/students.js, Section 5): profile tabs, transfer, timeline, comments. */
 const router = Router();
@@ -38,6 +39,8 @@ router.get('/', handle(async (req, res) => {
   const and: Record<string, unknown>[] = [{ is_deleted: false }, studentScope(req)];
   and.push(q.status ? { status: { $in: q.status.split(',') } } : { status: { $ne: 'Archived' } });
   if (oid(q.counsellor) && isAdmin(req)) and.push({ primary_counsellor_id: oid(q.counsellor) });
+  if (oid(q.manager) && seesAll(req)) and.push({ manager_id: oid(q.manager) });
+  if (q.manager === 'none' && seesAll(req)) and.push({ manager_id: null });
   if (q.agent) and.push({ agent_id: q.agent === 'any' ? { $ne: null } : q.agent === 'none' ? null : oid(q.agent) ?? { $in: [] } });
   if (oid(q.source)) and.push({ source_id: oid(q.source) });
   if (oid(q.intake)) and.push({ 'prefs.intake_id': oid(q.intake) });
@@ -68,7 +71,7 @@ router.get('/', handle(async (req, res) => {
     rows: await Promise.all(rows.map(async (s) => ({
       id: String(s._id), student_code: s.student_code, name: fullName(s), phone: `${s.country_code || ''} ${s.phone || ''}`.trim(), whatsapp: !!s.whatsapp, email: s.email,
       passport: maskPassport(passportOf(s)), stage: await overallStage(s._id as mongoose.Types.ObjectId), status: s.status, counsellor: nameIn(names, s.primary_counsellor_id),
-      primary_counsellor_id: sid(s.primary_counsellor_id), city: s.city, intake: by(intakes, s.prefs?.intake_id),
+      primary_counsellor_id: sid(s.primary_counsellor_id), manager: nameIn(names, s.manager_id), city: s.city, intake: by(intakes, s.prefs?.intake_id),
       countries: (s.prefs?.country_ids ?? []).map((c) => by(countries, c)).filter(Boolean).join(', '),
       updated_at: s.updatedAt, created_at: s.createdAt, source: by(sources, s.source_id),
       agent: agents.find((a) => String(a._id) === String(s.agent_id))?.company_name ?? '', agent_id: sid(s.agent_id),
@@ -388,7 +391,7 @@ async function transfer(req: AuthRequest, s: IStudent, toUser: string, reason?: 
   if (!(await User.exists({ _id: to, isActive: true }))) throw bad('Select an active user');
   const names = await userNames();
   await Student.updateOne({ _id: s._id }, {
-    primary_counsellor_id: to, updated_by: req.user!.id,
+    primary_counsellor_id: to, updated_by: req.user!.id, ...(s.manager_id ? {} : { manager_id: await managerFor(to) }),
     $push: { assignment_history: { role_type: 'primary', from_user_id: from, to_user_id: to, reason: clean(reason, 300), changed_by: req.user!.id } },
   });
   await col('applications').updateMany({ student_id: s._id, is_deleted: { $ne: true } }, { $set: { handled_by: to } });
@@ -398,21 +401,44 @@ async function transfer(req: AuthRequest, s: IStudent, toUser: string, reason?: 
   // notifications to both counsellors, the portal chat line and the E20 email arrive with Notifications / email / portal (PORTING.md)
   return true;
 }
+/** The manager next to the counsellor: sees how the counsellor works on this student. */
+async function setManager(req: AuthRequest, s: IStudent, managerId: unknown, reason?: string) {
+  const to = oid(managerId);
+  if (!to) return false;
+  const now = await Student.findById(s._id).select('manager_id').lean();
+  if (String(now?.manager_id ?? '') === String(to)) return false;
+  const m = await User.findOne({ _id: to, role: 'manager', isActive: true }).select('name').lean();
+  if (!m) throw fieldErr('manager_id', 'Select an active manager');
+  await Student.updateOne({ _id: s._id }, { manager_id: to, updated_by: req.user!.id, $push: { assignment_history: { role_type: 'manager', from_user_id: now?.manager_id, to_user_id: to, reason: clean(reason, 300), changed_by: req.user!.id } } });
+  await timeline({ student_id: s._id, type: 'profile', description: `Manager: ${m.name}${reason ? ` (${reason})` : ''}`, user_id: req.user!.id });
+  return true;
+}
 router.post('/:id/transfer', handle(async (req, res) => {
   need(req, 'assign', 'edit');
   const s = await loadStudent(req, req.params.id);
-  if (!req.body?.to_user_id) throw fieldErr('to_user_id', 'Select the new counsellor');
+  const { to_user_id, manager_id } = req.body ?? {};
+  if (!to_user_id && !manager_id) throw fieldErr('to_user_id', 'Select the counsellor or the manager');
   if (!clean(req.body.reason)) throw fieldErr('reason', 'Reason is required');
-  await transfer(req, s, req.body.to_user_id, req.body.reason, req.body.transfer_tasks !== false);
+  const managed = await setManager(req, s, manager_id, req.body.reason);
+  if (managed && String(manager_id) !== req.user!.id) await notify(oid(manager_id), 'assigned', `You are the manager of ${fullName(s)} (${s.student_code})`, `/students/${s._id}`);
+  if (to_user_id) await transfer(req, s, to_user_id, req.body.reason, req.body.transfer_tasks !== false);
   res.json({ ok: true });
 }));
 router.post('/bulk-transfer', handle(async (req, res) => {
   need(req, 'assign', 'edit');
-  const { ids = [], to_user_id, reason, transfer_tasks = true } = req.body ?? {};
-  if (!to_user_id) throw fieldErr('to_user_id', 'Select the new user');
+  const { ids = [], to_user_id, manager_id, reason, transfer_tasks = true } = req.body ?? {};
+  if (!to_user_id && !manager_id) throw fieldErr('to_user_id', 'Select the counsellor or the manager');
   if (!clean(reason)) throw fieldErr('reason', 'Reason is required');
   let n = 0;
-  for (const id of ids as string[]) { const s = oid(id) && (await Student.findOne({ _id: oid(id), is_deleted: false })); if (s && (await transfer(req, s, to_user_id, reason, transfer_tasks))) n++; }
+  let managed = 0;
+  for (const id of ids as string[]) {
+    const s = oid(id) && (await Student.findOne({ _id: oid(id), is_deleted: false }));
+    if (!s) continue;
+    const m = await setManager(req, s, manager_id, reason), c = !!to_user_id && (await transfer(req, s, to_user_id, reason, transfer_tasks));
+    if (m) managed++;
+    if (m || c) n++;
+  }
+  if (managed && String(manager_id) !== req.user!.id) await notify(oid(manager_id), 'assigned', `You are now the manager of ${managed} student(s)`, `/students?manager=${manager_id}`);
   res.json({ transferred: n });
 }));
 router.post('/:id/pause-emails', handle(async (req, res) => {

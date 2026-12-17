@@ -10,6 +10,10 @@ export interface AuthRequest extends Request {
   principal?: Principal;
 }
 
+/** Staff tokens carry the approved system they were issued to (`dv`), a Super Admin's also the two codes (`sa`). Tokens without it are from before this rule. */
+export type StaffClaims = { dv?: string; sa?: boolean };
+export const staffTokenOk = (p: Pick<Principal, 'kind' | 'isSuper'>, t: StaffClaims) => p.kind !== 'staff' || (!!t.dv && (!p.isSuper || t.sa === true));
+
 /** Verifies the token, then loads the caller's live record. */
 export async function authenticate(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   const token = req.headers.authorization?.split(' ')[1];
@@ -18,7 +22,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     return;
   }
 
-  let decoded: { id: string; role: string; name: string; iat?: number };
+  let decoded: { id: string; role: string; name: string; iat?: number } & StaffClaims;
   try {
     decoded = jwt.verify(token, env.jwtSecret) as typeof decoded;
   } catch {
@@ -32,6 +36,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       res.status(401).json({ message: 'Account no longer exists' });
       return;
     }
+    if (!staffTokenOk(principal, decoded)) { res.status(401).json({ message: 'Please log in again.' }); return; }
     // a password reset ends every session signed in before it
     if (principal.passwordChangedAt && (decoded.iat ?? 0) * 1000 < new Date(principal.passwordChangedAt).getTime() - 1000) {
       res.status(401).json({ message: 'Your password was changed. Please sign in again.' });

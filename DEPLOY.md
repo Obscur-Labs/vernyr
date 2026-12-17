@@ -67,7 +67,17 @@ Leave Framework, Install and Build on their defaults; each app's `vercel.json` o
 > The existing student project was pointed at `student/`. That folder is now `portal/`:
 > Vercel > that project > Settings > Build & Deployment > Root Directory > `portal`.
 
-### 5. CRM Admins (once, then whenever you need another)
+### 5. The Super Admin (before the first staff login)
+
+```
+npm run bootstrap -- --live --super
+```
+
+Staff log in only from systems the Super Admin approved, so without this account nobody gets into the CRM. The Super Admin signs in on `crm.vernyr.com/super`: email and password, the code from the email, then Google Authenticator (the QR code is shown at the first login). Lost phone: `npm run bootstrap -- --live --reset` with the email sets a new password and clears the authenticator.
+
+Deploy the backend and the CRM together: an old CRM page cannot log in to the new backend. After the deploy every staff member logs in again and waits once for the approval.
+
+### 6. CRM Admins (once, then whenever you need another)
 
 From your machine, in any terminal:
 

@@ -86,7 +86,7 @@ export default function Chat() {
   const open = params.get('student') ?? '';
   // a computer opens the newest chat at once, a phone shows the list first
   useEffect(() => {
-    if (d && !open && !phone) router.replace(`/chat?student=${key([...d.threads].sort((a: Any, b: Any) => String(b.last_at ?? '').localeCompare(String(a.last_at ?? '')))[0])}`);
+    if (d?.threads.length && !open && !phone) router.replace(`/chat?student=${key([...d.threads].sort((a: Any, b: Any) => String(b.last_at ?? '').localeCompare(String(a.last_at ?? '')))[0])}`);
   }, [d, open, phone, router]);
   if (!d) return <div className="empty">Loading...</div>;
   const list = d.threads.filter((t: Any) => `${t.name} ${t.code ?? ''}`.toLowerCase().includes(q.toLowerCase().trim()));
