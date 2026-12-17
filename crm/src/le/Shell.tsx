@@ -6,6 +6,7 @@ import { loginPath } from '@/lib/api';
 import { notFound, usePathname, useRouter } from 'next/navigation';
 import '@/styles/le-fonts.css';
 import '@/styles/le-ui.css';
+import '@/styles/le-course.css';
 import '@/styles/le-app.css';
 import { useAuthStore } from '@/stores/authStore';
 import { Icon } from './Icon';

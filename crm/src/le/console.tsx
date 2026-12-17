@@ -376,7 +376,7 @@ export function CatalogueQuality() {
       {d.old_verified.length && can('catalogue', 'edit') ? <div style={{ margin: '-6px 0 12px' }}><button className="btn sm" onClick={verify}>Mark selected as verified today</button></div> : null}
       <Sec title="Forbidden fee words in fee notes" rows={d.fee_words} cols={['Course', 'University']} render={(x, i) => <tr key={i}><td>{x.name}</td><td>{x.university}</td></tr>} />
       <Sec title="Duplicate courses (same university, name, level)" rows={d.duplicates} cols={['University', 'Course', 'Level', 'Count']} render={(x, i) => <tr key={i}><td>{x.university}</td><td>{x.name}</td><td>{x.level || ''}</td><td>{x.n}</td></tr>} />
-      <Sec title="Deadline passed but intake still open" rows={d.passed_open} cols={['Course', 'University', 'Deadline']} render={(x, i) => <tr key={i}><td>{x.course}</td><td>{x.university}</td><td>{fmtDate(x.deadline)}</td></tr>} />
+      <Sec title="Deadline moved to the next year: check the new date" rows={d.passed_open} cols={['Course', 'University', 'Last deadline']} render={(x, i) => <tr key={i}><td>{x.course}</td><td>{x.university}</td><td>{fmtDate(x.deadline)}</td></tr>} />
     </>
   );
 }

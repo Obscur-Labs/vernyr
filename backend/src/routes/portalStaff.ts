@@ -8,7 +8,8 @@ import Lead, { type ILead } from '../models/Lead';
 import PortalAccount from '../models/PortalAccount';
 import Agent, { AgentConsent } from '../models/Agent';
 import Task from '../models/Task';
-import Course from '../models/Course';
+import Course, { type ICourse } from '../models/Course';
+import { intakesOf } from '../services/catalogue';
 import University from '../models/University';
 import { MasterItem } from '../models/Master';
 import { Application, Shortlist, StudentDocument, VisaCase } from '../models/Work';
@@ -483,7 +484,7 @@ router.post('/students/:id/saved-courses/:cid/add', handle(async (req, res) => {
   const uni = await University.findById(c.university_id).lean();
   const intake = oid(req.body?.intake_id) ?? s.prefs?.intake_id;
   if (!intake) throw fieldErr('intake_id', 'Choose the intake');
-  const ci = (c.intakes ?? []).find((i) => String(i.intake_id) === String(intake));
+  const ci = (await intakesOf(c as unknown as ICourse)).find((i) => i.intake_id === String(intake));
   const sl = await Shortlist.create({ student_id: s._id, country_id: uni?.country_id, university_id: c.university_id, course_id: c._id, level: c.level || 'Master', intake_id: intake, tuition_fee: c.tuition_fee,
     currency: c.currency, application_fee: c.application_fee, deadline: ci?.deadline, course_link: c.course_link, language: c.language, status: 'Student agreed', student_response: 'Accepted',
     student_response_at: new Date(), shared_at: new Date(), created_by: req.user!.id });

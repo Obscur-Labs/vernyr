@@ -19,16 +19,21 @@ const day = (s: unknown) => (s ? String(s).slice(0, 10) : '');
 const fail = (setErr: (e: Record<string, string>) => void) => (e: unknown) => { if (e instanceof ApiError && e.data.errors) setErr(e.data.errors); showError(e); };
 
 // ---------- shared row editors: intakes and English tests ----------
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((m, i) => [String(i + 1), m] as [string, string]);
+const dated = (rows: Any[]) => (rows.length ? rows.map((i) => ({ month: i.month, open_date: day(i.open_date), deadline: day(i.deadline), deadline_note: i.deadline_note ?? '', was: i.moved || i.expected ? day(i.deadline) : '' })) : [{}]);
+const sendIntakes = (rows: Any[]) => rows.filter((i) => i.month).map(({ month, open_date, deadline, deadline_note }) => ({ month: Number(month), open_date, deadline, deadline_note }));
 function IntakeRows({ rows, set }: { rows: Any[]; set: (r: Any[]) => void }) {
   const ch = (n: number, k: string, v: unknown) => set(rows.map((r, i) => (i === n ? { ...r, [k]: v } : r)));
   return <>
+    <p className="small muted" style={{ margin: '0 0 8px' }}>Choose only the month: the year moves on by itself every year. Opening date and deadline are optional; students see a deadline only when you fill it.</p>
     {rows.map((i, n) => (
       <div key={n} className="row" style={{ marginBottom: 6, flexWrap: 'wrap' }}>
-        <select className="input" style={{ width: 150 }} value={String(i.intake_id ?? '')} onChange={(e) => ch(n, 'intake_id', e.target.value)}><option value="">Intake...</option><Options list={M.intakes(true)} /></select>
+        <select className="input" style={{ width: 150 }} aria-label="Intake month" value={String(i.month ?? '')} onChange={(e) => ch(n, 'month', e.target.value)}><option value="">Month...</option><Options list={MONTHS} /></select>
         <label className="small">Opens <input type="date" className="input" style={{ width: 160 }} value={day(i.open_date)} onChange={(e) => ch(n, 'open_date', e.target.value)} /></label>
         <label className="small">Deadline <input type="date" className="input" style={{ width: 160 }} value={day(i.deadline)} onChange={(e) => ch(n, 'deadline', e.target.value)} /></label>
         <input className="input" style={{ width: 200 }} placeholder="Note (e.g. Round 1)" value={i.deadline_note ?? ''} onChange={(e) => ch(n, 'deadline_note', e.target.value)} />
         <button type="button" className="btn xs danger" aria-label="Remove" onClick={() => set(rows.filter((_, j) => j !== n))}>✕</button>
+        {i.was && i.was === i.deadline ? <span className="small days-orange">Moved on from last year: check the date</span> : null}
       </div>
     ))}
     <button type="button" className="btn xs" onClick={() => set([...rows, {}])}>+ Intake</button>
@@ -51,7 +56,8 @@ function EnglishRows({ rows, set }: { rows: Any[]; set: (r: Any[]) => void }) {
   </>;
 }
 const ACADEMIC: Field[] = [{ k: 'required_level', label: 'Required previous level', type: 'select', opts: ['12th', 'Bachelor', 'Master'], col: 2 }, { k: 'min_percent', label: 'Minimum %', type: 'number', col: 1 },
-  { k: 'max_backlogs', label: 'Max backlogs', type: 'number', col: 1 }, { k: 'min_work_months', label: 'Work exp. (months)', type: 'number', col: 1 }, { k: 'entrance_test', label: 'Entrance test', type: 'select', opts: ['none', 'GMAT', 'GRE', 'SAT'], col: 1 }];
+  { k: 'max_backlogs', label: 'Max backlogs', type: 'number', col: 1 }, { k: 'min_work_months', label: 'Work exp. (months)', type: 'number', col: 1 }, { k: 'entrance_test', label: 'Entrance test', type: 'select', opts: ['none', 'GMAT', 'GRE', 'SAT'], col: 1 },
+  { k: 'three_year_ok', label: '3-year bachelor accepted (Master / MBA)', type: 'checkbox', col: 3 }];
 
 // after a publish: how many went live, and the ones that stayed Draft with what is missing
 function publishResult(r: Any, word = 'Published') {
@@ -72,12 +78,12 @@ function UniSettings({ id, close, done }: { id: string; close: () => void; done:
   useEffect(() => {
     GET(`/admin/catalogue/universities/${id}/settings`).then((x) => {
       const s = x.settings; setD(x); setV(s); setAc(s.academic ?? {});
-      setIntakes(s.intakes.length ? s.intakes.map((i: Any) => ({ ...i })) : [{}]); setEnglish(s.english.length ? s.english.map((e: Any) => ({ ...e })) : [{ test_type: 'IELTS' }]);
+      setIntakes(dated(s.intakes)); setEnglish(s.english.length ? s.english.map((e: Any) => ({ ...e })) : [{ test_type: 'IELTS' }]);
     }).catch((e) => { showError(e); close(); });
   }, [id, close]);
   const save = async () => {
     setErr({});
-    try { const r = await PUT(`/admin/catalogue/universities/${id}/settings`, { application_fee: v.application_fee, application_fee_currency: v.application_fee_currency, currency: v.currency, language: v.language, intakes: intakes.filter((i) => i.intake_id), english, academic: ac });
+    try { const r = await PUT(`/admin/catalogue/universities/${id}/settings`, { application_fee: v.application_fee, application_fee_currency: v.application_fee_currency, currency: v.currency, language: v.language, intakes: sendIntakes(intakes), english, academic: ac });
       toast(`Saved. Applied to ${r.applied_to} course(s).`, 'ok'); close(); done(); } catch (e) { fail(setErr)(e); }
   };
   return (
@@ -87,7 +93,7 @@ function UniSettings({ id, close, done }: { id: string; close: () => void; done:
         <p className="small muted" style={{ marginTop: 0 }}>Set once, used by every course of this university ({d.courses.length} course(s); {d.courses.filter((c: Any) => !c.own_intakes).length} follow these intakes). A course can still have its own values in its course form.</p>
         <FormGrid fields={[{ k: 'application_fee', label: 'Application fee (0 = free)', type: 'number', col: 2 }, { k: 'application_fee_currency', label: 'App fee currency', type: 'select', noBlank: true, opts: CUR, col: 1 },
           { k: 'currency', label: 'Tuition currency (default)', type: 'select', opts: CUR, col: 1 }, { k: 'language', label: 'Language (default)', type: 'select', opts: LANG, col: 2 }]} vals={v} set={(k, x) => setV((o) => ({ ...o, [k]: x }))} errors={err} />
-        <h3 style={{ margin: '16px 0 6px' }}>Intakes: application opens and deadline</h3><IntakeRows rows={intakes} set={setIntakes} />
+        <h3 style={{ margin: '16px 0 6px' }}>Intakes and deadlines (for all courses)</h3><IntakeRows rows={intakes} set={setIntakes} />
         <h3 style={{ margin: '16px 0 6px' }}>English tests</h3><EnglishRows rows={english} set={setEnglish} />
         <h3 style={{ margin: '16px 0 6px' }}>Minimum academic requirement</h3><FormGrid fields={ACADEMIC} vals={ac} set={(k, x) => setAc((o) => ({ ...o, [k]: x }))} />
       </>}
@@ -127,11 +133,53 @@ function UniUpload({ u, close, done }: { u: Any; close: () => void; done: () => 
   );
 }
 
+// one Excel for many universities and their courses
+const SHOWN = 300;
+function BulkUpload({ close, done }: { close: () => void; done: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [pub, setPub] = useState(true);
+  const [r, setR] = useState<Any | null>(null);
+  const [mode, setMode] = useState<'preview' | 'commit' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (m: 'preview' | 'commit') => {
+    if (!file) return;
+    const fd = new FormData(); fd.append('file', file); if (pub) fd.append('publish', '1');
+    setBusy(true);
+    try { const x = await SEND('post', `/admin/catalogue/bulk/import/${m}`, fd); setR(x); setMode(m); if (m === 'commit') { toast('Import finished', 'ok'); done(); useMeta.getState().load(); } } catch (e) { showError(e); } finally { setBusy(false); }
+  };
+  const txt = (c: Any) => Object.entries(c).map(([k, x]) => `${k} ${x}`).join(' · ') || 'none';
+  const rows: Any[] = r ? [...r.rows.filter((x: Any) => x.status === 'Error'), ...r.rows.filter((x: Any) => x.status !== 'Error')] : [];
+  return (
+    <Modal title="Upload all in one Excel" size="xl" close={close}
+      foot={<><button className="btn" onClick={close}>Close</button><button className="btn" disabled={!file || busy} onClick={() => run('preview')}>Preview</button>
+        <button className="btn primary" disabled={mode !== 'preview' || busy || !rows.some((x) => x.status !== 'Error')} onClick={() => run('commit')}>Import</button></>}>
+      <p className="small" style={{ marginTop: 0 }}>Many universities and their courses in one file. <b>1.</b> Download the format and fill it. <b>2.</b> Choose the file and press Preview. <b>3.</b> Press Import. Rows with an error are not saved; the others are.</p>
+      <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <button className="btn" onClick={() => download('/admin/catalogue/bulk/format.xlsx', 'universities-and-courses.xlsx').catch(showError)}>⬇ Download format</button>
+        <input type="file" accept=".xlsx" disabled={busy} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setR(null); setMode(null); }} />
+      </div>
+      <label className="row small" style={{ gap: 6, marginTop: 10 }}><input type="checkbox" checked={pub} onChange={(e) => setPub(e.target.checked)} /> Publish the courses straight away (new and Draft courses whose Status cell is empty; students see them at once)</label>
+      {busy ? <div className="info-box" style={{ marginTop: 12 }}>Please wait. A big file takes a few minutes; keep this window open.</div> : null}
+      {r ? <div style={{ marginTop: 12 }}>
+        <div className={mode === 'commit' ? 'ok-box' : 'info-box'}><b>{mode === 'commit' ? 'Imported' : 'Preview'}</b><div className="small" style={{ marginTop: 4 }}>Universities: {txt(r.counts.universities)}</div><div className="small">Courses: {txt(r.counts.courses)}</div></div>
+        {r.errors ? <div className="err-box" style={{ marginTop: 8 }}>{r.errors} row(s) with an error{mode === 'commit' ? ' were not saved. Fix them in the Excel and upload it again.' : '. Fix them in the Excel and preview again, or import the rest.'}</div> : null}
+        <div className="table-wrap" style={{ marginTop: 8 }}><table className="t cards small"><thead><tr><th>Sheet</th><th>Row</th><th>Result</th><th>ID</th><th>University</th><th>Course</th><th>Reason</th></tr></thead><tbody>
+          {rows.slice(0, SHOWN).map((x, i) => (
+            <tr key={i} className={x.status === 'Error' ? 'overdue' : ''}><td data-label="Sheet">{x.sheet}</td><td data-label="Row">{x.row}</td><td data-label="Result">{x.status}</td><td data-label="ID" className="mono">{x.id || (x.status === 'New' ? 'new' : '')}</td>
+              <td data-label="University">{x.university}</td><td data-label="Course">{x.course}</td><td data-label="Reason">{x.reason}</td></tr>
+          ))}</tbody></table></div>
+        {rows.length > SHOWN ? <p className="small muted">The first {SHOWN} of {rows.length} rows, errors first.</p> : null}
+      </div> : null}
+    </Modal>
+  );
+}
+
 function CourseForm({ c, close, done }: { c: Any | null; close: () => void; done: () => void }) {
   const fields = M.list('field_of_study');
   const [v, setV] = useState<Vals>(() => (c ? { ...c, university_id: String(c.university_id ?? ''), field_of_study_id: String(c.field_of_study_id ?? ''), last_verified_on: day(c.last_verified_on), scholarship: !!c.scholarship }
     : { status: 'Draft', currency: 'EUR', language: 'English', last_verified_on: new Date().toISOString().slice(0, 10) }));
-  const [intakes, setIntakes] = useState<Any[]>(c?.intakes?.length ? c.intakes.map((i: Any) => ({ ...i, intake_id: String(i.intake_id ?? '') })) : [{}]);
+  const [intakes, setIntakes] = useState<Any[]>(() => dated(c?.intakes ?? []));
+  const [only, setOnly] = useState<number[]>(c?.intake_months ?? []);
   const [english, setEnglish] = useState<Any[]>(c?.english?.length ? c.english.map((e: Any) => ({ ...e })) : [{ test_type: 'IELTS' }]);
   const [ac, setAc] = useState<Vals>(() => (c?.academic ? { ...c.academic, accepted_fields: c.academic.accepted_fields ?? JSON.parse(c.academic.accepted_fields_json || '[]') } : {}));
   const [fl, setFl] = useState({ intakes: c ? !c.own_intakes : true, english: c ? !c.own_english : true, academic: c ? !c.own_academic : true });
@@ -153,13 +201,14 @@ function CourseForm({ c, close, done }: { c: Any | null; close: () => void; done
     setErr({});
     const keep = Object.fromEntries(main.filter((f) => f.type !== 'section').map((f) => [f.k, v[f.k]]));
     // sections that follow the university are not sent: the server fills them from the university settings
-    const b = { ...keep, follow_intakes: fl.intakes, follow_english: fl.english, follow_academic: fl.academic, ...(fl.intakes ? {} : { intakes: intakes.filter((i) => i.intake_id) }), ...(fl.english ? {} : { english }), ...(fl.academic ? {} : { academic: ac }) };
+    const b = { ...keep, follow_intakes: fl.intakes, follow_english: fl.english, follow_academic: fl.academic, ...(fl.intakes ? { intake_months: only } : { intakes: sendIntakes(intakes) }), ...(fl.english ? {} : { english }), ...(fl.academic ? {} : { academic: ac }) };
     try { if (c) await PUT('/admin/catalogue/' + c.id, b); else await POST('/admin/catalogue', b); toast('Course saved', 'ok'); close(); done(); } catch (e) { fail(setErr)(e); }
   };
   return (
     <Modal title={c ? `Edit course ${c.course_uid || c.course_code || ''}` : 'Add course'} size="xl" close={close} foot={<><button className="btn" onClick={close}>Cancel</button><button className="btn primary" onClick={save}>Save</button></>}>
       <form noValidate onSubmit={(e) => e.preventDefault()}><FormGrid fields={main} vals={v} set={(k, x) => setV((o) => ({ ...o, [k]: x }))} errors={err} /></form>
-      <h3 style={{ margin: '14px 0 6px' }}>Intakes</h3>{follow('intakes', 'intakes and deadlines')}{fl.intakes ? null : <IntakeRows rows={intakes} set={setIntakes} />}
+      <h3 style={{ margin: '14px 0 6px' }}>Intakes</h3>{follow('intakes', 'intakes and deadlines')}{fl.intakes ? <div style={{ marginBottom: 8 }}><div className="small muted" style={{ marginBottom: 4 }}>Only some months? Tick them. The deadlines still come from the university. Nothing ticked = all intakes of the university.</div>
+        <div className="ms">{MONTHS.map(([m, l]) => <label key={m}><input type="checkbox" checked={only.includes(Number(m))} onChange={(e) => setOnly((o) => (e.target.checked ? [...o, Number(m)] : o.filter((x) => x !== Number(m))))} /> {l.slice(0, 3)}</label>)}</div></div> : <IntakeRows rows={intakes} set={setIntakes} />}
       <h3 style={{ margin: '14px 0 6px' }}>English requirements</h3>{follow('english', 'English tests')}{fl.english ? null : <EnglishRows rows={english} set={setEnglish} />}
       <h3 style={{ margin: '14px 0 6px' }}>Academic requirement</h3>{follow('academic', 'minimum academic requirement')}
       {fl.academic ? null : <FormGrid fields={[...ACADEMIC.map((f) => (f.k === 'min_percent' ? { ...f, label: 'Minimum % (CGPA converted)' } : f)), { k: 'accepted_fields', label: 'Accepted backgrounds', type: 'multi', opts: fields.map((f) => [f.name, f.name] as [string, string]), col: 6 }, { k: 'note', label: 'Note', col: 6 }]}
@@ -253,8 +302,8 @@ function UniPanel({ tick, refresh }: { tick: number; refresh: () => void }) {
   const rows = (unis ?? []).filter((u) => !q || `${u.uni_code} ${u.name} ${u.country}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <div className="card" style={{ marginBottom: 16 }}>
-      <div className="hd"><h2>Universities</h2><span className="muted small">Upload courses one university at a time. Intakes, deadlines and English tests are set once per university.</span><span className="grow" />
-        <input className="input" style={{ maxWidth: 240 }} placeholder="Find a university" value={q} onChange={(e) => setQ(e.target.value)} /><button className="btn primary" onClick={newUni}>+ New university</button></div>
+      <div className="hd"><h2>Universities</h2><span className="muted small">Upload courses one university at a time, or many universities in one Excel. Intakes, deadlines and English tests are set once per university.</span><span className="grow" />
+        <input className="input" style={{ maxWidth: 240 }} placeholder="Find a university" value={q} onChange={(e) => setQ(e.target.value)} /><button className="btn" onClick={() => openOverlay((close) => <BulkUpload close={close} done={both} />)}>⬆ Upload all in one Excel</button><button className="btn primary" onClick={newUni}>+ New university</button></div>
       <div className="bd flush"><div className="table-wrap"><table className="t cards"><thead><tr><th>University ID</th><th>University</th><th>Courses</th><th>University settings</th><th /></tr></thead><tbody>
         {!unis ? <tr><td colSpan={5} className="empty">Loading...</td></tr> : rows.length ? rows.map((u) => (
           <tr key={u.id}>
