@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import mongoose, { Types } from 'mongoose';
-import { authenticate, type AuthRequest } from '../middleware/auth';
-import { loginLimiter } from '../middleware/rateLimit';
+import { authenticate, renewToken, type AuthRequest } from '../middleware/auth';
+import { formLimiter } from '../middleware/rateLimit';
 import Student from '../models/Student';
 import Lead from '../models/Lead';
 import Task, { TASK_TYPES, TASK_PRIORITIES, TASK_STATUSES, type ITask } from '../models/Task';
@@ -67,15 +67,16 @@ router.post('/me/photo', upload.single('photo'), handle(async (req, res) => {
   invalidateUser(req.user!.id);
   res.json({ ok: true, url: up.url });
 }));
-router.post('/me/password', loginLimiter, handle(async (req, res) => {
+router.post('/me/password', formLimiter, handle(async (req, res) => {
   const u = await User.findById(req.user!.id).select('+password');
   if (!u || !(await u.comparePassword(String(req.body?.current ?? '')))) throw fieldErr('current', 'Current password is incorrect');
   const pw = String(req.body?.password ?? '');
   const problem = passwordProblem(pw, 'staff', [u.username, u.email, u.name]);
   if (problem) throw fieldErr('password', problem);
   if (await u.comparePassword(pw)) throw fieldErr('password', 'New password cannot be the same as your current password');
-  u.password = pw; await u.save();
-  res.json({ ok: true, message: 'Password changed' });
+  u.password = pw; u.passwordChangedAt = new Date(); await u.save();
+  invalidateUser(req.user!.id);
+  res.json({ ok: true, message: 'Password changed', token: renewToken(req) });
 }));
 // the client keeps the session alive on activity; with JWT the token lifetime decides, so this only answers the idle window
 router.post('/ping', (_req, res) => res.json({ ok: true, idle_min: 30 }));

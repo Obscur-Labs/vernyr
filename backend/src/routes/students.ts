@@ -20,7 +20,7 @@ import {
   istDate, istDayStart, addDays, timeline, userNames, nameIn, encrypt, hmac, maskPassport, validPassport, fullName,
 } from '../services/crm';
 import { notify } from '../services/tasks';
-import { loadStudent, managerFor, studentScope, passportOf, overallStage, academicSummary, header, mmyyyy } from '../services/students';
+import { loadStudent, managerFor, moveWork, studentScope, passportOf, overallStage, academicSummary, header, mmyyyy } from '../services/students';
 
 /** The client's Student profile (legacy/server/routes/students.js, Section 5): profile tabs, transfer, timeline, comments. */
 const router = Router();
@@ -394,9 +394,7 @@ async function transfer(req: AuthRequest, s: IStudent, toUser: string, reason?: 
     primary_counsellor_id: to, updated_by: req.user!.id, ...(s.manager_id ? {} : { manager_id: await managerFor(to) }),
     $push: { assignment_history: { role_type: 'primary', from_user_id: from, to_user_id: to, reason: clean(reason, 300), changed_by: req.user!.id } },
   });
-  await col('applications').updateMany({ student_id: s._id, is_deleted: { $ne: true } }, { $set: { handled_by: to } });
-  if (moveTasks && from) await col('tasks').updateMany({ student_id: s._id, assigned_to: from, status: { $in: ['Open', 'In progress'] }, is_deleted: { $ne: true } }, { $set: { assigned_to: to } });
-  if (s.lead_id) await Lead.updateOne({ _id: s.lead_id }, { assigned_user_id: to });
+  await moveWork(s, from, to, moveTasks);
   await timeline({ student_id: s._id, type: 'profile', description: `Counsellor changed from ${nameIn(names, from) || '-'} to ${nameIn(names, to) || '-'}${reason ? ` (${reason})` : ''}`, user_id: req.user!.id });
   // notifications to both counsellors, the portal chat line and the E20 email arrive with Notifications / email / portal (PORTING.md)
   return true;
@@ -410,6 +408,7 @@ async function setManager(req: AuthRequest, s: IStudent, managerId: unknown, rea
   const m = await User.findOne({ _id: to, role: 'manager', isActive: true }).select('name').lean();
   if (!m) throw fieldErr('manager_id', 'Select an active manager');
   await Student.updateOne({ _id: s._id }, { manager_id: to, updated_by: req.user!.id, $push: { assignment_history: { role_type: 'manager', from_user_id: now?.manager_id, to_user_id: to, reason: clean(reason, 300), changed_by: req.user!.id } } });
+  s.manager_id = to; // transfer() in the same request must not choose another one
   await timeline({ student_id: s._id, type: 'profile', description: `Manager: ${m.name}${reason ? ` (${reason})` : ''}`, user_id: req.user!.id });
   return true;
 }

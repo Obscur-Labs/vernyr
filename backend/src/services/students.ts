@@ -1,6 +1,7 @@
 import mongoose, { Types } from 'mongoose';
 import User from '../models/User';
 import Student, { type IStudent, type Academic, type Work } from '../models/Student';
+import Lead from '../models/Lead';
 import { Country, Intake } from '../models/Master';
 import { stageList } from './masters';
 import type { AuthRequest } from '../middleware/auth';
@@ -52,6 +53,13 @@ export async function overallStage(studentId: Types.ObjectId) {
   if (!live.length) return name(apps[0].stage);
   const best = live.map((a) => st.find((s) => s.code === a.stage)).filter(Boolean).sort((a, b) => b!.sort - a!.sort)[0];
   return best ? ({ conditional_offer: 'Offer', unconditional_offer: 'Offer' } as Record<string, string>)[best.code!] ?? best.name : 'Registered';
+}
+
+/** A new counsellor also gets the applications, the open tasks of the old one and the linked lead. */
+export async function moveWork(s: Pick<IStudent, '_id' | 'lead_id'>, from: unknown, to: Types.ObjectId, tasks = true) {
+  await col('applications').updateMany({ student_id: s._id as Types.ObjectId, is_deleted: { $ne: true } }, { $set: { handled_by: to } });
+  if (tasks && from) await col('tasks').updateMany({ student_id: s._id as Types.ObjectId, assigned_to: from as Types.ObjectId, status: { $in: ['Open', 'In progress'] }, is_deleted: { $ne: true } }, { $set: { assigned_to: to } });
+  if (s.lead_id) await Lead.updateOne({ _id: s.lead_id }, { assigned_user_id: to });
 }
 
 const score = (r: Academic) => (r.score === null || r.score === undefined ? '-' : !r.score_type || r.score_type === '%' ? `${r.score}%` : `${r.score} CGPA`);

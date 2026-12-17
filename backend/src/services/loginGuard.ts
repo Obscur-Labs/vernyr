@@ -6,6 +6,7 @@ import User, { USERNAME_RE } from '../models/User';
 import PortalAccount from '../models/PortalAccount';
 import Agent, { AgentStaff } from '../models/Agent';
 import { LoginDevice, LoginGuard, LoginRecord, type ILoginDevice, type ILoginRecord, type LoginKind } from '../models/Security';
+import { isEmail } from './crm';
 import { notify } from './tasks';
 import { sendSecurity } from './email';
 
@@ -17,24 +18,25 @@ const LOCK_MS = 24 * 3600e3;
 export const LOCKED = 'This login is locked. Please try again tomorrow or contact Vernyr.';
 const DUMMY_OLD = '$2a$12$abcdefghijklmnopqrstuuJ8sCn4C1k7fUo7lHQyR9oQkPqq7k9Ge', DUMMY = hashPassword(crypto.randomBytes(24).toString('hex'));
 
-const EMAIL = /^[a-z0-9._%+'-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
 /** What may be typed as a login ID: an email address or a username, nothing else. */
 export function loginId(v: unknown, only?: 'email'): string | null {
   if (typeof v !== 'string') return null;
   const s = v.trim().toLowerCase();
   if (!s || s.length > 120 || /^\d{7,}$/.test(s)) return null; // a mobile number is not a login ID
-  return EMAIL.test(s) || (only !== 'email' && USERNAME_RE.test(s)) ? s : null;
+  return isEmail(s) || (only !== 'email' && USERNAME_RE.test(s)) ? s : null;
 }
 
 const uaOf = (req: Request) => String(req.headers['user-agent'] ?? '').slice(0, 300);
 const ipOf = (req: Request) => String(req.ip ?? '').replace(/^::ffff:/, '');
+/** An iPad calls itself a Mac; only its touch screen, sent by the login page, tells. */
+const isPad = (req: Request) => /Macintosh/.test(uaOf(req)) && Number(req.body?.touch) > 1;
 export function deviceName(req: Request) {
   const s = uaOf(req);
-  const os = /Android/.test(s) ? 'Android' : /iPhone|iPad|iPod/.test(s) ? 'iPhone / iPad' : /Windows/.test(s) ? 'Windows' : /Mac OS/.test(s) ? 'Mac' : /CrOS/.test(s) ? 'ChromeOS' : /Linux/.test(s) ? 'Linux' : 'Unknown system';
+  const os = /Android/.test(s) ? 'Android' : /iPhone|iPad|iPod/.test(s) || isPad(req) ? 'iPhone / iPad' : /Windows/.test(s) ? 'Windows' : /Mac OS/.test(s) ? 'Mac' : /CrOS/.test(s) ? 'ChromeOS' : /Linux/.test(s) ? 'Linux' : 'Unknown system';
   const app = /Edg\//.test(s) ? 'Edge' : /OPR\//.test(s) ? 'Opera' : /SamsungBrowser/.test(s) ? 'Samsung Internet' : /Firefox\/|FxiOS/.test(s) ? 'Firefox' : /Chrome\/|CriOS/.test(s) ? 'Chrome' : /Safari\//.test(s) ? 'Safari' : 'Unknown browser';
   return `${app}, ${os}`;
 }
-const deviceKind = (req: Request): ILoginDevice['device_kind'] => (/Mobi|Android|iPhone|iPad|iPod/i.test(uaOf(req)) ? 'phone' : 'computer');
+const deviceKind = (req: Request): ILoginDevice['device_kind'] => (/Mobi|Android|iPhone|iPad|iPod/i.test(uaOf(req)) || isPad(req) ? 'phone' : 'computer');
 
 export interface Who { app: string; kind: LoginKind; identifier: string; id?: unknown; name?: string; role?: string; email?: string }
 export const record = (req: Request, w: Who, result: ILoginRecord['result']) =>
@@ -68,25 +70,29 @@ export class Try {
     const bump = () => LoginGuard.findOneAndUpdate({ key: this.key }, { $inc: { n: 1 }, $set: { kind: who.kind, account_id: who.id, name: who.name, identifier: who.identifier, app: who.app, ip: ipOf(req), user_agent: uaOf(req) } }, { upsert: true, new: true });
     const g = await bump().catch((e) => { if (e?.code === 11000) return bump(); throw e; });
     if (!(g!.locked_until && g!.locked_until > now) && g!.n <= MAX_TRIES) return true;
-    if (!g!.locked_until) await LoginGuard.updateOne({ key: this.key }, { locked_until: new Date(+now + LOCK_MS) });
+    await this.lock();
     await record(req, who, 'locked');
     return false;
   }
-  /** Wrong password or code. Returns true when this was the last try. */
-  async wrong(result: 'wrong' | 'wrong_code' = 'wrong'): Promise<boolean> {
-    const { who, req } = this;
-    await record(req, who, result);
-    const g = await LoginGuard.findOne({ key: this.key });
-    if (!g || g.n < MAX_TRIES) return false;
-    const until = new Date(Date.now() + LOCK_MS);
+  /** Whoever sets the lock tells the people. Nobody waits for the emails: their time would tell that there is an account. */
+  private async lock() {
+    const { who, req } = this, until = new Date(Date.now() + LOCK_MS);
     const r = await LoginGuard.updateOne({ key: this.key, locked_until: null }, { locked_until: until });
-    if (r.modifiedCount && who.id) {
-      await mirror(who, until);
+    if (!r.modifiedCount || !who.id) return;
+    await mirror(who, until);
+    (async () => {
       await tellSupers(`Login locked for 24 hours: ${who.name ?? who.identifier}`, '/console/security',
         ['staff', 'super'].includes(who.kind) ? `There were ${MAX_TRIES} wrong attempts on the login of ${who.name ?? who.identifier}.\n\nIP: ${ipOf(req)}\nSystem: ${deviceName(req)}\n\nIt is locked for 24 hours. You can unlock it in the CRM: Admin console > Login security.` : undefined);
       if (who.email) await sendSecurity({ to: who.email, subject: 'Your Vernyr login is locked',
         text: 'Somebody entered a wrong password or code on your Vernyr login too often, so it is locked until tomorrow.\n\nIf this was not you, please tell Vernyr and choose a new password after the lock ends.' }).catch(() => {});
-    }
+    })().catch((e) => console.error('[login lock]', e?.message ?? e));
+  }
+  /** Wrong password or code. Returns true when this was the last try. */
+  async wrong(result: 'wrong' | 'wrong_code' = 'wrong'): Promise<boolean> {
+    await record(this.req, this.who, result);
+    const g = await LoginGuard.findOne({ key: this.key });
+    if (!g || g.n < MAX_TRIES) return false;
+    await this.lock();
     return true;
   }
   /** The password was right but the sign-in is not finished: this try is not a wrong one. */

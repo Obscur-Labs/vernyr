@@ -6,7 +6,7 @@ import University from '../models/University';
 import { getSetting } from '../models/Audit';
 import { UniCode, UniConsent, UniLoginAttempt } from '../models/Partner';
 import type { AuthRequest } from '../middleware/auth';
-import { loginLimiter, signupLimiter } from '../middleware/rateLimit';
+import { formLimiter, loginLimiter, signupLimiter } from '../middleware/rateLimit';
 import { evenTime, human } from '../middleware/human';
 import { ipAllowed, uniToken } from '../middleware/university';
 import { invalidateUser } from '../services/access';
@@ -85,7 +85,7 @@ router.post('/login', loginLimiter, evenTime(700, false), human, handle(async (r
     await UniLoginAttempt.create({ ident: key, success: false, ip: req.ip });
     (req as any).auditAccountId = su?._id;
     await P.uaudit(req as never, last && su ? 'Lockout' : 'Failed login', 'UniversityUser', su?._id, em.replace(/^(.{2}).*(@.*)$/, '$1***$2'), null, null, su?.universityId);
-    if (last && su) await P.notifyUni(su.universityId, { roles: ['admin'] }, `Login locked after too many wrong passwords: ${su.name}`, '/users');
+    if (last && su) P.notifyUni(su.universityId, { roles: ['admin'] }, `Login locked after too many wrong passwords: ${su.name}`, '/users').catch((e: Error) => console.error('[login lock]', e.message));
     throw last ? new HttpError(423, LOCKED) : new HttpError(401, GENERIC);
   };
   if (!(await passwordOk(req.body?.password, su, em)) || !su) return refuse();
@@ -106,7 +106,7 @@ router.post('/login', loginLimiter, evenTime(700, false), human, handle(async (r
   }
   await finishLogin(req, res, su, 'Login with password');
 }));
-router.post('/2fa/verify', loginLimiter, handle(codeErr(async (req, res) => {
+router.post('/2fa/verify', formLimiter, handle(codeErr(async (req, res) => {
   const o = await checkCode(req.body?.code_id, String(req.body?.code || '').replace(/\s/g, ''), 'login');
   const su = await PortalAccount.findOne({ _id: o.accountId, role: 'university' });
   if (!su) throw bad('Please log in again.');
@@ -123,16 +123,16 @@ router.get('/invite/:token', handle(async (req, res) => {
   res.json({ valid: true, email: su.email, name: su.name, designation: su.designation ?? null, phone: su.phone ?? null, university: P.uniName(u), password_set: su.status === 'Active',
     terms: await CONSENT.publicDoc('uni_terms'), dpa: await CONSENT.publicDoc('uni_dpa') });
 }));
-router.post('/invite/:token/request-new', loginLimiter, handle(async (req, res) => {
+router.post('/invite/:token/request-new', formLimiter, handle(async (req, res) => {
   const su = await PortalAccount.findOne({ role: 'university', inviteTokenHash: sha(String(req.params.token)) }).lean();
   if (su) { const u = await University.findById(su.universityId).lean(); if (u?.partner_manager_id) await notify(u.partner_manager_id, 'university', `${su.name} (${P.uniName(u)}) asked for a new partner portal invite link`, '/admin/university'); }
   res.json({ message: 'Vernyr has been told and will send you a new link.' });
 }));
-router.post('/invite/:token/start', loginLimiter, handle(codeErr(async (req, res) => {
+router.post('/invite/:token/start', formLimiter, handle(codeErr(async (req, res) => {
   const su = await byInvite(req.params.token); if (!su) throw bad(EXPIRED);
   res.json(await sendCode(su, 'invite', 'Your Vernyr partner portal code'));
 })));
-router.post('/invite/:token/accept', loginLimiter, handle(codeErr(async (req, res) => {
+router.post('/invite/:token/accept', formLimiter, handle(codeErr(async (req, res) => {
   const su = await byInvite(req.params.token); if (!su) throw bad(EXPIRED);
   const b = req.body ?? {}; const errors: Record<string, string> = {};
   if (!clean(b.name)) errors.name = 'Full name is required';
@@ -163,7 +163,7 @@ router.post('/forgot', signupLimiter, evenTime(700), human, handle(codeErr(async
   const s = await sendCode(su, 'reset', 'Your Vernyr partner portal password reset code', true);
   res.json({ message: msg, code_id: s.code_id });
 })));
-router.post('/reset', loginLimiter, handle(codeErr(async (req, res) => {
+router.post('/reset', formLimiter, handle(codeErr(async (req, res) => {
   const b = req.body ?? {};
   pwRule(b.password);
   if (b.password !== b.confirm) throw bad('Passwords do not match', { errors: { confirm: 'Does not match' } });
@@ -182,7 +182,7 @@ router.post('/reset', loginLimiter, handle(codeErr(async (req, res) => {
 })));
 
 // "View as university" (read only, logged): a one-time code from La Europa Admin, exchanged for a 2-hour read-only token
-router.post('/preview', loginLimiter, handle(async (req, res) => {
+router.post('/preview', formLimiter, handle(async (req, res) => {
   const o: any = await UniCode.findOneAndUpdate({ code_hash: sha(String(req.body?.token || '')), purpose: 'preview', used: false, expires_at: { $gt: new Date() } }, { used: true });
   if (!o) throw bad('This preview link has expired.');
   const { uniPreviewToken } = await import('../middleware/university');

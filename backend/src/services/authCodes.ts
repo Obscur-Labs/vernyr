@@ -79,9 +79,10 @@ export async function useCode(row: IAuthCode) {
   return r.modifiedCount === 1;
 }
 
-export async function resendCode(otpId: unknown, email: string, app: App) {
+/** Only the codes of a login are sent again, and only to the address they were made for. Any other code gets one and the same refusal. */
+export async function resendCode(otpId: unknown, app: App) {
   if (typeof otpId !== 'string' || !mongoose.isValidObjectId(otpId)) throw new CodeError(400, 'Please start again.');
-  const row = await AuthCode.findOne({ _id: otpId, used: false });
+  const row = await AuthCode.findOne({ _id: otpId, used: false, purpose: { $in: ['login', 'super_login'] } });
   if (!row) throw new CodeError(400, 'Please start again.');
   if (Date.now() - row.lastSentAt.getTime() < 30_000) throw new CodeError(400, 'Please wait 30 seconds before requesting a new code.');
   if (row.resends >= 3 || row.attempts >= TRIES) throw new CodeError(400, 'Too many codes. Please start again.');
@@ -90,7 +91,7 @@ export async function resendCode(otpId: unknown, email: string, app: App) {
   const r = await AuthCode.updateOne({ _id: row._id, used: false, resends: row.resends, attempts: { $lt: TRIES } },
     { $set: { codeHash: row.decoy ? 'x' : hashCode(row._id, code), lastSentAt: new Date(), expiresAt: new Date(Date.now() + TTL_MS) }, $inc: { resends: 1 } });
   if (r.modifiedCount !== 1) throw new CodeError(400, 'Please wait 30 seconds before requesting a new code.');
-  if (!row.decoy) later(sendMail({ to: email, ...text(app, row.purpose, code) }));
+  if (!row.decoy && row.destination) later(sendMail({ to: row.destination, ...text(app, row.purpose, code) }));
 }
 
 export const cancelCodes = (accountId: unknown, purpose: AuthCodePurpose) =>

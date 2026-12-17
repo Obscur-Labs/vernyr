@@ -450,6 +450,9 @@ async function main() {
   const at = (ip, b) => post('/api/auth/login', b, null, { 'X-Forwarded-For': ip }), spray = []; for (let i = 0; i < 6; i++) spray.push((await at('10.9.9.9', { identifier: 'spray' + i, password: 'wrong-pass-1', app: 'portal' })).status);
   const good = []; for (let i = 0; i < 7; i++) good.push((await at('10.9.9.8', creds)).status);
   const pending = []; for (let i = 0; i < 7; i++) pending.push((await at('10.9.9.7', { identifier: 'mona.x', password: PW, app: 'crm' })).status);
+  const slips = []; for (let i = 0; i < 7; i++) slips.push((await post('/api/auth/reset', { otpId: 'x', code: '1', password: 'y' }, null, { 'X-Forwarded-For': '10.9.9.6' })).status, (await at('10.9.9.6', { identifier: 'not an id', password: 'x', app: 'portal' })).status);
+  const afterSlips = await at('10.9.9.6', creds);
+  check('mistakes in other forms do not stop the login of an office', slips.includes(429) && slips.filter((x, i) => i % 2).every((x) => x === 400) && afterSlips.status === 200, slips.join(' ') + ' / ' + afterSlips.status);
   check('one address gets 5 refused attempts in 15 minutes, and right passwords do not count', spray.join() === '401,401,401,401,401,429' && good.every((x) => x === 200) && pending.every((x) => x === 403), [spray, good, pending].map((x) => x.join(' ')).join(' / '));
 
   const shape = (x) => x.status + JSON.stringify(x.body).replace(/[0-9a-f]{24}/g, 'ID').replace(/"masked":"[^"]*"/, '"masked":""');
@@ -474,6 +477,45 @@ async function main() {
   const again = await post('/api/auth/forgot', { identifier: aliceMail, app: 'portal' }), code2 = codeFor(aliceMail); await AuthCode.updateOne({ _id: again.body.otpId }, { expiresAt: new Date(Date.now() - 1000) });
   const expired = await post('/api/auth/reset', { otpId: again.body.otpId, code: code2, password: 'Another#12345' });
   check('a code is valid for 10 minutes', Math.abs(mins - 10) < 0.1 && expired.status === 400 && /expired/.test(expired.body.message), mins.toFixed(2) + ' min / ' + expired.status);
+  const { issueCode } = require(ROOT + '/src/services/authCodes'), agOne = await Agent.findById(ag2._id);
+  const guardianId = await issueCode({ accountId: aliceAcc._id, email: 'guardian.of.alice@example.com', purpose: 'consent_sign_guardian', app: 'portal' }), agId = await issueCode({ accountId: agOne._id, email: agOne.email, purpose: 'agent_reset', app: 'agent' });
+  const decoyCode = await post('/api/agent/auth/forgot', { email: 'nobody.two@example.com' }), loginCode = await issueCode({ accountId: aliceAcc._id, email: 'typed.at.login@example.com', purpose: 'login', app: 'portal' });
+  await AuthCode.updateMany({}, { lastSentAt: new Date(Date.now() - 60e3) });
+  const n0 = mails.length, resent = []; for (const id of [guardianId, agId, decoyCode.body.code_id]) resent.push(await post('/api/auth/otp/resend', { otpId: id, app: 'portal' }));
+  const quiet = mails.length === n0, okSend = await post('/api/auth/otp/resend', { otpId: loginCode, app: 'portal' });
+  check('only login codes are sent again, to their own address, and the answer tells nothing', quiet && resent.every((x) => x.status === 400) && same(...resent) && okSend.status === 200 && mails[0].to === 'typed.at.login@example.com', resent.map((x) => x.status).join(' ') + ' / ' + okSend.status);
+
+  const lock3 = await mkUser('Lockthree', 'counsellor'), n1 = mails.length;
+  await Promise.all(Array.from({ length: 8 }, () => login('lockthree.x', 'wrong-pass-1', 'crm'))); await new Promise((r) => setTimeout(r, 200));
+  const news = mails.slice(0, mails.length - n1);
+  check('a lock by parallel requests is told once and shown on the account', news.filter((x) => String(x.to) === lock3.email).length === 1 && news.filter((x) => String(x.to).startsWith('sue@')).length === 1 && (await User.findById(lock3._id)).lockedUntil > new Date(), news.map((x) => x.subject).join(' | '));
+
+  const pwUser = await mkUser('Pwchange', 'counsellor'), s1 = await staffLogin('pwchange.x', PW); await new Promise((r) => setTimeout(r, 2100));
+  const changed = await post('/api/me/password', { current: PW, password: 'Another#Pass2026' }, s1.token), oldT = await api('/api/meta', {}, s1.token), newT = await api('/api/meta', {}, changed.body.token);
+  check('a password change ends every older session, and this one goes on', changed.status === 200 && oldT.status === 401 && newT.status === 200 && jwt.decode(newT.status === 200 ? changed.body.token : s1.token).exp === jwt.decode(s1.token).exp, [changed.status, oldT.status, newT.status].join(' ') + (pwUser ? '' : '-'));
+
+  const odd1 = await post('/api/auth/signup', { ...form, phone: '9700000005', email: "o&b'x@example.com" }), odd2 = await login("o&b'x@example.com", form.password, 'portal');
+  check('an email that may sign up may also log in', odd1.status === 201 && odd2.status === 200 && odd2.body.otpRequired === true, odd1.status + ' ' + odd2.status);
+  const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15', kindsOf = [];
+  for (const touch of [5, 0]) { await post('/api/auth/login', { identifier: 'mona.x', password: PW, app: 'crm', touch }, null, { 'User-Agent': MAC }); kindsOf.push((await LoginDevice.find({ account_id: mona._id }).sort({ createdAt: -1 })).find((x) => x.user_agent === MAC && !kindsOf.includes(x.device_kind))?.device_kind); }
+  check('an iPad counts as a phone, a Mac as a computer', kindsOf.join() === 'phone,computer', kindsOf.join(' '));
+
+  const mB = await mkUser('Managertwo', 'manager'), cNew = await mkUser('Counsnew', 'counsellor'); await User.updateOne({ _id: cNew._id }, { reports_to: mona._id });
+  const mv = await Student.create({ student_code: 'LE-SMOKE-0044', first_name: 'Move', last_name: 'M', email: 'move@example.com', primary_counsellor_id: counsellor._id });
+  const moved = await post(`/api/students/${mv._id}/transfer`, { to_user_id: String(cNew._id), manager_id: String(mB._id), reason: 'test' }, ad.token), mvNow = await Student.findById(mv._id);
+  check('the manager chosen in the transfer stays', moved.status === 200 && String(mvNow.manager_id) === String(mB._id) && String(mvNow.primary_counsellor_id) === String(cNew._id), moved.status + ' ' + (String(mvNow.manager_id) === String(mB._id)));
+
+  const ag2S = await Student.findOne({ agent_id: ag2._id }), offerA = await Application.create({ application_code: 'A-SMOKE-71', student_id: ag2S._id, stage: 'conditional_offer', source_channel: 'portal' }), offerB = await Application.create({ application_code: 'A-SMOKE-72', student_id: ag2S._id, stage: 'conditional_offer', source_channel: 'portal' });
+  await Application.updateMany({ student_id: ag2S._id, _id: { $nin: [offerA._id, offerB._id] } }, { stage: 'withdrawn' }); await Agent.updateOne({ _id: ag2._id }, { status: 'Active' });
+  const say = (x, answer) => post(`/api/agent/applications/${x._id}/offer`, { answer, confirm: true }, agentToken(ag2)).then((r) => r.status);
+  const Task = m('Task').default, offers = [await say(offerA, 'accept'), await say(offerB, 'accept')];
+  if (!(await Task.exists({ student_id: ag2S._id, status: 'Open' }))) await Task.create({ title: 'Open task', type: 'Other', student_id: ag2S._id, assigned_to: ag2S.primary_counsellor_id ?? counsellor._id, due_at: new Date(), status: 'Open', created_by: counsellor._id });
+  const oldC = (await Student.findById(ag2S._id)).primary_counsellor_id, { setCounsellor } = require(ROOT + '/src/services/agents'); if (!oldC) await Student.updateOne({ _id: ag2S._id }, { primary_counsellor_id: counsellor._id });
+  await setCounsellor(await Agent.findById(ag2._id), cNew._id, { id: String(adam._id), reason: 'test' });
+  const left = await Task.find({ student_id: ag2S._id, status: 'Open' });
+  check('open tasks go to the new counsellor of an agent', left.length > 0 && left.every((x) => String(x.assigned_to) === String(cNew._id)), left.length + ' task(s)');
+  offers.push(await say(offerA, 'undo'), await say(offerB, 'accept')); await Application.updateOne({ _id: offerB._id }, { stage: 'offer_declined' }); offers.push(await say(offerA, 'accept'));
+  check('an accepted offer can be taken back, and a declined one blocks no other', offers.join() === '200,400,200,200,200', offers.join(' '));
   const names = await api('/api/auth/username-available?username=alice.s');
   check('nobody can ask from outside whether a username exists', names.status === 401, 'status ' + names.status);
   }
@@ -494,6 +536,11 @@ async function main() {
   check('the dashboard, the chat and /me of staff show no commission', dash.commission === null && !/commission|bank details/i.test(JSON.stringify({ ...dash, commission: undefined })) && general.join() === '404,400' && !/signatory|registration/.test(meStaff), general.join(' '));
   const ownS = (await st('/students/' + own1._id)).status, alien = []; for (const u of agentReads.filter((x) => !x.startsWith('/commission'))) alien.push((await st(u)).status);
   check("staff open the agent's own students and nobody else's", ownS === 200 && alien.every((x) => x === 404), ownS + ' / ' + alien.join(' '));
+  const ownDoc = await StudentDocument.create({ student_id: own1._id, document_type_id: passport._id, status: 'Uploaded', versions: [{ version_no: 1, url: 'https://example.com/own.pdf', stored_name: 'own.pdf', uploaded_by_type: 'student' }] }); ownDoc.current_version_id = ownDoc.versions[0]._id; await ownDoc.save();
+  const passportOf = async () => (await st(`/students/${own1._id}/documents/${ownDoc._id}/file`)).status, withDocs = await passportOf();
+  await a1('/team/' + p1._id, { method: 'PUT', body: JSON.stringify({ ...person(11), rights: ['applications'] }) });
+  const noDocs = await passportOf();
+  check('staff without the right to the documents cannot open a passport', ![403, 404].includes(withDocs) && noDocs === 404, withDocs + ' / ' + noDocs);
   await a1('/team/' + p1._id, { method: 'PUT', body: JSON.stringify({ ...person(11), rights: ['chat'] }) });
   const fewer = [(await st('/students/' + own1._id + '/documents')).status, (await st('/applications')).status, (await st('/invoices')).status, (await st('/students', 'POST', {})).status, (await st('/chat')).status];
   check('rights the agent takes away stop at once', fewer.join() === '403,403,403,403,200', fewer.join(' '));

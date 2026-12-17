@@ -4,7 +4,7 @@ import { trigger, fire } from '../services/email';
 import { getSetting, setSetting } from '../models/Audit';
 import { pick, record } from '../services/assign';
 import { managerFor } from '../services/students';
-import { fmtDateTime, fmtTime } from '../services/crm';
+import { fmtDateTime, fmtTime, isEmail } from '../services/crm';
 import mongoose from 'mongoose';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import Lead, { LeadActivity, LEAD_FLOW, LEVELS, type ILead, type LeadStatus } from '../models/Lead';
@@ -34,7 +34,6 @@ const seesAll = (req: AuthRequest) => ['admin', 'manager'].includes(req.user!.ro
 const oid = (v: unknown) => (typeof v === 'string' && mongoose.isValidObjectId(v) ? new mongoose.Types.ObjectId(v) : null);
 const clean = (v: unknown, max = 500) => { const s = String(v ?? '').trim(); return s ? s.slice(0, max) : undefined; };
 const normPhone = (p: unknown) => { const d = String(p ?? '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : d || undefined; };
-const isEmail = (e: unknown) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e ?? ''));
 const NAME_RE = /^[A-Za-z .]+$/;
 const leadName = (l: Pick<ILead, 'first_name' | 'last_name'>) => [l.first_name, l.last_name].filter(Boolean).join(' ');
 const TZ = 'Asia/Kolkata';

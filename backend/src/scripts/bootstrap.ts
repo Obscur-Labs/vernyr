@@ -11,6 +11,9 @@
  *
  *   npm run bootstrap -- --live --reset    sets a new password on an existing staff username (or email), unlocks it, signs out every session.
  *                                          For a Super Admin it also clears Google Authenticator, which is set up again at the next login.
+ *
+ *   npm run bootstrap -- --live --to-admin  turns an old Super Admin (the system once made the first Admin one by itself) into a normal Admin.
+ *                                          Create the separate Super Admin first; finance and signing rights stay.
  */
 import crypto from 'crypto';
 import readline from 'readline/promises';
@@ -38,9 +41,26 @@ async function main() {
   const { credentialConflict } = await import('../services/accounts');
   const { LoginGuard } = await import('../models/Security');
 
-  const reset = process.argv.includes('--reset'), sup = process.argv.includes('--super') && !reset;
-  console.log(`${reset ? 'Reset a staff password' : sup ? 'Create a Super Admin' : 'Create a CRM Admin'} (${env.mode} database)`);
-  const username = sup ? '' : (arg('username') || (reset && arg('email')) || await ask(reset ? 'Username or email: ' : 'Username: ')).toLowerCase();
+  const toAdmin = process.argv.includes('--to-admin'), reset = process.argv.includes('--reset') && !toAdmin, sup = process.argv.includes('--super') && !reset && !toAdmin;
+  console.log(`${toAdmin ? 'Turn a Super Admin into a normal Admin' : reset ? 'Reset a staff password' : sup ? 'Create a Super Admin' : 'Create a CRM Admin'} (${env.mode} database)`);
+  const username = sup ? '' : (arg('username') || ((reset || toAdmin) && arg('email')) || await ask(reset || toAdmin ? 'Username or email: ' : 'Username: ')).toLowerCase();
+  if (toAdmin) {
+    await mongoose.connect(env.mongoUri);
+    console.log(`Connected (database: ${mongoose.connection.db?.databaseName})`);
+    const user = await User.findOne({ ...(username.includes('@') ? { email: username } : { username }), is_super_admin: true });
+    if (!user) throw new Error(`No Super Admin "${username}" in this database.`);
+    if (!(await User.exists({ _id: { $ne: user._id }, is_super_admin: true, isActive: true, email: { $nin: [null, ''] } }))) throw new Error('This is the only Super Admin. Create the new one first: npm run bootstrap -- --super');
+    if (!user.username) {
+      const name = (arg('new-username') || await ask('An Admin needs a username. Username: ')).toLowerCase();
+      const problem = USERNAME_RE.test(name) ? await credentialConflict({ username: name }, String(user._id)) : 'Username must be 3 to 32 characters: letters, numbers, dot, underscore or hyphen.';
+      if (problem) throw new Error(problem);
+      user.username = name;
+    }
+    user.set({ is_super_admin: false, totp_on: false, totp_enc: undefined, totp_step: undefined, sessionsEndedAt: new Date() });
+    await user.save();
+    console.log(`"${user.username}" is a normal Admin now and logs in at /login. The Super Admin approves the first login.`);
+    return;
+  }
   if (reset) {
     await mongoose.connect(env.mongoUri);
     console.log(`Connected (database: ${mongoose.connection.db?.databaseName})`);

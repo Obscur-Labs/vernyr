@@ -3,7 +3,7 @@ import type { AuthRequest } from '../middleware/auth';
 import Agent, { AgentStaff } from '../models/Agent';
 import { LOCKED, Try, loginId, passwordOk, record, type Who } from '../services/loginGuard';
 import { agentToken } from '../middleware/agent';
-import { loginLimiter, lookupLimiter, signupLimiter } from '../middleware/rateLimit';
+import { formLimiter, loginLimiter, lookupLimiter, signupLimiter } from '../middleware/rateLimit';
 import { evenTime, human } from '../middleware/human';
 import { HttpError, bad, clean, handle } from '../services/crm';
 import { CodeError, checkCode, decoyId, issueCode } from '../services/authCodes';
@@ -47,12 +47,12 @@ router.get('/invite/:token', lookupLimiter, h(async (req, res) => {
   if (!a || !a.inviteExpiresAt || a.inviteExpiresAt < new Date()) { res.json({ valid: false, can_ask: !!a, message: EXPIRED }); return; }
   res.json({ valid: true, email: a.email, company_name: a.company_name, country_code: a.country_code, phone: a.phone ?? '', registration_no: a.registration_no ?? '', address: a.address ?? '', signatory_name: a.signatory_name ?? '', designation: a.designation ?? '' });
 }));
-router.post('/invite/:token/request-new', loginLimiter, h(async (req, res) => {
+router.post('/invite/:token/request-new', formLimiter, h(async (req, res) => {
   const a = await byInvite(req.params.token);
   if (a) await notifyAdmins('agent', `${a.company_name} asked for a new agent registration link`, `/agents/${a._id}`);
   res.json({ message: 'Vernyr has been told and will send you a new link.' });
 }));
-router.post('/invite/:token/accept', loginLimiter, h(async (req, res) => {
+router.post('/invite/:token/accept', formLimiter, h(async (req, res) => {
   const a = await byInvite(req.params.token);
   if (!a || !a.inviteExpiresAt || a.inviteExpiresAt < new Date()) throw bad(EXPIRED);
   const b = req.body ?? {};
@@ -101,7 +101,7 @@ router.post('/forgot', signupLimiter, evenTime(700), human, h(async (req, res) =
     text: (c) => `Your code to set a new password for the Vernyr agent portal is ${c}.\n\nIt is valid for 10 minutes. Do not share this code with anyone.` } } : {}) });
   res.json({ code_id, message: 'If this email is registered, we have emailed a 6-digit code. It is valid for 10 minutes.' });
 }));
-router.post('/reset', loginLimiter, h(async (req, res) => {
+router.post('/reset', formLimiter, h(async (req, res) => {
   const b = req.body ?? {};
   const p = passwordProblem(String(b.password ?? ''), 'portal');
   if (p) throw bad(p, { errors: { password: p } });

@@ -104,7 +104,7 @@ JWT-based. Staff and students both sign in at `POST /api/auth/login`. The CRM ke
 - No login screen, message or email says how many tries there are.
 - **Staff log in only from an approved system, one computer and one phone each.** The login page never asks for the role (the account has it) and sends the browser's keys (`crm_devices`); a new system is `Pending` until the Super Admin approves it, and approving one removes the earlier one of the same `device_kind`. Staff tokens carry the system (`dv`); `staffTokenOk()` refuses a staff token whose system is not approved any more (`Principal.devices`). Students, agents and universities are not held back.
 - **Every login and refused login is kept** in `LoginRecord` (IP, system, result; 3 years).
-- **The Super Admin is a separate account** (`is_super_admin`, stored role `admin`), made only by another Super Admin (`/api/security/super-admins`) or `npm run bootstrap -- --super`. No route ever sets the flag on an existing account. Sign-in only at `/super`: email + password, email code, Google Authenticator (`services/totp.ts`), every time, 12 hours; the token carries `sa`. Admins cannot see or change a Super Admin, change roles, or add an Admin.
+- **The Super Admin is a separate account** (`is_super_admin`, stored role `admin`), made only by another Super Admin (`/api/security/super-admins`) or `npm run bootstrap -- --super`. No route ever sets the flag on an existing account; `npm run bootstrap -- --to-admin` takes it off an old one. Sign-in only at `/super`: email + password, email code, Google Authenticator (`services/totp.ts`), every time, 12 hours; the token carries `sa`. Admins cannot see or change a Super Admin, change roles, or add an Admin.
 - **Passwords are Argon2id** (`services/hash.ts`); an old bcrypt hash still opens and is replaced at the next login. Never call bcrypt or argon2 elsewhere.
 - **Bot check on every public form** (login, forgot, sign-up, agent request, document check): `human` in `middleware/human.ts`, answered by `src/lib/human.ts` (the same file in crm, portal, agent, partner; its `FORMS` lists the routes). One answer works once, for 10 minutes.
 - **No answer tells whether an email has an account.** Sign-up, forgot password and the email change give the same answer for both; for a known or unknown email `issueCode({ decoy: true, accountId: decoyId(email) })` makes a code that never matches, and the mailbox is told by email. `evenTime()` keeps the time the same.
@@ -140,13 +140,13 @@ Paths the API serves itself (`/api/logos/:id`, PDFs, `.ics`) need care: the apps
 
 ### Request hardening
 - `helmet`, `x-powered-by` off, `trust proxy` so `req.ip` is the caller and not Render's load balancer.
-- `express-rate-limit` in `middleware/rateLimit.ts`: `loginLimiter` one limit per IP and one on IP **plus the credential tried**, 5 refused attempts in 15 minutes each (a 403 does not count), `signupLimiter`, `apiLimiter` as the backstop.
+- `express-rate-limit` in `middleware/rateLimit.ts`: `loginLimiter` one limit per IP and one on IP **plus the credential tried**, 5 wrong logins (401, 423) in 15 minutes each; `formLimiter` for codes, invite links and password changes, counted apart, `signupLimiter`, `apiLimiter` as the backstop.
 - JSON bodies capped at 256 kb; uploads are multipart with their own 10 MB limit.
 - **A caught error never reaches the client**: `serverError()` / `handle()` log it and answer with a bare message.
 - `scalar(req.query.x)` (`utils/query.ts`) and `oid()` before any query value lands in a filter.
 
 ```bash
-npm run test:security      # 116 checks; needs a local mongod, uses its own scratch db
+npm run test:security      # 126 checks; needs a local mongod, uses its own scratch db
 ```
 
 `backend/scripts/security-smoke.js` is the regression suite. Every check in it stands for a hole that was open in this codebase, so a failure is a return of one, not a style disagreement. Re-run it after any auth, permission or scoping change.

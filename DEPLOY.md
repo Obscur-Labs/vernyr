@@ -75,6 +75,12 @@ npm run bootstrap -- --live --super
 
 Staff log in only from one computer and one phone that the Super Admin approved, so without this account nobody gets into the CRM. The Super Admin signs in on `crm.vernyr.com/super`: email and password, the code from the email, then Google Authenticator (the QR code is shown at the first login). Lost phone: `npm run bootstrap -- --live --reset` with the email sets a new password and clears the authenticator.
 
+**The first Admin of an existing database** was once made a Super Admin by the system itself, so it can no longer log in at `/login`. Create the separate Super Admin first, with another email address, then turn the old one into a normal Admin:
+
+```
+npm run bootstrap -- --live --to-admin
+```
+
 Deploy the backend and all apps together: an old page cannot log in to the new backend (the bot check is missing), so people reload once. After the deploy every staff member logs in again and waits once for the approval.
 
 ### 6. CRM Admins (once, then whenever you need another)

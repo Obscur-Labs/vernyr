@@ -15,6 +15,12 @@ export type StaffClaims = { dv?: string; sa?: boolean };
 export const staffTokenOk = (p: Pick<Principal, 'kind' | 'isSuper' | 'devices'>, t: StaffClaims) =>
   p.kind !== 'staff' || (p.isSuper ? t.sa === true && !!t.dv : !!t.dv && (p.devices.includes(t.dv) || (t.dv === 'dev' && process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEV_ROUTES === 'true')));
 
+/** After a password change: the same session on a new token, with the same end. Every older token stops. */
+export function renewToken(req: Request): string {
+  const { iat: _iat, ...claims } = jwt.verify(String(req.headers.authorization ?? '').split(' ')[1] ?? '', env.jwtSecret) as jwt.JwtPayload;
+  return jwt.sign(claims, env.jwtSecret);
+}
+
 /** Verifies the token, then loads the caller's live record. */
 export async function authenticate(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   const token = req.headers.authorization?.split(' ')[1];

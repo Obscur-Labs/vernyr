@@ -36,7 +36,8 @@ export const sid = (v: unknown) => (v ? String(v) : null);
 export const clean = (v: unknown, max = 500) => { const s = String(v ?? '').trim(); return s ? s.slice(0, max) : undefined; };
 export const num = (v: unknown) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? undefined : Number(v));
 export const normPhone = (p: unknown) => { const d = String(p ?? '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : d || undefined; };
-export const isEmail = (e: unknown) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e ?? ''));
+/** One rule for every email, at sign-up and at the login alike. */
+export const isEmail = (e: unknown) => /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(String(e ?? ''));
 export const fullName = (s: { first_name?: string; middle_name?: string; last_name?: string }) => [s.first_name, s.middle_name, s.last_name].filter(Boolean).join(' ');
 export const escRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

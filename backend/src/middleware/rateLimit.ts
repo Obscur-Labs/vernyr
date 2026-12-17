@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 
 /**
@@ -14,9 +15,9 @@ const credentialKey = (req: { ip?: string; body?: Record<string, unknown> }) => 
   return `${ipKeyGenerator(req.ip ?? '')}:${String(who).toLowerCase().slice(0, 64)}`;
 };
 
-/** 5 refused attempts in 15 minutes. A 403 does not count: the password was right (a new device waits, access is paused). */
+/** 5 wrong logins in 15 minutes. Only a wrong password or a locked login counts: not a typing mistake in the form, and not a 403, where the password was right. */
 const LOGIN_LIMIT = 5;
-const requestWasSuccessful = (_req: unknown, res: { statusCode: number }) => res.statusCode < 400 || res.statusCode === 403;
+const requestWasSuccessful = (_req: unknown, res: { statusCode: number }) => ![401, 423].includes(res.statusCode);
 
 const perCredential = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -41,6 +42,21 @@ const perAddress = rateLimit({
 });
 
 export const loginLimiter = [perAddress, perCredential];
+
+/** Codes, links and password changes: 5 refusals in 15 minutes for one code, link or session, counted apart from the logins, so a mistake here does not stop the login of a whole office. */
+export const formLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const what = [req.params?.token, b.otpId, b.otp_id, b.code_id, b.ticket, b.token, req.headers.authorization].find((x) => typeof x === 'string' && x) ?? '';
+    return `${ipKeyGenerator(req.ip ?? '')}:${crypto.createHash('sha256').update(String(what)).digest('hex').slice(0, 24)}`;
+  },
+  skipSuccessfulRequests: true,
+  message: { message: 'Too many attempts. Try again in a few minutes.', error: 'Too many attempts. Try again in a few minutes.' },
+});
 
 /** Self-registration is open to the internet — cap how fast accounts appear. */
 export const signupLimiter = rateLimit({

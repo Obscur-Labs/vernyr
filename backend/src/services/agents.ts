@@ -15,7 +15,7 @@ import { HttpError, bad, clean, decrypt, encrypt, fieldErr, fullName, isEmail, n
 import { ALLOWED, checkFile } from './files';
 import { agentMail, plainCode } from './agentNotify';
 import type { AgentRequest } from '../middleware/agent';
-import { managerFor } from './students';
+import { managerFor, moveWork } from './students';
 
 /** What the agent portal (routes/agent.ts) and the CRM's Agents screens (routes/agentStaff.ts) share. */
 
@@ -53,17 +53,17 @@ export async function issueInvite(a: IAgent) {
   return `${env.agentUrl}/invite/${token}`;
 }
 
-/** A new counsellor takes over the agent, all of the agent's students and their applications. */
+/** A new counsellor takes over the agent, all of the agent's students and the open work on them. */
 export async function setCounsellor(a: IAgent, to: Types.ObjectId, by: { id: string; reason: string }) {
   const u = await User.findOne({ _id: to, isActive: true }).select('name').lean();
   if (!u) throw fieldErr('counsellor_id', 'Select an active counsellor');
   const from = a.counsellor_id;
   a.counsellor_id = to; await a.save();
   if (String(from ?? '') === String(to)) return 0;
-  const students = await Student.find({ agent_id: a._id, is_deleted: false, primary_counsellor_id: { $ne: to } }).select('primary_counsellor_id manager_id');
+  const students = await Student.find({ agent_id: a._id, is_deleted: false, primary_counsellor_id: { $ne: to } }).select('primary_counsellor_id manager_id lead_id');
   for (const s of students) {
     await Student.updateOne({ _id: s._id }, { primary_counsellor_id: to, ...(s.manager_id ? {} : { manager_id: await managerFor(to) }), $push: { assignment_history: { role_type: 'primary', from_user_id: s.primary_counsellor_id, to_user_id: to, reason: by.reason, changed_by: by.id } } });
-    await Application.updateMany({ student_id: s._id, is_deleted: false }, { handled_by: to });
+    await moveWork(s, s.primary_counsellor_id, to);
     await timeline({ student_id: s._id, type: 'profile', description: `Counsellor changed to ${u.name} (${by.reason})`, user_id: by.id });
   }
   return students.length;

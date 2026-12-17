@@ -312,7 +312,7 @@ async function appDetail(a: IApplication, c: Ctx, N: Names, stages: Any[]) {
   const cv = (d: Any) => d.versions.find((x: Any) => String(x._id) === String(d.current_version_id));
   const offerDoc = shared.find((d) => ['Offer letter', 'Conditional offer letter', 'Unconditional offer letter'].includes(types.get(String(d.document_type_id)) ?? ''));
   const sameIntake = await Application.findOne({ student_id: a.student_id, intake_id: a.intake_id ?? null, _id: { $ne: a._id }, is_deleted: false,
-    $or: [{ stage: { $in: ['offer_accepted', 'tuition_paid', 'enrolment_confirmed'] } }, { student_offer_response: 'Accepted' }] }).select('university_id').lean();
+    $or: [{ stage: { $in: ['offer_accepted', 'tuition_paid', 'enrolment_confirmed'] } }, { student_offer_response: 'Accepted', stage: { $in: OFFER_STAGES } }] }).select('university_id').lean();
   const instr = await FeeInstruction.findOne({ application_id: a._id, is_published: true, is_deleted: false }).sort({ published_at: -1 }).lean();
   const instrDoc = instr?.document_id ? await StudentDocument.findById(instr.document_id).lean() : null;
   const uni = N.name(a.university_id);

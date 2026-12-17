@@ -28,7 +28,7 @@ function Login() {
     if (!password) return setError('Enter your password');
     setBusy(true); setError('');
     try {
-      const { data } = await api.post<LoginResult>('/auth/login', { identifier: username.trim(), password, remember, hp, app: 'crm', device: deviceKeys() });
+      const { data } = await api.post<LoginResult>('/auth/login', { identifier: username.trim(), password, remember, hp, app: 'crm', device: deviceKeys(), touch: navigator.maxTouchPoints });
       if (!data.access?.permissions?.dashboard?.read || !data.token || !data.user) { setError('Invalid login or password'); return; }
       localStorage.removeItem('crm_door');
       setAuth(data.user, data.token, data.access as never);

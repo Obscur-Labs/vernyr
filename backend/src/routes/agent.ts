@@ -369,6 +369,8 @@ async function loadDoc(req: AgentRequest): Promise<IStudentDocument> {
   const s = await loadStudent(req);
   const d = own(await StudentDocument.findOne({ _id: oid(req.params.did), student_id: s._id, is_deleted: false }));
   if (!canOpen(d, await workNames())) throw notFound('Document');
+  // without the right to the documents, staff open only what the university sent for an application
+  if (req.staff && !req.staff.rights.includes('documents') && !(d.shared_with_student && d.application_id)) throw notFound('Document');
   return d;
 }
 router.get('/students/:id/documents/:did/file', h(async (req, res) => {
@@ -506,9 +508,20 @@ router.get('/applications/:aid', h(async (req, res) => {
 router.post('/applications/:aid/offer', h(async (req, res) => {
   const a = req.agent, { x, s, out } = await loadApp(req);
   const accept = req.body?.answer === 'accept';
+  if (req.body?.answer === 'undo') {
+    if (!out.can_undo_accept) throw bad('The answer is already being processed. Please write to your counsellor.');
+    x.set({ student_offer_response: 'Undone', student_offer_response_at: new Date() }); await x.save();
+    await closeSystemTask(`offer-accept:${x._id}`);
+    const undone = `took back the acceptance of the offer from ${out.university} (${x.application_code})`;
+    await timeline({ student_id: s._id, type: 'stage', description: `Agent ${a.company_name} ${undone}`, data: { actor_type: 'agent', ip: req.ip } });
+    await tell(a, 'portal', `Agent ${a.company_name}, ${studentName(s)}: ${undone}`, `/students/${s._id}/applications`, s.primary_counsellor_id);
+    await A.agentAudit(req, a, 'Update', 'Application', x._id, 'Offer acceptance undone');
+    res.json({ ok: true, message: 'The acceptance is taken back. Your counsellor has been told.' });
+    return;
+  }
   if (!req.body?.confirm) throw fieldErr('confirm', 'Please confirm that this is the decision of the student');
   if (accept ? !out.can_accept : !['conditional_offer', 'unconditional_offer'].includes(x.stage)) throw bad(out.accepted_elsewhere ? `An offer from ${out.accepted_elsewhere} is already accepted. Please write to your counsellor.` : 'This offer cannot be answered now. Please write to your counsellor.');
-  if (accept) { x.set({ student_offer_response: 'Accepted', student_offer_response_at: new Date(), student_offer_response_ip: req.ip }); await x.save(); }
+  if (accept) { x.set({ student_offer_response: 'Accepted', student_offer_response_at: new Date(), student_offer_response_ip: req.ip }); await x.save(); } else if (x.student_offer_response === 'Accepted') { x.set({ student_offer_response: 'Undone', student_offer_response_at: new Date() }); await x.save(); }
   const line = `${accept ? 'accepts' : 'does not want'} the offer from ${out.university} (${x.application_code})`;
   if (s.primary_counsellor_id) await createTask({ title: `Process the answer to an offer: ${studentName(s)} ${line}`, type: 'Application submission', student_id: s._id, application_id: x._id, assigned_to: s.primary_counsellor_id,
     due_at: new Date(Date.now() + 864e5), priority: 'High', is_system: true, system_key: `offer-accept:${x._id}` } as never, String(s.primary_counsellor_id));

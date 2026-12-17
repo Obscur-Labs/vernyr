@@ -14,7 +14,7 @@ import Student from '../models/Student';
 import University from '../models/University';
 import { Country, Intake } from '../models/Master';
 import { nextCode } from '../models/Timeline';
-import { authenticate, can, staffOnly, AuthRequest, type StaffClaims } from '../middleware/auth';
+import { authenticate, can, renewToken, staffOnly, AuthRequest, type StaffClaims } from '../middleware/auth';
 import { invalidateUser, loadPrincipal } from '../services/access';
 import {
   credentialConflict,
@@ -24,12 +24,12 @@ import {
 import { logActivity } from '../utils/activityLog';
 import { clientError } from '../utils/mongoErrors';
 import { serverError } from '../utils/httpError';
-import { loginLimiter, signupLimiter, lookupLimiter } from '../middleware/rateLimit';
+import { formLimiter, loginLimiter, signupLimiter, lookupLimiter } from '../middleware/rateLimit';
 import { challenge, evenTime, human } from '../middleware/human';
 import { hashPassword } from '../services/hash';
 import { LOCKED, Try, deviceName, knownDevice, loginId, passwordOk, record, rememberDevice, staffDevice, type Who } from '../services/loginGuard';
 import { matchStep, newSecret, otpauth } from '../services/totp';
-import { decrypt, encrypt } from '../services/crm';
+import { decrypt, encrypt, isEmail } from '../services/crm';
 import QRCode from 'qrcode';
 
 const router = Router();
@@ -171,7 +171,7 @@ async function superTry(req: AuthRequest, res: Response, u: IUser) {
   res.status(423).json({ message: LOCKED });
   return null;
 }
-router.post('/super/email', loginLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/super/email', formLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const id = req.body?.otpId;
     const row = typeof id === 'string' && mongoose.isValidObjectId(id) ? await AuthCode.findOne({ _id: id, purpose: 'super_login' }).select('accountId').lean() : null;
@@ -194,7 +194,7 @@ router.post('/super/email', loginLimiter, async (req: AuthRequest, res: Response
     if (!codeFailed(res, err)) serverError(res, err);
   }
 });
-router.post('/super/totp', loginLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/super/totp', formLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     let sid: string | undefined;
     try { const k = jwt.verify(String(req.body?.ticket ?? ''), env.jwtSecret) as { sid?: string; typ?: string }; if (k.typ === 'super_totp') sid = k.sid; } catch { /* expired */ }
@@ -220,7 +220,7 @@ router.post('/super/totp', loginLimiter, async (req: AuthRequest, res: Response)
 });
 
 // POST /api/auth/otp { otpId, code }: second step of a first login
-router.post('/otp', loginLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/otp', formLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const row = await checkCode(req.body.otpId, req.body.code, 'login');
     const found = await findAccountDocById(row.accountId.toString());
@@ -236,13 +236,9 @@ router.post('/otp', loginLimiter, async (req: AuthRequest, res: Response): Promi
 });
 
 // POST /api/auth/otp/resend { otpId, app }
-router.post('/otp/resend', loginLimiter, evenTime(500), async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/otp/resend', formLimiter, evenTime(500), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const row = await AuthCode.findById(String(req.body.otpId ?? '')).lean().catch(() => null);
-    const found = row && (await findAccountDocById(row.accountId.toString()));
-    if (row?.decoy) { await resendCode(req.body.otpId, '', 'portal'); res.json({ ok: true }); return; }
-    if (!found || !found.doc.email) { res.status(400).json({ message: 'Please start again.' }); return; }
-    await resendCode(req.body.otpId, found.doc.email, appOf(req.body.app) ?? 'crm');
+    await resendCode(req.body.otpId, appOf(req.body.app) ?? 'crm');
     res.json({ ok: true });
   } catch (err) {
     if (!codeFailed(res, err)) serverError(res, err);
@@ -266,7 +262,7 @@ router.post('/forgot', signupLimiter, evenTime(700), human, async (req: AuthRequ
 });
 
 // POST /api/auth/reset { otpId, code, password }
-router.post('/reset', loginLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/reset', formLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   const password = String(req.body.password ?? '');
   try {
     // the emailed code is checked first, so the password rules cannot be used to probe accounts
@@ -368,7 +364,6 @@ router.get('/config', lookupLimiter, async (_req: AuthRequest, res: Response): P
   }
 });
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const str = (v: unknown, max = 100) => String(v ?? '').trim().slice(0, max);
 /** The email or the mobile number has an account: the answer is the one of a new sign-up, and only the owner of the mailbox reads the rest. */
 async function knownSignup(res: Response, email: string) {
@@ -390,13 +385,13 @@ router.post('/signup', signupLimiter, evenTime(1200), human, async (req: AuthReq
 
   const errors: Record<string, string> = {};
   if (!first) errors.first_name = 'Enter your first name';
-  if (!EMAIL_RE.test(email)) errors.email = 'Enter a valid email';
+  if (!isEmail(email)) errors.email = 'Enter a valid email';
   if (phoneDigits.length < 6 || phoneDigits.length > 15) errors.phone = 'Enter a valid mobile number';
   const pwProblem = passwordProblem(password, 'portal', [first, last, email]);
   if (pwProblem) errors.password = pwProblem;
   if (age === 'minor') {
     if (!str(b.guardian_name)) errors.guardian_name = 'Enter the parent / guardian name';
-    if (!EMAIL_RE.test(str(b.guardian_email, 120))) errors.guardian_email = 'Enter the parent / guardian email';
+    if (!isEmail(str(b.guardian_email, 120))) errors.guardian_email = 'Enter the parent / guardian email';
     if (!b.guardian_consent) errors.guardian_consent = 'Your parent / guardian must agree';
   }
   if (!b.consent_terms) errors.consent_terms = 'Required';
@@ -463,7 +458,7 @@ router.get('/username-available', lookupLimiter, authenticate, staffOnly, async 
 });
 
 // POST /api/auth/change-password
-router.post('/change-password', authenticate, loginLimiter, [
+router.post('/change-password', authenticate, formLimiter, [
   body('currentPassword').notEmpty(),
   body('newPassword').isLength({ min: 6 }),
 ], async (req: AuthRequest, res: Response): Promise<void> => {
@@ -482,6 +477,7 @@ router.post('/change-password', authenticate, loginLimiter, [
     const rule = passwordProblem(String(newPassword), found.kind, [user.username, user.email, user.name]);
     if (rule) { res.status(400).json({ message: rule }); return; }
     user.password = newPassword;
+    user.passwordChangedAt = new Date(); // every other session ends
     await user.save();
     invalidateUser(user._id.toString());
 
@@ -489,7 +485,7 @@ router.post('/change-password', authenticate, loginLimiter, [
       action: 'password_reset', entity: 'User', entityId: user._id,
       label: 'Changed their own password',
     });
-    res.json({ message: 'Password updated successfully' });
+    res.json({ message: 'Password updated successfully', token: renewToken(req) });
   } catch (err) {
     serverError(res, err);
   }

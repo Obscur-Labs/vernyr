@@ -2,7 +2,7 @@ import { Router } from 'express';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import type { Types } from 'mongoose';
 import { env } from '../config/env';
-import { loginLimiter } from '../middleware/rateLimit';
+import { formLimiter } from '../middleware/rateLimit';
 import PortalAccount from '../models/PortalAccount';
 import Student from '../models/Student';
 import { bad, fieldErr, handle, HttpError } from '../services/crm';
@@ -29,17 +29,17 @@ router.get('/invite/:token', handle(async (req, res) => {
   const s = su.studentId ? await Student.findById(su.studentId).select('first_name').lean() : null;
   res.json({ valid: true, first_name: s?.first_name ?? '', channel: 'email', masked: su.email ? mask(su.email) : '' });
 }));
-router.post('/invite/:token/request-new', loginLimiter, handle(async (req, res) => {
+router.post('/invite/:token/request-new', formLimiter, handle(async (req, res) => {
   const su = await byToken(req.params.token);
   if (su) { const c = await loadCtx(su); await notifyStaff(c, 'portal', `${displayName(c)} asked for a new student portal invite link`); }
   res.json({ message: 'Your counsellor has been told. They will send you a new link.' });
 }));
-router.post('/invite/:token/start', loginLimiter, handle(codeErr(async (req, res) => {
+router.post('/invite/:token/start', formLimiter, handle(codeErr(async (req, res) => {
   const su = await live(req.params.token);
   if (!su?.email) throw bad(EXPIRED);
   res.json({ otp_id: await issueCode({ accountId: su._id as Types.ObjectId, email: su.email, purpose: 'invite', app: 'portal' }), masked: mask(su.email) });
 })));
-router.post('/invite/:token/accept', loginLimiter, handle(codeErr(async (req, res) => {
+router.post('/invite/:token/accept', formLimiter, handle(codeErr(async (req, res) => {
   const su = await live(req.params.token);
   if (!su) throw bad(EXPIRED);
   const b = req.body ?? {};
