@@ -447,8 +447,10 @@ async function main() {
   const bots = [await post('/api/auth/login', creds, null, { 'X-Human': '' }), await post('/api/auth/login', creds, null, { 'X-Human': forged }), await post('/api/auth/forgot', creds, null, { 'X-Human': 'x' }), await post('/api/agent/auth/login', { email: 'a@b.co', password: 'x' }, null, { 'X-Human': '' }), await post('/api/university/auth/forgot', { email: 'a@b.co' }, null, { 'X-Human': '' })];
   const twice = await Promise.all([1, 2, 3].map(() => post('/api/auth/login', creds, null, { 'X-Human': pass })));
   check('a form without the bot check is refused, and one answer works once', bots.every((x) => x.status === 400 && x.body.code === 'human') && twice.filter((x) => x.status === 200).length === 1, bots.map((x) => x.status) + ' / ' + twice.map((x) => x.status));
-  const spray = []; for (let i = 0; i < 52; i++) spray.push((await post('/api/auth/login', { identifier: 'spray' + i, password: 'wrong-pass-1', app: 'portal' }, null, { 'X-Forwarded-For': '10.9.9.9', 'X-Human': '' })).status);
-  check('one address cannot try many accounts', spray.slice(0, 50).every((x) => x !== 429) && spray[51] === 429, spray.slice(48).join(' '));
+  const at = (ip, b) => post('/api/auth/login', b, null, { 'X-Forwarded-For': ip }), spray = []; for (let i = 0; i < 6; i++) spray.push((await at('10.9.9.9', { identifier: 'spray' + i, password: 'wrong-pass-1', app: 'portal' })).status);
+  const good = []; for (let i = 0; i < 7; i++) good.push((await at('10.9.9.8', creds)).status);
+  const pending = []; for (let i = 0; i < 7; i++) pending.push((await at('10.9.9.7', { identifier: 'mona.x', password: PW, app: 'crm' })).status);
+  check('one address gets 5 refused attempts in 15 minutes, and right passwords do not count', spray.join() === '401,401,401,401,401,429' && good.every((x) => x === 200) && pending.every((x) => x === 403), [spray, good, pending].map((x) => x.join(' ')).join(' / '));
 
   const shape = (x) => x.status + JSON.stringify(x.body).replace(/[0-9a-f]{24}/g, 'ID').replace(/"masked":"[^"]*"/, '"masked":""');
   const same = (...l) => l.every((x) => shape(x) === shape(l[0]));

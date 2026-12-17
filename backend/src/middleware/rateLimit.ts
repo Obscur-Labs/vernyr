@@ -14,23 +14,29 @@ const credentialKey = (req: { ip?: string; body?: Record<string, unknown> }) => 
   return `${ipKeyGenerator(req.ip ?? '')}:${String(who).toLowerCase().slice(0, 64)}`;
 };
 
+/** 5 refused attempts in 15 minutes. A 403 does not count: the password was right (a new device waits, access is paused). */
+const LOGIN_LIMIT = 5;
+const requestWasSuccessful = (_req: unknown, res: { statusCode: number }) => res.statusCode < 400 || res.statusCode === 403;
+
 const perCredential = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 10,
+  limit: LOGIN_LIMIT,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   keyGenerator: credentialKey,
   skipSuccessfulRequests: true,
+  requestWasSuccessful,
   message: { message: 'Too many attempts. Try again in a few minutes.' },
 });
 
-/** One address trying many accounts. Wide enough for an office or a mobile network behind one IP. */
+/** One address trying many accounts. Everybody behind one office network shares it. */
 const perAddress = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 50,
+  limit: LOGIN_LIMIT,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   skipSuccessfulRequests: true,
+  requestWasSuccessful,
   message: { message: 'Too many attempts. Try again in a few minutes.' },
 });
 

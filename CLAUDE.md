@@ -140,7 +140,7 @@ Paths the API serves itself (`/api/logos/:id`, PDFs, `.ics`) need care: the apps
 
 ### Request hardening
 - `helmet`, `x-powered-by` off, `trust proxy` so `req.ip` is the caller and not Render's load balancer.
-- `express-rate-limit` in `middleware/rateLimit.ts`: `loginLimiter` one limit per IP and one on IP **plus the credential tried**, `signupLimiter`, `apiLimiter` as the backstop.
+- `express-rate-limit` in `middleware/rateLimit.ts`: `loginLimiter` one limit per IP and one on IP **plus the credential tried**, 5 refused attempts in 15 minutes each (a 403 does not count), `signupLimiter`, `apiLimiter` as the backstop.
 - JSON bodies capped at 256 kb; uploads are multipart with their own 10 MB limit.
 - **A caught error never reaches the client**: `serverError()` / `handle()` log it and answer with a bare message.
 - `scalar(req.query.x)` (`utils/query.ts`) and `oid()` before any query value lands in a filter.
