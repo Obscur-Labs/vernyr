@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import mongoose, { Types } from 'mongoose';
 import { authenticate, type AuthRequest } from '../middleware/auth';
+import { loginLimiter } from '../middleware/rateLimit';
 import Student from '../models/Student';
 import Lead from '../models/Lead';
 import Task, { TASK_TYPES, TASK_PRIORITIES, TASK_STATUSES, type ITask } from '../models/Task';
@@ -66,7 +67,7 @@ router.post('/me/photo', upload.single('photo'), handle(async (req, res) => {
   invalidateUser(req.user!.id);
   res.json({ ok: true, url: up.url });
 }));
-router.post('/me/password', handle(async (req, res) => {
+router.post('/me/password', loginLimiter, handle(async (req, res) => {
   const u = await User.findById(req.user!.id).select('+password');
   if (!u || !(await u.comparePassword(String(req.body?.current ?? '')))) throw fieldErr('current', 'Current password is incorrect');
   const pw = String(req.body?.password ?? '');

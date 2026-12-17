@@ -1,16 +1,17 @@
 import { Router, type Response } from 'express';
 import crypto from 'crypto';
-import bcrypt from 'bcryptjs';
+import { verifyPassword } from '../services/hash';
 import PortalAccount, { type IPortalAccount } from '../models/PortalAccount';
 import University from '../models/University';
 import { getSetting } from '../models/Audit';
 import { UniCode, UniConsent, UniLoginAttempt } from '../models/Partner';
 import type { AuthRequest } from '../middleware/auth';
 import { loginLimiter, signupLimiter } from '../middleware/rateLimit';
+import { evenTime, human } from '../middleware/human';
 import { ipAllowed, uniToken } from '../middleware/university';
 import { invalidateUser } from '../services/access';
 import { HttpError, bad, clean, handle, istDate } from '../services/crm';
-import { issueCode, checkCode, maskEmail, CodeError } from '../services/authCodes';
+import { issueCode, checkCode, decoyId, maskEmail, CodeError } from '../services/authCodes';
 import { passwordProblem } from '../services/passwords';
 import { LOCKED, Try, loginId, passwordOk, record, type Who } from '../services/loginGuard';
 import { sendSecurity } from '../services/email';
@@ -33,7 +34,7 @@ const codeErr = (fn: (req: AuthRequest, res: Response) => Promise<void>) => asyn
 export const pwRule = (pw: string, who: (string | undefined)[] = []) => { const p = passwordProblem(String(pw ?? ''), 'partner', who); if (p) throw bad(p, { errors: { password: p } }); };
 export async function notReused(su: IPortalAccount, pw: string) {
   const hist = [...(su.pwHistory ?? []), su.password].filter(Boolean).slice(-5);
-  for (const h of hist) if (await bcrypt.compare(String(pw), h)) throw bad('New password cannot be the same as any of your last 5 passwords', { errors: { password: 'Used recently' } });
+  for (const h of hist) if (await verifyPassword(String(pw), h)) throw bad('New password cannot be the same as any of your last 5 passwords', { errors: { password: 'Used recently' } });
 }
 /** a new password: kept off the last five, and every token issued before it stops working */
 export async function setPassword(su: IPortalAccount, pw: string) {
@@ -42,8 +43,8 @@ export async function setPassword(su: IPortalAccount, pw: string) {
   await su.save();
   invalidateUser(String(su._id));
 }
-export const sendCode = async (su: IPortalAccount, purpose: 'login' | 'invite' | 'reset', subject: string) => {
-  const otp = await issueCode({ accountId: su._id as never, email: String(su.email), purpose, app: 'partner',
+export const sendCode = async (su: IPortalAccount, purpose: 'login' | 'invite' | 'reset', subject: string, quiet = false) => {
+  const otp = await issueCode({ accountId: su._id as never, email: String(su.email), purpose, app: 'partner', quiet,
     mail: { subject, text: (c) => `Your Vernyr partner portal code is ${c}.\n\nIt is valid for 10 minutes. Do not share this code with anyone.` } });
   return { code_id: otp, masked: maskEmail(String(su.email)) };
 };
@@ -71,7 +72,7 @@ async function finishLogin(req: AuthRequest, res: Response, su: IPortalAccount, 
 
 router.get('/legal/:type', handle(async (req, res) => { const t = ['uni_terms', 'uni_dpa'].includes(req.params.type) ? req.params.type : 'uni_terms'; res.json((await CONSENT.publicDoc(t)) || {}); }));
 
-router.post('/login', loginLimiter, handle(async (req, res) => {
+router.post('/login', loginLimiter, evenTime(700, false), human, handle(async (req, res) => {
   const em = loginId(req.body?.email, 'email');
   if (!em) throw bad('Enter a valid email', { errors: { email: 'Enter a valid email' } });
   const su = await PortalAccount.findOne({ role: 'university', email: em });
@@ -87,7 +88,7 @@ router.post('/login', loginLimiter, handle(async (req, res) => {
     if (last && su) await P.notifyUni(su.universityId, { roles: ['admin'] }, `Login locked after too many wrong passwords: ${su.name}`, '/users');
     throw last ? new HttpError(423, LOCKED) : new HttpError(401, GENERIC);
   };
-  if (!(await passwordOk(req.body?.password, su?.password)) || !su) return refuse();
+  if (!(await passwordOk(req.body?.password, su, em)) || !su) return refuse();
   const u = await University.findById(su.universityId);
   if (su.status === 'Invited') { await t.release(); throw bad('Please finish setting up your account from the invite link in your email.'); }
   if (su.status !== 'Active' || !su.isActive) return refuse();
@@ -155,11 +156,11 @@ router.post('/invite/:token/accept', loginLimiter, handle(codeErr(async (req, re
 })));
 
 // ---------- forgot / reset (2.10): a 6-digit code by email, the same answer whether or not the email exists ----------
-router.post('/forgot', signupLimiter, handle(codeErr(async (req, res) => {
+router.post('/forgot', signupLimiter, evenTime(700), human, handle(codeErr(async (req, res) => {
   const msg = 'If this email is registered, we have emailed a 6-digit code. It is valid for 10 minutes.';
-  const su = await PortalAccount.findOne({ role: 'university', email: String(req.body?.email || '').trim().toLowerCase(), status: 'Active' });
-  if (!su) { res.json({ message: msg, code_id: crypto.randomBytes(12).toString('hex') }); return; }
-  const s = await sendCode(su, 'reset', 'Your Vernyr partner portal password reset code');
+  const em = String(req.body?.email || '').trim().toLowerCase().slice(0, 120), su = await PortalAccount.findOne({ role: 'university', email: em, status: 'Active' });
+  if (!su) { res.json({ message: msg, code_id: await issueCode({ accountId: decoyId(em), email: '', purpose: 'reset', app: 'partner', decoy: true }) }); return; }
+  const s = await sendCode(su, 'reset', 'Your Vernyr partner portal password reset code', true);
   res.json({ message: msg, code_id: s.code_id });
 })));
 router.post('/reset', loginLimiter, handle(codeErr(async (req, res) => {

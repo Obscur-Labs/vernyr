@@ -49,9 +49,18 @@ const { signPack } = require(ROOT + '/src/services/consent');
 const { previewToken } = require(ROOT + '/src/middleware/portal');
 
 const BASE = 'http://127.0.0.1:5099';
-const api = (p, opts = {}, token) => fetch(BASE + p, {
+const crypto = require('crypto');
+/** What lib/human.ts does in the browser. */
+async function human() {
+  const { c, bits } = await (await fetch(BASE + '/api/auth/challenge')).json();
+  for (let n = 0; ; n++) if (crypto.createHash('sha256').update(`${c}.${n}`).digest().readUInt32BE(0) >>> (32 - bits) === 0) return `${c}.${n}`;
+}
+const FORMS = /\/auth\/(login|forgot|signup|request)$|\/legal\/verify\/code$/;
+let caller = 0;
+/** Sign-in forms get a solved bot check and an address of their own, so the limits per address do not stop the other checks. */
+const api = async (p, opts = {}, token) => fetch(BASE + p, {
   ...opts,
-  headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(opts.headers || {}) },
+  headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(opts.method === 'POST' && /\/auth\//.test(p) ? { 'X-Forwarded-For': `10.0.${++caller >> 8}.${caller & 255}` } : {}), ...(opts.method === 'POST' && FORMS.test(p) ? { 'X-Human': await human() } : {}), ...(opts.headers || {}) },
 });
 const json = async (r) => { try { return await r.json(); } catch { return null; } };
 const refused = (s) => s === 403 || s === 404;
@@ -424,6 +433,48 @@ async function main() {
   check('the Super Admin can open a lock', opened && opened.status === 200 && afterOpen.body.code === 'device_pending', `${opened && opened.status} / ${afterOpen.status}`);
   const log = await json(await api('/api/security/logins?kind=student', {}, S));
   check('student logins are recorded with IP and system', log.rows.some((x) => x.name === 'Alice A' && x.result === 'ok' && x.ip && x.device), log.total + ' rows');
+
+  // ── Argon2, bot check, codes, and answers that never tell who has an account ──
+  {
+  const AuthCode = m('AuthCode').default, post = async (u, body, t, headers) => { const r = await api(u, { method: 'POST', body: JSON.stringify(body), ...(headers ? { headers } : {}) }, t); return { status: r.status, body: (await json(r)) || {} }; };
+  const aliceAcc = await PortalAccount.findOne({ username: 'alice.s' }).select('+password'), aliceMail = 'alice.codes@example.com';
+  const fresh2 = aliceAcc.password;
+  await PortalAccount.updateOne({ _id: aliceAcc._id }, { email: aliceMail, password: await require('bcryptjs').hash('Secret#12345', 4) });
+  const oldHash = await login('alice.s', 'Secret#12345', 'portal'), upgraded = (await PortalAccount.findById(aliceAcc._id).select('+password')).password, newHash = await login('alice.s', 'Secret#12345', 'portal');
+  check('passwords are Argon2id, and an old hash is replaced at the next login', /^\$argon2id\$/.test(fresh2) && oldHash.status === 200 && /^\$argon2id\$/.test(upgraded) && newHash.status === 200 && !(await login('alice.s', 'Secret#12346', 'portal')).token, upgraded.slice(0, 30));
+
+  const creds = { identifier: 'alice.s', password: 'Secret#12345', app: 'portal' }, pass = await human(), forged = pass.replace(/\.([0-9a-f]{32})\./, '.' + '0'.repeat(32) + '.');
+  const bots = [await post('/api/auth/login', creds, null, { 'X-Human': '' }), await post('/api/auth/login', creds, null, { 'X-Human': forged }), await post('/api/auth/forgot', creds, null, { 'X-Human': 'x' }), await post('/api/agent/auth/login', { email: 'a@b.co', password: 'x' }, null, { 'X-Human': '' }), await post('/api/university/auth/forgot', { email: 'a@b.co' }, null, { 'X-Human': '' })];
+  const twice = await Promise.all([1, 2, 3].map(() => post('/api/auth/login', creds, null, { 'X-Human': pass })));
+  check('a form without the bot check is refused, and one answer works once', bots.every((x) => x.status === 400 && x.body.code === 'human') && twice.filter((x) => x.status === 200).length === 1, bots.map((x) => x.status) + ' / ' + twice.map((x) => x.status));
+  const spray = []; for (let i = 0; i < 52; i++) spray.push((await post('/api/auth/login', { identifier: 'spray' + i, password: 'wrong-pass-1', app: 'portal' }, null, { 'X-Forwarded-For': '10.9.9.9', 'X-Human': '' })).status);
+  check('one address cannot try many accounts', spray.slice(0, 50).every((x) => x !== 429) && spray[51] === 429, spray.slice(48).join(' '));
+
+  const shape = (x) => x.status + JSON.stringify(x.body).replace(/[0-9a-f]{24}/g, 'ID').replace(/"masked":"[^"]*"/, '"masked":""');
+  const same = (...l) => l.every((x) => shape(x) === shape(l[0]));
+  const real = await post('/api/auth/forgot', { identifier: aliceMail, app: 'portal' }), code = codeFor(aliceMail), none = await post('/api/auth/forgot', { identifier: 'nobody.at.all@example.com', app: 'portal' });
+  const wrongs = []; for (const x of [real, none]) wrongs.push(await post('/api/auth/reset', { otpId: x.body.otpId, code: '00000x', password: 'Another#12345' }), await post('/api/auth/otp/resend', { otpId: x.body.otpId, app: 'portal' }));
+  check('forgot password answers the same for an email without an account, at every step', real.status === 200 && same(real, none) && same(wrongs[0], wrongs[2]) && same(wrongs[1], wrongs[3]) && !mails.some((x) => String(x.to).includes('nobody.at.all')), wrongs.map((x) => x.status).join(' '));
+  const agF = [await post('/api/agent/auth/forgot', { email: 'two@agent.example.com' }), await post('/api/agent/auth/forgot', { email: 'nobody.at.all@example.com' })], agR = []; for (const x of agF) agR.push(await post('/api/agent/auth/reset', { code_id: x.body.code_id, code: '00000x', password: 'Another#12345', confirm: 'Another#12345' }));
+  const unF = await post('/api/university/auth/forgot', { email: 'nobody.at.all@example.com' }), unR = await post('/api/university/auth/reset', { code_id: unF.body.code_id, code: '00000x', password: 'Another#12345', confirm: 'Another#12345' });
+  check('the agent and the university portal do the same', agF[0].status === 200 && same(...agF) && same(...agR) && /Wrong code/.test(JSON.stringify(agR[1].body)) && unF.status === 200 && /Wrong code/.test(JSON.stringify(unR.body)), agR.map((x) => x.status).join(' ') + ' / ' + unR.status);
+
+  const form = { first_name: 'New', last_name: 'Person', country_code: '+91', phone: '9700000001', password: 'Fresh#Start77', age_group: 'adult', consent_terms: true, consent_comm: true };
+  const before = await PortalAccount.countDocuments(), upNew = await post('/api/auth/signup', { ...form, email: 'brand.new@example.com' }), upOld = await post('/api/auth/signup', { ...form, phone: '9700000002', email: aliceMail }), upPhone = await post('/api/auth/signup', { ...form, email: 'third.one@example.com' });
+  const upWrong = []; for (const x of [upNew, upOld, upPhone]) upWrong.push(await post('/api/auth/otp', { otpId: x.body.otpId, code: '00000x' }));
+  const told = mails.find((x) => String(x.to).includes(aliceMail)), newRow = await PortalAccount.findOne({ email: 'brand.new@example.com' });
+  check('sign-up never tells that an email has an account: only its mailbox is told', upNew.status === 201 && same(upNew, upOld, upPhone) && same(...upWrong) && /already have an account/.test(told.text) && (await PortalAccount.countDocuments()) === before + 1 && String((await Student.findById(newRow.studentId)).user_id) === String(newRow._id), [upNew, upOld, upPhone, ...upWrong].map((x) => x.status).join(' '));
+
+  const row = await AuthCode.findById(upNew.body.otpId), mins = (row.expiresAt - row.lastSentAt) / 60e3, right = codeFor('brand.new');
+  const both2 = await Promise.all([1, 2, 3].map(() => post('/api/auth/otp', { otpId: upNew.body.otpId, code: right })));
+  const guess = await Promise.all(Array.from({ length: 12 }, (_x, i) => post('/api/auth/reset', { otpId: real.body.otpId, code: String(i).padStart(6, 'x'), password: 'Another#12345' }))), late = await post('/api/auth/reset', { otpId: real.body.otpId, code, password: 'Another#12345' });
+  check('a code works once and for 3 tries, also with parallel requests', both2.filter((x) => x.status === 200 && x.body.token).length === 1 && guess.filter((x) => /Wrong code/.test(x.body.message)).length === 2 && late.status === 400, both2.map((x) => x.status) + ' / ' + guess.filter((x) => /Wrong code/.test(x.body.message)).length);
+  const again = await post('/api/auth/forgot', { identifier: aliceMail, app: 'portal' }), code2 = codeFor(aliceMail); await AuthCode.updateOne({ _id: again.body.otpId }, { expiresAt: new Date(Date.now() - 1000) });
+  const expired = await post('/api/auth/reset', { otpId: again.body.otpId, code: code2, password: 'Another#12345' });
+  check('a code is valid for 10 minutes', Math.abs(mins - 10) < 0.1 && expired.status === 400 && /expired/.test(expired.body.message), mins.toFixed(2) + ' min / ' + expired.status);
+  const names = await api('/api/auth/username-available?username=alice.s');
+  check('nobody can ask from outside whether a username exists', names.status === 401, 'status ' + names.status);
+  }
 
   // ── The agent's own staff ──────────────────────────────────────────────────
   await Agent.updateOne({ _id: ag1._id }, { status: 'Active' });

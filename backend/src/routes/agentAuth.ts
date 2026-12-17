@@ -1,12 +1,12 @@
 import { Router, type Response } from 'express';
-import crypto from 'crypto';
 import type { AuthRequest } from '../middleware/auth';
 import Agent, { AgentStaff } from '../models/Agent';
 import { LOCKED, Try, loginId, passwordOk, record, type Who } from '../services/loginGuard';
 import { agentToken } from '../middleware/agent';
 import { loginLimiter, lookupLimiter, signupLimiter } from '../middleware/rateLimit';
+import { evenTime, human } from '../middleware/human';
 import { HttpError, bad, clean, handle } from '../services/crm';
-import { CodeError, checkCode, issueCode } from '../services/authCodes';
+import { CodeError, checkCode, decoyId, issueCode } from '../services/authCodes';
 import { passwordProblem } from '../services/passwords';
 import { notify, notifyAdmins } from '../services/tasks';
 import { agentMail } from '../services/agentNotify';
@@ -27,7 +27,7 @@ export const checkPassword = (b: Record<string, unknown>, a: { email?: string; s
   if (b.password !== b.confirm) throw bad('Passwords do not match', { errors: { confirm: 'Passwords do not match' } });
 };
 
-router.post('/request', signupLimiter, h(async (req, res) => {
+router.post('/request', signupLimiter, evenTime(700), human, h(async (req, res) => {
   const b = req.body ?? {};
   const email = readEmail(b.email);
   const d = readDetails(b, false);
@@ -60,6 +60,8 @@ router.post('/invite/:token/accept', loginLimiter, h(async (req, res) => {
   a.set({ ...d, name: d.signatory_name });
   checkPassword(b, a);
   if (b.agree !== true) throw bad('Please read and agree to the Agent Constitution and the Privacy Policy', { errors: { agree: 'Please tick to agree' } });
+  // the link works once, also when two requests arrive together
+  if ((await Agent.updateOne({ _id: a._id, inviteTokenHash: a.inviteTokenHash }, { $unset: { inviteTokenHash: 1 } })).modifiedCount !== 1) throw bad(EXPIRED);
   // Clause 1.6(a): the exact versions agreed to at registration
   for (const type of ['agent_agreement', 'web_privacy']) await recordConsent(req, { type, value: true, method: 'agent_registration', extra: { agent_id: String(a._id), company: a.company_name } });
   a.set({ password: String(b.password), status: 'Active', emailVerifiedAt: new Date(), passwordChangedAt: new Date(), lastLoginAt: new Date(), inviteTokenHash: undefined, inviteExpiresAt: undefined });
@@ -72,7 +74,7 @@ router.post('/invite/:token/accept', loginLimiter, h(async (req, res) => {
   res.json({ token: agentToken(a) });
 }));
 
-router.post('/login', loginLimiter, h(async (req, res) => {
+router.post('/login', loginLimiter, evenTime(700, false), human, h(async (req, res) => {
   const email = loginId(req.body?.email, 'email'), password = req.body?.password;
   if (!email) throw bad('Enter a valid email', { errors: { email: 'Enter a valid email' } });
   const own = await Agent.findOne({ email, status: { $in: ['Active', 'Suspended'] } });
@@ -83,7 +85,7 @@ router.post('/login', loginLimiter, h(async (req, res) => {
   const who: Who = { app: 'agent', identifier: email, kind: !acc ? 'unknown' : own ? 'agent' : 'agent_staff', ...(acc && a ? { id: acc._id, name: own ? a.company_name : `${person!.name} (${a.company_name})`, role: own ? 'agent' : 'agent staff', email } : {}) };
   const t = new Try(req, who);
   if (!(await t.take())) throw new HttpError(423, LOCKED);
-  if (!(await passwordOk(password, acc?.password)) || !acc || !a) throw (await t.wrong()) ? new HttpError(423, LOCKED) : new HttpError(401, WRONG);
+  if (!(await passwordOk(password, acc, email)) || !acc || !a) throw (await t.wrong()) ? new HttpError(423, LOCKED) : new HttpError(401, WRONG);
   await t.ok();
   if (a.status === 'Suspended') throw new HttpError(403, 'Your access is paused. Please contact Vernyr.');
   if (person && !person.isActive) throw new HttpError(403, 'Your access is switched off. Please ask your agency.');
@@ -93,10 +95,10 @@ router.post('/login', loginLimiter, h(async (req, res) => {
   res.json({ token: agentToken(a, person) });
 }));
 
-router.post('/forgot', signupLimiter, h(async (req, res) => {
-  const a = await Agent.findOne({ email: String(req.body?.email ?? '').trim().toLowerCase(), status: 'Active' });
-  const code_id = a ? await issueCode({ accountId: a._id as never, email: String(a.email), purpose: 'agent_reset', app: 'agent', mail: { subject: 'Your Vernyr agent password reset code',
-    text: (c) => `Your code to set a new password for the Vernyr agent portal is ${c}.\n\nIt is valid for 10 minutes. Do not share this code with anyone.` } }) : crypto.randomBytes(12).toString('hex');
+router.post('/forgot', signupLimiter, evenTime(700), human, h(async (req, res) => {
+  const email = String(req.body?.email ?? '').trim().toLowerCase().slice(0, 120), a = await Agent.findOne({ email, status: 'Active' });
+  const code_id = await issueCode({ accountId: (a?._id ?? decoyId(email)) as never, email: String(a?.email ?? ''), decoy: !a, quiet: true, purpose: 'agent_reset', app: 'agent', ...(a ? { mail: { subject: 'Your Vernyr agent password reset code',
+    text: (c) => `Your code to set a new password for the Vernyr agent portal is ${c}.\n\nIt is valid for 10 minutes. Do not share this code with anyone.` } } : {}) });
   res.json({ code_id, message: 'If this email is registered, we have emailed a 6-digit code. It is valid for 10 minutes.' });
 }));
 router.post('/reset', loginLimiter, h(async (req, res) => {

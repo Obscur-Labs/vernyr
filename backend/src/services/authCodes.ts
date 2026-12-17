@@ -2,12 +2,17 @@ import crypto from 'crypto';
 import mongoose from 'mongoose';
 import AuthCode, { type AuthCodePurpose, type IAuthCode } from '../models/AuthCode';
 import { sendMail } from './mailer';
+import { hmac } from './crm';
 
 /** 6-digit email codes: 10 minutes, 3 wrong tries, 3 resends, 6 sends per account per hour (client rules). */
 
 const TTL_MS = 10 * 60_000;
 const TRIES = 3;
-const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
+const PER_HOUR = 6;
+const hashCode = (id: unknown, code: string) => hmac(`code:${id}:${code}`);
+/** Stands in for the account of an email that has none, always the same for one email, so every limit counts the same way. */
+export const decoyId = (ident: string) => new mongoose.Types.ObjectId(hmac('decoy:' + ident).slice(0, 24));
+const later = (p: Promise<unknown>) => { p.catch((e) => console.error('[code email]', e?.message ?? e)); };
 const newCode = () => String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
 
 export class CodeError extends Error {
@@ -36,32 +41,35 @@ async function sentLastHour(accountId: unknown) {
 }
 
 export async function issueCode(opts: { accountId: mongoose.Types.ObjectId; email: string; purpose: AuthCodePurpose; app: App; remember?: boolean;
-  payload?: Record<string, unknown>; mail?: { subject: string; text: (code: string) => string } }) {
-  if ((await sentLastHour(opts.accountId)) >= 6) throw new CodeError(429, 'Too many codes. Please try again in an hour.');
-  // a new code cancels the older ones for the same purpose
-  await AuthCode.updateMany({ accountId: opts.accountId, purpose: opts.purpose, used: false }, { used: true });
+  payload?: Record<string, unknown>; mail?: { subject: string; text: (code: string) => string };
+  /** no account: the code is never right, and only `mail` is sent, if given */ decoy?: boolean; /** do not wait for the email, whose time would tell that there is an account */ quiet?: boolean }) {
   const code = newCode();
   const row = new AuthCode({ accountId: opts.accountId, purpose: opts.purpose, remember: !!opts.remember, codeHash: 'x', expiresAt: new Date(Date.now() + TTL_MS), destination: opts.email, payload: opts.payload });
-  row.codeHash = sha(row._id.toString() + code);
+  if (opts.decoy) row.decoy = true; else row.codeHash = hashCode(row._id, code);
   await row.save();
-  await sendMail({ to: opts.email, ...(opts.mail ? { subject: opts.mail.subject, text: opts.mail.text(code) } : text(opts.app, opts.purpose, code)) });
+  // counted after saving, so requests that arrive together cannot pass the limit
+  if ((await sentLastHour(opts.accountId)) > PER_HOUR) { await AuthCode.deleteOne({ _id: row._id }); throw new CodeError(429, 'Too many codes. Please try again in an hour.'); }
+  // a new code cancels the older ones for the same purpose
+  await AuthCode.updateMany({ accountId: opts.accountId, purpose: opts.purpose, used: false, _id: { $lt: row._id } }, { used: true });
+  if (!opts.decoy || opts.mail) {
+    const sent = sendMail({ to: opts.email, ...(opts.mail ? { subject: opts.mail.subject, text: opts.mail.text(code) } : text(opts.app, opts.purpose, code)) });
+    if (opts.quiet) later(sent); else await sent;
+  }
   return row._id.toString();
 }
 
-/** Checks a code. `keep` leaves it unused, for the reset flow that marks it used atomically later. */
+/** Checks a code. The try is counted before the code is looked at and the code is used in one step, so parallel requests get neither more tries nor a second use. `keep` leaves it unused, for the reset flow that marks it used later. */
 export async function checkCode(otpId: unknown, code: unknown, purpose: AuthCodePurpose, keep = false): Promise<IAuthCode> {
   const expired = ['reset', 'doc_verify', 'agent_reset', 'agent_sign'].includes(purpose) ? 'The code has expired. Please request a new one.' : 'The code has expired. Please log in again.';
   if (typeof otpId !== 'string' || !mongoose.isValidObjectId(otpId)) throw new CodeError(400, expired);
-  const row = await AuthCode.findOne({ _id: otpId, used: false, purpose });
-  if (!row || row.expiresAt < new Date()) throw new CodeError(400, expired);
-  if (row.attempts >= TRIES) throw new CodeError(400, 'Too many wrong codes. Please request a new one.');
-  const given = Buffer.from(sha(row._id.toString() + String(code ?? '').trim()));
+  const live = { _id: otpId, used: false, purpose, expiresAt: { $gt: new Date() } };
+  const row = await AuthCode.findOneAndUpdate({ ...live, attempts: { $lt: TRIES } }, { $inc: { attempts: 1 } }, { new: true });
+  if (!row) throw new CodeError(400, (await AuthCode.exists(live)) ? 'Too many wrong codes. Please request a new one.' : expired);
+  const given = Buffer.from(hashCode(row._id, String(code ?? '').trim()));
   const want = Buffer.from(row.codeHash);
-  if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) {
-    row.attempts += 1; await row.save();
-    throw new CodeError(400, 'Wrong code. Please check it and enter it again.');
-  }
-  if (!keep) { row.used = true; await row.save(); }
+  if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) throw new CodeError(400, 'Wrong code. Please check it and enter it again.');
+  if (keep) await AuthCode.updateOne({ _id: row._id }, { $inc: { attempts: -1 } });
+  else if (!(await useCode(row))) throw new CodeError(400, expired);
   return row;
 }
 
@@ -77,12 +85,12 @@ export async function resendCode(otpId: unknown, email: string, app: App) {
   if (!row) throw new CodeError(400, 'Please start again.');
   if (Date.now() - row.lastSentAt.getTime() < 30_000) throw new CodeError(400, 'Please wait 30 seconds before requesting a new code.');
   if (row.resends >= 3 || row.attempts >= TRIES) throw new CodeError(400, 'Too many codes. Please start again.');
-  if ((await sentLastHour(row.accountId)) >= 6) throw new CodeError(429, 'Too many codes. Please try again in an hour.');
+  if ((await sentLastHour(row.accountId)) >= PER_HOUR) throw new CodeError(429, 'Too many codes. Please try again in an hour.');
   const code = newCode();
-  row.codeHash = sha(row._id.toString() + code);
-  row.resends += 1; row.lastSentAt = new Date(); row.expiresAt = new Date(Date.now() + TTL_MS);
-  await row.save();
-  await sendMail({ to: email, ...text(app, row.purpose, code) });
+  const r = await AuthCode.updateOne({ _id: row._id, used: false, resends: row.resends, attempts: { $lt: TRIES } },
+    { $set: { codeHash: row.decoy ? 'x' : hashCode(row._id, code), lastSentAt: new Date(), expiresAt: new Date(Date.now() + TTL_MS) }, $inc: { resends: 1 } });
+  if (r.modifiedCount !== 1) throw new CodeError(400, 'Please wait 30 seconds before requesting a new code.');
+  if (!row.decoy) later(sendMail({ to: email, ...text(app, row.purpose, code) }));
 }
 
 export const cancelCodes = (accountId: unknown, purpose: AuthCodePurpose) =>

@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import type { Request } from 'express';
-import bcrypt from 'bcryptjs';
+import { hashPassword, isOldHash, verifyPassword } from './hash';
 import type { Types } from 'mongoose';
 import User, { USERNAME_RE } from '../models/User';
 import PortalAccount from '../models/PortalAccount';
@@ -15,7 +15,7 @@ export const MAX_TRIES = 3;
 const LOCK_MS = 24 * 3600e3;
 /** The screens never say how many tries there are. */
 export const LOCKED = 'This login is locked. Please try again tomorrow or contact Vernyr.';
-const DUMMY = '$2a$12$abcdefghijklmnopqrstuuJ8sCn4C1k7fUo7lHQyR9oQkPqq7k9Ge';
+const DUMMY_OLD = '$2a$12$abcdefghijklmnopqrstuuJ8sCn4C1k7fUo7lHQyR9oQkPqq7k9Ge', DUMMY = hashPassword(crypto.randomBytes(24).toString('hex'));
 
 const EMAIL = /^[a-z0-9._%+'-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
 /** What may be typed as a login ID: an email address or a username, nothing else. */
@@ -103,9 +103,15 @@ export async function unlock(guardId: unknown) {
 }
 export async function unlockAccount(id: unknown) { await LoginGuard.deleteMany({ account_id: id as Types.ObjectId }); await mirror({ id }); }
 
-/** Compares with a made-up hash when there is no account, so both take the same time. */
-export const passwordOk = async (password: unknown, stored?: string) =>
-  typeof password === 'string' && password.length > 0 && password.length <= 200 && (await bcrypt.compare(password, stored || DUMMY)) && !!stored;
+/** Compares with a made-up hash when there is no account. Accounts have old or new hashes, which take different times, so unknown login IDs get one or the other, always the same for one ID. */
+export async function passwordOk(password: unknown, acc: { _id: unknown; password?: string; constructor: unknown } | null | undefined, ident: string) {
+  const stored = acc?.password;
+  const ok = await verifyPassword(password, stored || (parseInt(hash(ident).slice(0, 2), 16) % 2 ? DUMMY_OLD : await DUMMY));
+  if (!ok || !stored) return false;
+  // the filter holds the old hash: a password changed at the same moment is not overwritten
+  if (isOldHash(stored)) await (acc!.constructor as typeof User).updateOne({ _id: acc!._id, password: stored }, { password: await hashPassword(password as string) }).catch((e) => console.error('[password hash]', e?.message ?? e));
+  return true;
+}
 
 // ---------- systems ----------
 /** A browser keeps one key per staff member who used it and sends them all. */

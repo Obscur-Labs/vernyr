@@ -6,7 +6,7 @@ import mongoose from 'mongoose';
 import User, { USERNAME_RE, type IUser } from '../models/User';
 import PortalAccount, { type IPortalAccount } from '../models/PortalAccount';
 import AuthCode from '../models/AuthCode';
-import { CodeError, cancelCodes, checkCode, issueCode, maskEmail, resendCode, useCode } from '../services/authCodes';
+import { CodeError, cancelCodes, checkCode, decoyId, issueCode, maskEmail, resendCode, useCode } from '../services/authCodes';
 import { passwordProblem } from '../services/passwords';
 import { sendSecurity } from '../services/email';
 import { managerFor } from '../services/students';
@@ -14,7 +14,7 @@ import Student from '../models/Student';
 import University from '../models/University';
 import { Country, Intake } from '../models/Master';
 import { nextCode } from '../models/Timeline';
-import { authenticate, can, AuthRequest, type StaffClaims } from '../middleware/auth';
+import { authenticate, can, staffOnly, AuthRequest, type StaffClaims } from '../middleware/auth';
 import { invalidateUser, loadPrincipal } from '../services/access';
 import {
   credentialConflict,
@@ -25,6 +25,8 @@ import { logActivity } from '../utils/activityLog';
 import { clientError } from '../utils/mongoErrors';
 import { serverError } from '../utils/httpError';
 import { loginLimiter, signupLimiter, lookupLimiter } from '../middleware/rateLimit';
+import { challenge, evenTime, human } from '../middleware/human';
+import { hashPassword } from '../services/hash';
 import { LOCKED, Try, deviceName, knownDevice, loginId, passwordOk, record, rememberDevice, staffDevice, type Who } from '../services/loginGuard';
 import { matchStep, newSecret, otpauth } from '../services/totp';
 import { decrypt, encrypt } from '../services/crm';
@@ -95,8 +97,11 @@ const codeFailed = (res: Response, err: unknown) => {
   return false;
 };
 
+// GET /api/auth/challenge: the bot check of every public form, in all apps
+router.get('/challenge', challenge);
+
 // POST /api/auth/login: staff (crm; `door: 'super'` from the page of the Super Admin), and students (portal)
-router.post('/login', loginLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/login', loginLimiter, evenTime(700, false), human, async (req: AuthRequest, res: Response): Promise<void> => {
   const app = appOf(req.body?.app);
   // universities have their own login with their own rules (POST /api/university/auth/login)
   if (!app || app === 'partner') { res.status(400).json({ message: 'Please reload the page and log in again' }); return; }
@@ -115,7 +120,7 @@ router.post('/login', loginLimiter, async (req: AuthRequest, res: Response): Pro
     const who = whoIs(app, ident, found);
     const t = new Try(req, who, page === 'super' && found ? await knownDevice(found.doc._id, req.body.device) : undefined);
     if (!(await t.take())) { res.status(423).json({ message: LOCKED }); return; }
-    if (!(await passwordOk(password, found?.doc.password)) || !found) {
+    if (!(await passwordOk(password, found?.doc, ident)) || !found) {
       const last = await t.wrong();
       logActivity(req, { action: 'login_failed', entity: 'Auth', actorName: ident, label: `Failed sign-in for ${ident}` });
       res.status(last ? 423 : 401).json({ message: last ? LOCKED : GENERIC }); return;
@@ -231,10 +236,11 @@ router.post('/otp', loginLimiter, async (req: AuthRequest, res: Response): Promi
 });
 
 // POST /api/auth/otp/resend { otpId, app }
-router.post('/otp/resend', loginLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/otp/resend', loginLimiter, evenTime(500), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const row = await AuthCode.findById(String(req.body.otpId ?? '')).lean().catch(() => null);
     const found = row && (await findAccountDocById(row.accountId.toString()));
+    if (row?.decoy) { await resendCode(req.body.otpId, '', 'portal'); res.json({ ok: true }); return; }
     if (!found || !found.doc.email) { res.status(400).json({ message: 'Please start again.' }); return; }
     await resendCode(req.body.otpId, found.doc.email, appOf(req.body.app) ?? 'crm');
     res.json({ ok: true });
@@ -244,7 +250,7 @@ router.post('/otp/resend', loginLimiter, async (req: AuthRequest, res: Response)
 });
 
 // POST /api/auth/forgot { identifier, app }: a 6-digit code by email. Same answer whether or not the account exists.
-router.post('/forgot', signupLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/forgot', signupLimiter, evenTime(700), human, async (req: AuthRequest, res: Response): Promise<void> => {
   const message = 'If this account is registered, we have emailed a 6-digit code. It is valid for 10 minutes.';
   const credential = loginId(req.body.identifier ?? req.body.email);
   const app = appOf(req.body.app) ?? 'crm';
@@ -252,14 +258,10 @@ router.post('/forgot', signupLimiter, async (req: AuthRequest, res: Response): P
     const found = credential ? await findAccountByCredential(credential) : null;
     // the code goes to the email on file; staff without one ask their Admin to set a new password
     const ok = found && belongsTo(app, 'forgot', found, credential!.includes('@')) && found.doc.email;
-    const otpId = ok
-      ? await issueCode({ accountId: found.doc._id, email: found.doc.email!, purpose: 'reset', app })
-      : new mongoose.Types.ObjectId().toString();
+    const otpId = await issueCode({ accountId: ok ? found.doc._id : decoyId(credential ?? ''), email: ok ? found.doc.email! : '', purpose: 'reset', app, decoy: !ok, quiet: true });
     res.json({ otpId, message });
   } catch (err) {
-    if (err instanceof CodeError && err.status === 429) { res.status(429).json({ message: err.message }); return; }
-    if (err instanceof CodeError) { res.json({ otpId: new mongoose.Types.ObjectId().toString(), message }); return; }
-    serverError(res, err);
+    if (!codeFailed(res, err)) serverError(res, err);
   }
 });
 
@@ -368,9 +370,15 @@ router.get('/config', lookupLimiter, async (_req: AuthRequest, res: Response): P
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const str = (v: unknown, max = 100) => String(v ?? '').trim().slice(0, max);
+/** The email or the mobile number has an account: the answer is the one of a new sign-up, and only the owner of the mailbox reads the rest. */
+async function knownSignup(res: Response, email: string) {
+  const otpId = await issueCode({ accountId: decoyId(email), email, purpose: 'login', app: 'portal', decoy: true, quiet: true, mail: { subject: 'Your Vernyr sign-up',
+    text: () => 'Somebody used this email to sign up at Vernyr, but no new account was opened with these details.\n\nIf you already have an account, please log in with your email or username, or use "Forgot password" on the login page. If not, please contact Vernyr and we will help you.\n\nIf this was not you, ignore this email.' } });
+  res.status(201).json({ otpId, masked: maskEmail(email) });
+}
 
 // POST /api/auth/signup: the student creates an account, then confirms the email with a 6-digit code (POST /auth/otp)
-router.post('/signup', signupLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/signup', signupLimiter, evenTime(1200), human, async (req: AuthRequest, res: Response): Promise<void> => {
   const b = req.body ?? {};
   if (b.hp) { res.status(400).json({ message: 'Please check the form.' }); return; }
   const first = str(b.first_name, 50), last = str(b.last_name, 50);
@@ -398,9 +406,8 @@ router.post('/signup', signupLimiter, async (req: AuthRequest, res: Response): P
 
   try {
     const conflict = await credentialConflict({ email });
-    if (conflict) { res.status(409).json({ message: 'An account with this email already exists. Please log in or use Forgot password.', errors: { email: 'Already registered' } }); return; }
     const phone = `${cc}${phoneDigits}`;
-    if (await PortalAccount.exists({ phone })) { res.status(409).json({ message: 'This mobile number is already registered. Please log in.', errors: { phone: 'Already registered' } }); return; }
+    if (conflict || (await PortalAccount.exists({ phone }))) { await hashPassword(password); await knownSignup(res, email); return; }
 
     const name = [first, last].filter(Boolean).join(' ');
     // The client's portal makes a lead account here (converted later by the counsellor); that moves with the portal port (PORTING.md)
@@ -408,7 +415,15 @@ router.post('/signup', signupLimiter, async (req: AuthRequest, res: Response): P
       b.country ? Country.findOne({ name: str(b.country, 60) }).select('_id').lean() : null,
       b.intake ? Intake.findOne({ name: str(b.intake, 20) }).select('_id').lean() : null,
     ]);
-    const student = await Student.create({
+    // the account first: its unique email lets only one of two sign-ups that arrive together through
+    const studentId = new mongoose.Types.ObjectId();
+    let user: IPortalAccount;
+    try { user = await PortalAccount.create({ name, email, phone, password, role: 'student', studentId, presetKey: 'student', isActive: true }); } catch (e) {
+      if ((e as { code?: number }).code === 11000) { await knownSignup(res, email); return; }
+      throw e;
+    }
+    const student = await (async () => Student.create({
+      _id: studentId, user_id: user._id,
       student_code: await nextCode('S'),
       first_name: first, last_name: last || undefined, email, country_code: cc, phone: phoneDigits, phone_normalised: phoneDigits.slice(-10),
       whatsapp: b.is_whatsapp ? phoneDigits : undefined, status: 'Active', manager_id: await managerFor(undefined),
@@ -422,27 +437,22 @@ router.post('/signup', signupLimiter, async (req: AuthRequest, res: Response): P
         referralCode: str(b.referral_code, 12) || undefined,
         promoCode: str(b.promo_code, 20) || undefined,
       },
-    });
-    const user = await PortalAccount.create({ name, email, phone, password, role: 'student', studentId: student._id, presetKey: 'student', isActive: true });
-    student.user_id = user._id as typeof student.user_id;
-    await student.save();
+    }))().catch(async (e) => { await PortalAccount.deleteOne({ _id: user._id }); throw e; });
     logActivity(req, {
       action: 'register', entity: 'Student', entityId: student._id,
       actorId: user._id.toString(), actorName: user.name, actorRole: user.role,
       label: `Signed up on the portal as ${email}`,
     });
-    const otpId = await issueCode({ accountId: user._id, email, purpose: 'login', app: 'portal', remember: true });
+    const otpId = await issueCode({ accountId: user._id, email, purpose: 'login', app: 'portal', remember: true, quiet: true });
     res.status(201).json({ otpId, masked: maskEmail(email) });
   } catch (err) {
     if (codeFailed(res, err)) return;
-    const known = clientError(err);
-    if (known) { res.status(known.status).json({ message: known.message }); return; }
     serverError(res, err, 'Server error during sign-up');
   }
 });
 
-// GET /api/auth/username-available?username=…
-router.get('/username-available', lookupLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+// GET /api/auth/username-available?username=… (staff only: it tells who has an account)
+router.get('/username-available', lookupLimiter, authenticate, staffOnly, async (req: AuthRequest, res: Response): Promise<void> => {
   const username = String(req.query.username ?? '').trim().toLowerCase();
   if (!USERNAME_RE.test(username)) { res.json({ available: false, reason: 'invalid' }); return; }
   try {
@@ -469,6 +479,8 @@ router.post('/change-password', authenticate, loginLimiter, [
     if (!(await user.comparePassword(currentPassword))) {
       res.status(401).json({ message: 'Current password is incorrect' }); return;
     }
+    const rule = passwordProblem(String(newPassword), found.kind, [user.username, user.email, user.name]);
+    if (rule) { res.status(400).json({ message: rule }); return; }
     user.password = newPassword;
     await user.save();
     invalidateUser(user._id.toString());

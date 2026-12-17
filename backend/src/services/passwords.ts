@@ -7,7 +7,6 @@ export function passwordProblem(pw: string, kind: 'staff' | 'portal' | 'partner'
   const min = kind === 'staff' ? 12 : kind === 'partner' ? 10 : 8;
   const rule = kind === 'partner' ? 'Min 10 characters, 1 letter, 1 number, 1 symbol' : `Minimum ${min} characters, with at least 1 letter and 1 number.`;
   if (pw.length < min || pw.length > 128 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw) || (kind === 'partner' && !/[^A-Za-z0-9]/.test(pw))) return rule;
-  if (Buffer.byteLength(pw) > 72) return 'Password is too long (max 72 bytes).';
   const lower = pw.toLowerCase();
   if (COMMON.has(lower)) return 'This password is too common. Please choose another one.';
   for (const p of personal) {

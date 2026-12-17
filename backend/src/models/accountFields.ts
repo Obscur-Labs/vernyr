@@ -1,5 +1,5 @@
 import { Schema, type SchemaDefinition } from 'mongoose';
-import bcrypt from 'bcryptjs';
+import { hashPassword, verifyPassword } from '../services/hash';
 
 /** Everything an account needs in order to sign in, shared by the two collections that hold one. */
 
@@ -66,12 +66,12 @@ export function applyAccountBehaviour(schema: Schema) {
   schema.pre('save', async function (next) {
     if (!this.isModified('password')) return next();
     (this as unknown as { password: string }).password =
-      await bcrypt.hash((this as unknown as { password: string }).password, 12);
+      await hashPassword((this as unknown as { password: string }).password);
     next();
   });
 
   schema.methods.comparePassword = function (candidate: string) {
-    return bcrypt.compare(candidate, (this as unknown as { password: string }).password);
+    return verifyPassword(candidate, (this as unknown as { password: string }).password);
   };
 
   schema.set('toJSON', {

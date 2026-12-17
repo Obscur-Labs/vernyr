@@ -14,7 +14,7 @@ const credentialKey = (req: { ip?: string; body?: Record<string, unknown> }) => 
   return `${ipKeyGenerator(req.ip ?? '')}:${String(who).toLowerCase().slice(0, 64)}`;
 };
 
-export const loginLimiter = rateLimit({
+const perCredential = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
   standardHeaders: 'draft-7',
@@ -23,6 +23,18 @@ export const loginLimiter = rateLimit({
   skipSuccessfulRequests: true,
   message: { message: 'Too many attempts. Try again in a few minutes.' },
 });
+
+/** One address trying many accounts. Wide enough for an office or a mobile network behind one IP. */
+const perAddress = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 50,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  message: { message: 'Too many attempts. Try again in a few minutes.' },
+});
+
+export const loginLimiter = [perAddress, perCredential];
 
 /** Self-registration is open to the internet — cap how fast accounts appear. */
 export const signupLimiter = rateLimit({

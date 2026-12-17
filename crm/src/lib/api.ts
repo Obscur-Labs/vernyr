@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { apiUrl } from './config';
+import { human, needsHuman } from './human';
 
 /** The Super Admin signs in on a page of their own. */
 export const loginPath = () => (localStorage.getItem('crm_door') === 'super' ? '/super' : '/login');
@@ -9,11 +10,12 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
-api.interceptors.request.use(config => {
+api.interceptors.request.use(async config => {
   if (typeof window !== 'undefined') {
     const token = localStorage.getItem('crm_token');
     if (token) config.headers.Authorization = `Bearer ${token}`;
   }
+  if (config.method === 'post' && needsHuman(config.url)) config.headers['X-Human'] = await human();
   return config;
 });
 

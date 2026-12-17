@@ -33,3 +33,6 @@ export const LoginRecord = mongoose.model<ILoginRecord>('LoginRecord', new Schem
   kind: { type: String, default: 'unknown', index: true }, app: String, account_id: { type: Schema.Types.ObjectId, index: true }, name: String, role: String, identifier: String, result: { type: String, enum: LOGIN_RESULTS, required: true },
   device: String, ip: { type: String, index: true }, user_agent: String,
 }, { timestamps: { createdAt: true, updatedAt: false } }).index({ createdAt: -1 }, { expireAfterSeconds: 3 * 366 * 86_400 }));
+
+/** Answers of the bot check that were used once (middleware/human.ts). */
+export const HumanPass = mongoose.model<{ _id: string; at: Date }>('HumanPass', new Schema<{ _id: string; at: Date }>({ _id: String, at: { type: Date, expires: 900 } }, { versionKey: false }));

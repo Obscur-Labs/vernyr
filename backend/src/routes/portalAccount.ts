@@ -426,8 +426,10 @@ router.post('/settings/contact/start', h(async (req, res) => {
   if (b.type !== 'mobile') {
     const em = String(b.value ?? '').trim().toLowerCase();
     if (!isEmail(em)) throw fieldErr('value', 'Enter a valid email');
-    if (await PortalAccount.exists({ ...live, email: em })) throw fieldErr('value', 'This email is already used by another account');
-    res.json({ otp_id: await issueCode({ accountId: req.su._id as Types.ObjectId, email: em, purpose: 'contact_change', app: 'portal', payload: { type: 'email', value: em } }), masked: maskEmail(em) });
+    // an email with an account gets the same answer; only its mailbox is told
+    const taken = !!(await PortalAccount.exists({ ...live, email: em }));
+    res.json({ otp_id: await issueCode({ accountId: req.su._id as Types.ObjectId, email: em, purpose: 'contact_change', app: 'portal', payload: { type: 'email', value: em }, quiet: true, decoy: taken,
+      ...(taken ? { mail: { subject: 'Your email at Vernyr', text: () => 'Somebody tried to use this email for another Vernyr account. It already belongs to an account, so nothing was changed.\n\nIf this was you, log in with this email or contact your counsellor. If not, ignore this email.' } } : {}) }), masked: maskEmail(em) });
     return;
   }
   // a mobile change is confirmed by a code sent to the current email (no SMS)

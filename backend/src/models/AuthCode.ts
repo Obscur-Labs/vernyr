@@ -14,6 +14,8 @@ export interface IAuthCode extends Document {
   used: boolean;
   lastSentAt: Date;
   expiresAt: Date;
+  /** Made for an email without an account: no code ever matches it, and the answers are the same as for a real one. */
+  decoy?: boolean;
   /** Where the code went, and what it confirms (contact change, document hash). */
   destination?: string;
   payload?: Record<string, unknown>;
@@ -31,6 +33,7 @@ const AuthCodeSchema = new Schema<IAuthCode>({
   lastSentAt: { type: Date, default: Date.now },
   // kept a day after expiry for the hourly send limit, then MongoDB deletes it
   expiresAt: { type: Date, required: true },
+  decoy: Boolean,
   destination: String,
   payload: Schema.Types.Mixed,
 }, { timestamps: true });
