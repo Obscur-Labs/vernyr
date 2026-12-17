@@ -127,6 +127,47 @@ function UniUpload({ u, close, done }: { u: Any; close: () => void; done: () => 
   );
 }
 
+// one Excel for many universities and their courses
+const SHOWN = 300;
+function BulkUpload({ close, done }: { close: () => void; done: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [pub, setPub] = useState(true);
+  const [r, setR] = useState<Any | null>(null);
+  const [mode, setMode] = useState<'preview' | 'commit' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (m: 'preview' | 'commit') => {
+    if (!file) return;
+    const fd = new FormData(); fd.append('file', file); if (pub) fd.append('publish', '1');
+    setBusy(true);
+    try { const x = await SEND('post', `/admin/catalogue/bulk/import/${m}`, fd); setR(x); setMode(m); if (m === 'commit') { toast('Import finished', 'ok'); done(); useMeta.getState().load(); } } catch (e) { showError(e); } finally { setBusy(false); }
+  };
+  const txt = (c: Any) => Object.entries(c).map(([k, x]) => `${k} ${x}`).join(' · ') || 'none';
+  const rows: Any[] = r ? [...r.rows.filter((x: Any) => x.status === 'Error'), ...r.rows.filter((x: Any) => x.status !== 'Error')] : [];
+  return (
+    <Modal title="Upload all in one Excel" size="xl" close={close}
+      foot={<><button className="btn" onClick={close}>Close</button><button className="btn" disabled={!file || busy} onClick={() => run('preview')}>Preview</button>
+        <button className="btn primary" disabled={mode !== 'preview' || busy || !rows.some((x) => x.status !== 'Error')} onClick={() => run('commit')}>Import</button></>}>
+      <p className="small" style={{ marginTop: 0 }}>Many universities and their courses in one file. <b>1.</b> Download the format and fill it. <b>2.</b> Choose the file and press Preview. <b>3.</b> Press Import. Rows with an error are not saved; the others are.</p>
+      <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <button className="btn" onClick={() => download('/admin/catalogue/bulk/format.xlsx', 'universities-and-courses.xlsx').catch(showError)}>⬇ Download format</button>
+        <input type="file" accept=".xlsx" disabled={busy} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setR(null); setMode(null); }} />
+      </div>
+      <label className="row small" style={{ gap: 6, marginTop: 10 }}><input type="checkbox" checked={pub} onChange={(e) => setPub(e.target.checked)} /> Publish the courses straight away (new and Draft courses whose Status cell is empty; students see them at once)</label>
+      {busy ? <div className="info-box" style={{ marginTop: 12 }}>Please wait. A big file takes a few minutes; keep this window open.</div> : null}
+      {r ? <div style={{ marginTop: 12 }}>
+        <div className={mode === 'commit' ? 'ok-box' : 'info-box'}><b>{mode === 'commit' ? 'Imported' : 'Preview'}</b><div className="small" style={{ marginTop: 4 }}>Universities: {txt(r.counts.universities)}</div><div className="small">Courses: {txt(r.counts.courses)}</div></div>
+        {r.errors ? <div className="err-box" style={{ marginTop: 8 }}>{r.errors} row(s) with an error{mode === 'commit' ? ' were not saved. Fix them in the Excel and upload it again.' : '. Fix them in the Excel and preview again, or import the rest.'}</div> : null}
+        <div className="table-wrap" style={{ marginTop: 8 }}><table className="t cards small"><thead><tr><th>Sheet</th><th>Row</th><th>Result</th><th>ID</th><th>University</th><th>Course</th><th>Reason</th></tr></thead><tbody>
+          {rows.slice(0, SHOWN).map((x, i) => (
+            <tr key={i} className={x.status === 'Error' ? 'overdue' : ''}><td data-label="Sheet">{x.sheet}</td><td data-label="Row">{x.row}</td><td data-label="Result">{x.status}</td><td data-label="ID" className="mono">{x.id || (x.status === 'New' ? 'new' : '')}</td>
+              <td data-label="University">{x.university}</td><td data-label="Course">{x.course}</td><td data-label="Reason">{x.reason}</td></tr>
+          ))}</tbody></table></div>
+        {rows.length > SHOWN ? <p className="small muted">The first {SHOWN} of {rows.length} rows, errors first.</p> : null}
+      </div> : null}
+    </Modal>
+  );
+}
+
 function CourseForm({ c, close, done }: { c: Any | null; close: () => void; done: () => void }) {
   const fields = M.list('field_of_study');
   const [v, setV] = useState<Vals>(() => (c ? { ...c, university_id: String(c.university_id ?? ''), field_of_study_id: String(c.field_of_study_id ?? ''), last_verified_on: day(c.last_verified_on), scholarship: !!c.scholarship }
@@ -253,8 +294,8 @@ function UniPanel({ tick, refresh }: { tick: number; refresh: () => void }) {
   const rows = (unis ?? []).filter((u) => !q || `${u.uni_code} ${u.name} ${u.country}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <div className="card" style={{ marginBottom: 16 }}>
-      <div className="hd"><h2>Universities</h2><span className="muted small">Upload courses one university at a time. Intakes, deadlines and English tests are set once per university.</span><span className="grow" />
-        <input className="input" style={{ maxWidth: 240 }} placeholder="Find a university" value={q} onChange={(e) => setQ(e.target.value)} /><button className="btn primary" onClick={newUni}>+ New university</button></div>
+      <div className="hd"><h2>Universities</h2><span className="muted small">Upload courses one university at a time, or many universities in one Excel. Intakes, deadlines and English tests are set once per university.</span><span className="grow" />
+        <input className="input" style={{ maxWidth: 240 }} placeholder="Find a university" value={q} onChange={(e) => setQ(e.target.value)} /><button className="btn" onClick={() => openOverlay((close) => <BulkUpload close={close} done={both} />)}>⬆ Upload all in one Excel</button><button className="btn primary" onClick={newUni}>+ New university</button></div>
       <div className="bd flush"><div className="table-wrap"><table className="t cards"><thead><tr><th>University ID</th><th>University</th><th>Courses</th><th>University settings</th><th /></tr></thead><tbody>
         {!unis ? <tr><td colSpan={5} className="empty">Loading...</td></tr> : rows.length ? rows.map((u) => (
           <tr key={u.id}>
