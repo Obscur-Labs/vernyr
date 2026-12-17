@@ -18,7 +18,7 @@ type Any = Record<string, any>;
 const kv = (k: string, v: React.ReactNode) => <div key={k}><div className="k">{k}</div><div className="v">{v === null || v === undefined || v === '' ? <span className="muted">-</span> : v}</div></div>;
 
 /** The GST line, worked out by the server as the amount changes. */
-function GstPreview({ v }: { v: Vals }) {
+export function GstPreview({ v }: { v: Vals }) {
   const [txt, setTxt] = useState<React.ReactNode>('Enter the amount to see the total.');
   const key = JSON.stringify([v.kind, v.amount, v.includes_gst, v.pos_code, v.bill_gstin]);
   useEffect(() => {
@@ -34,7 +34,7 @@ function GstPreview({ v }: { v: Vals }) {
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="p-banner info" style={{ margin: 0 }}>{txt}</div>;
 }
-const INV_COL: Record<string, string> = { Unpaid: 'orange', 'Proof submitted': 'blue', Paid: 'green', Cancelled: 'grey' };
+export const INV_COL: Record<string, string> = { Unpaid: 'orange', 'Proof submitted': 'blue', Paid: 'green', Cancelled: 'grey' };
 function ServiceInvoices({ s, reload }: { s: Any; reload: () => void }) {
   const [d, setD] = useState<Any | null>(null);
   const load = useCallback(() => GET(`/students/${s.id}/service-invoices`).then(setD).catch(() => setD(null)), [s.id]);
@@ -44,8 +44,9 @@ function ServiceInvoices({ s, reload }: { s: Any; reload: () => void }) {
     const r = await formModal<Any>({
       title: 'Raise an invoice / payment request', saveLabel: 'Raise invoice', save: (v) => POST(`/students/${s.id}/service-invoices`, v),
       intro: <p className="small muted" style={{ marginTop: 0 }}>Made at once and shown to the student with the bank details and a UPI QR code. Our 3 services: GST {d.gst_rate}% (CGST + SGST when the place of supply is Gujarat, IGST for any other state). University application fee: no GST (a payment request, not a tax invoice).</p>,
-      values: { kind: 'service', pos_code: d.student_pos || '', due_date: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) },
+      values: { student: `${s.student_code}: ${[s.first_name, s.middle_name, s.last_name].filter(Boolean).join(' ')}`, kind: 'service', pos_code: d.student_pos || '', due_date: istToday(7) },
       fields: [
+        { k: 'student', label: 'Student ID (filled in automatically)', disabled: true, col: 6 },
         { k: 'kind', label: 'What is this payment for?', type: 'select', req: true, noBlank: true, opts: d.kinds.map((x: Any) => [x.key, x.label] as [string, string]), col: 6 },
         { k: 'service_code', label: 'Service', type: 'select', req: true, opts: d.services, col: 6, show: (v) => v.kind === 'service' },
         { k: 'application_id', label: 'Application (university)', type: 'select', req: true, opts: d.applications.map((a: Any) => [a.id, a.label] as [string, string]), col: 6, show: (v) => v.kind === 'uni_app_fee', help: d.applications.length ? '' : 'This student has no application yet' },
@@ -61,7 +62,7 @@ function ServiceInvoices({ s, reload }: { s: Any; reload: () => void }) {
   const cancel = async (id: string) => { const r = await confirmBox('Cancel this invoice? The student will not see it any more.', { reason: true, reasonLabel: 'Reason', danger: true, ok: 'Cancel invoice' }); if (r) { try { await POST(`/service-invoices/${id}/cancel`, { reason: r }); load(); } catch (e) { showError(e); } } };
   return (
     <div className="card">
-      <div className="hd"><h2>Invoices and payment requests</h2><span className="muted small">Service A / B / C: 18% GST (CGST + SGST in Gujarat, IGST outside). University application fee: no GST.</span><span className="grow" />{d.can_add ? <button className="btn sm primary" onClick={raise}>+ Raise invoice</button> : null}</div>
+      <div className="hd"><h2>Invoices and payment requests</h2><span className="muted small">Service A / B / C or the complete package: 18% GST (CGST + SGST in Gujarat, IGST outside). University application fee: no GST.</span><span className="grow" />{d.can_add ? <button className="btn sm primary" onClick={raise}>+ Raise invoice</button> : null}</div>
       <div className="bd flush">
         {!d.gstin_set ? <div className="p-banner warn" style={{ margin: 12 }}>The company GSTIN is not set: a Super Admin must add it in Admin console &gt; Company profile before invoices can be raised.</div> : null}
         {!d.bank_set ? <div className="small muted" style={{ margin: 12 }}>Bank details / UPI ID are not set in Admin console &gt; Company profile: the invoice will not show how to pay.</div> : null}

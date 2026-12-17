@@ -28,7 +28,7 @@ export const ago = (d: string | Date) => {
   if (s < 7 * 86400) return Math.floor(s / 86400) + ' d ago';
   return fmtDate(d);
 };
-export const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
+export const istToday = (plusDays = 0) => new Date(Date.now() + plusDays * 864e5).toLocaleDateString('en-CA', { timeZone: TZ });
 /** value for <input type=datetime-local> in IST */
 export const toLocalInput = (iso?: string | null) => {
   if (!iso) return '';

@@ -13,7 +13,7 @@ export class CodeError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-type App = 'crm' | 'portal' | 'partner';
+type App = 'crm' | 'portal' | 'partner' | 'agent';
 const brand = (app: App) => (app === 'crm' ? 'Vernyr CRM' : 'Vernyr');
 
 function text(app: App, purpose: AuthCodePurpose, code: string) {
@@ -48,7 +48,7 @@ export async function issueCode(opts: { accountId: mongoose.Types.ObjectId; emai
 
 /** Checks a code. `keep` leaves it unused, for the reset flow that marks it used atomically later. */
 export async function checkCode(otpId: unknown, code: unknown, purpose: AuthCodePurpose, keep = false): Promise<IAuthCode> {
-  const expired = purpose === 'reset' || purpose === 'doc_verify' ? 'The code has expired. Please request a new one.' : 'The code has expired. Please log in again.';
+  const expired = ['reset', 'doc_verify', 'agent_reset', 'agent_sign'].includes(purpose) ? 'The code has expired. Please request a new one.' : 'The code has expired. Please log in again.';
   if (typeof otpId !== 'string' || !mongoose.isValidObjectId(otpId)) throw new CodeError(400, expired);
   const row = await AuthCode.findOne({ _id: otpId, used: false, purpose });
   if (!row || row.expiresAt < new Date()) throw new CodeError(400, expired);

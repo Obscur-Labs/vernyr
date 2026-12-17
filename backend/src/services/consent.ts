@@ -11,14 +11,15 @@ import { getSetting, setSetting } from '../models/Audit';
 export const TYPES: Record<string, string> = { master: 'Student Agreement & Consent (all-in-one)', terms: 'Terms of Use', privacy: 'Privacy Policy', advisory: 'Student Advisory & Consent',
   cookies: 'Cookie and Storage Notice', uni_terms: 'Partner Portal Terms of Use (universities)', uni_dpa: 'Data Processing Terms (universities)',
   share_consent: 'Consent to share my application with a university', student_consent: 'Student Declaration & Consent',
-  constitution: 'Student Terms & Conditions (Student Constitution, Rule Book with Schedules 1 to 8)', web_privacy: 'Privacy Policy', web_refund: 'Refund & Cancellation Policy', web_cookies: 'Cookie & Storage Notice' };
+  constitution: 'Student Terms & Conditions (Student Constitution, Rule Book with Schedules 1 to 8)', web_privacy: 'Privacy Policy', web_refund: 'Refund & Cancellation Policy', web_cookies: 'Cookie & Storage Notice',
+  agent_agreement: 'Agent Constitution (Agent Partner Agreement)', agent_consent: 'Agent Declaration & Consent' };
 // La Europa (Nov 2026): the student signs ONE document on the first login, the Student Declaration & Consent, signed under the Student Constitution
 export const REQUIRED = ['student_consent'];
 export const INCLUDED = ['constitution'];
 // La Europa's own texts, kept as markdown in backend/legal/; the file name carries the version
 const MD_DOCS: Record<string, string> = { student_consent: 'student-consent-declaration-v1.0.md', constitution: 'student-constitution-v3.0.md', web_privacy: 'privacy-policy-v1.0.md',
   web_refund: 'refund-cancellation-policy-v1.0.md', web_cookies: 'cookie-storage-notice-v1.0.md',
-  uni_terms: 'uni-terms-v1.0.md', uni_dpa: 'uni-dpa-v1.0.md', share_consent: 'share-consent-v1.0.md' };
+  uni_terms: 'uni-terms-v1.0.md', uni_dpa: 'uni-dpa-v1.0.md', share_consent: 'share-consent-v1.0.md', agent_agreement: 'agent-constitution-v1.1.md', agent_consent: 'agent-consent-declaration-v1.0.md' };
 const LEGAL_DIR = path.join(__dirname, '..', '..', 'legal');
 export const DUE_DAYS: Record<string, number> = { access: 30, portability: 30, correction: 30, erasure: 30, restriction: 30, objection: 30, withdraw_consent: 7, nomination: 30, grievance: 30,
   opt_out_sale: 15, limit_sensitive: 15, other: 30 };

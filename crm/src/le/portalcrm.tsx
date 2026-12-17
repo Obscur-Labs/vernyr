@@ -71,9 +71,10 @@ export async function requestDetail(id: string, reload?: () => void) {
   let r: Any;
   try { r = await GET('/portal-requests/' + id); } catch (e) { showError(e); return; }
   const open = ['Requested by student', 'In review', 'Info needed'].includes(r.status);
+  const ac = r.agent_consent;
   openOverlay((close) => {
     const accept = async () => {
-      if (!(await confirmBox(<>Create an application for <b>{r.university}</b>, {r.course} ({r.intake})? It starts at Documents pending and the student gets email E05 with the missing documents.</>, { ok: 'Create application' }))) return;
+      if (!(await confirmBox(<>Create an application for <b>{r.university}</b>, {r.course} ({r.intake})? It starts at Documents pending {r.agent ? ' and the agent is told about the missing documents.' : ' and the student gets email E05 with the missing documents.'}</>, { ok: 'Create application' }))) return;
       try { await POST(`/portal-requests/${r.id}/accept`); toast('Application created from the request', 'ok'); close(); reload?.(); } catch (e) { showError(e); }
     };
     const decline = async () => {
@@ -83,23 +84,26 @@ export async function requestDetail(id: string, reload?: () => void) {
       if (x) { toast('Request declined', 'ok'); close(); reload?.(); }
     };
     const ask = async () => {
-      const x = await formModal({ title: 'Ask the student', size: 'sm', saveLabel: 'Send', values: {}, save: (v) => POST(`/portal-requests/${r.id}/ask`, v),
+      const x = await formModal({ title: r.agent ? 'Ask the agent' : 'Ask the student', size: 'sm', saveLabel: 'Send', values: {}, save: (v) => POST(`/portal-requests/${r.id}/ask`, v),
         fields: [{ k: 'message', label: 'Your question (sent in chat with the request attached)', type: 'textarea', req: true, col: 6 }] });
       if (x) { toast('Question sent. Status: Info needed', 'ok'); close(); reload?.(); }
     };
     return (
       <Modal title={`${r.code}: ${r.course}`} size="lg" close={close} foot={open ? <>
-        <button className="btn" onClick={ask}>Ask student</button><button className="btn danger" onClick={decline}>Decline</button>
+        <button className="btn" onClick={ask}>{r.agent ? 'Ask agent' : 'Ask student'}</button><button className="btn danger" onClick={decline}>Decline</button>
         <button className="btn primary" disabled={r.is_lead} title={r.is_lead ? 'Convert the lead to a student first' : ''} onClick={accept}>Accept and create application</button>
       </> : undefined}>
         <div className="row" style={{ marginBottom: 10 }}><ReqBadge s={r.status} /><b>{r.student_name}</b><span className="mono small muted">{r.student_code}</span>
           {r.student_id ? <Link className="small" href={`/students/${r.student_id}`} onClick={close}>Open student</Link> : r.lead_id ? <Link className="small" href={`/leads/${r.lead_id}`} onClick={close}>Open lead</Link> : null}</div>
+        {r.agent ? <div className="info-box" style={{ marginBottom: 12 }}>Sent by agent <Link href={`/agents/${r.agent.id}`} onClick={close}><b>{r.agent.name}</b></Link> for the student.</div> : null}
         <div className="kv">
           <div><div className="k">University</div><div className="v">{r.university}</div></div><div><div className="k">Country / level</div><div className="v">{r.country} · {r.level}</div></div>
           <div><div className="k">Intake / deadline</div><div className="v">{r.intake} · {fmtDate(r.deadline)}</div></div><div><div className="k">Eligibility hint (at request)</div><div className="v">{r.eligibility || '-'}</div></div>
           <div><div className="k">Source</div><div className="v">{r.source_screen || ''}</div></div><div><div className="k">Requested</div><div className="v">{fmtDT(r.requested_at)}</div></div>
-          <div className="full"><div className="k">Message from student</div><div className="v">{r.message || '-'}</div></div>
+          <div className="full"><div className="k">{r.agent ? 'Message from the agent' : 'Message from student'}</div><div className="v">{r.message || '-'}</div></div>
           <div className="full"><div className="k">Missing documents at request time</div><div className="v">{(r.missing ?? []).join(', ') || 'None'}</div></div>
+          {ac ? <div className="full"><div className="k">Declaration of the agent</div><div className="v"><ul style={{ margin: '4px 0', paddingLeft: 18 }}>{ac.statements.map((x: string) => <li key={x}>{x}</li>)}</ul>
+            <div className="small muted">{ac.signatory_name}, {ac.agent_name} · {fmtDT(ac.at)} · IP {ac.ip || '-'}</div><div className="small">Documents at that time: {ac.documents.map((x: Any) => `${x.name} (v${x.version_no})`).join(', ') || 'None'}</div></div></div> : null}
           {r.summary ? <div className="full"><div className="k">Mini assessment</div><div className="summary-line">{r.summary}</div></div> : null}
           {r.warnings?.length ? <div className="full"><div className="k">Warnings (internal)</div>{r.warnings.map((w: Any, i: number) => <div key={i} className={`flag ${w.level}`} style={{ margin: '3px 0' }}>⚑ {w.text}</div>)}</div> : null}
           {r.decline_reason ? <div className="full"><div className="k">Decline reason</div><div className="v">{r.decline_reason}</div></div> : null}

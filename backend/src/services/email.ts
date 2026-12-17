@@ -14,6 +14,7 @@ import { send, HardBounce } from './mailer';
 import { page, esc, vernyr } from './emailTheme';
 import { timeline, fullName } from './crm';
 import { notify, notifyAdmins } from './tasks';
+import { studentEvent } from './agentNotify';
 import { env } from '../config/env';
 
 /** The client's email engine (legacy/server/email.js): trigger emails E01 to E49, one thread per student, hard CC, queue with retries. */
@@ -187,6 +188,13 @@ export async function trigger(code: string, opts: TriggerOpts) {
   const lead = !student && opts.lead_id ? await Lead.findById(opts.lead_id) : null;
   if (!student && !lead) return { queued: false, reason: 'no recipient' };
   const ctx = safeCtx(opts.ctx || {});
+  // an agent's student: the agent is told, the student is not emailed
+  if (student?.agent_id) {
+    const title = render(vernyr(tpl.update_title), { ...(await baseCtx({ student })), ...ctx });
+    const told = await studentEvent(student.agent_id, student, code, title, !tpl.is_active);
+    if (told) await timeline({ student_id: student._id, type: 'email', description: `Agent informed: ${title}`, user_id: opts.userId });
+    return { queued: false, reason: 'agent' };
+  }
   const su = await studentUserFor(student);
   // student-facing event: in-app notification in the portal, even when the email trigger is Off
   if (su && PORTAL_LINK[code] && !opts.noInApp) await studentNotify(su._id, opts.inAppTitle || render(vernyr(tpl.update_title), { ...(await baseCtx({ student, lead })), ...ctx }), PORTAL_LINK[code]);

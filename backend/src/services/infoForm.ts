@@ -137,7 +137,7 @@ export function completion(data: Any, problems: { section: string }[] = []) {
 }
 
 /** Save one section. by.type = student (portal rules: locks and change requests) or staff (direct, same validation). */
-export async function save(c: Ctx, key: string, body: Any, by: { type: 'student' | 'staff'; name: string; userId?: string; req: Request }) {
+export async function save(c: Ctx, key: string, body: Any, by: { type: 'student' | 'staff'; name: string; userId?: string; outsider?: boolean; req: Request }) {
   const s = FORM.find((x) => x.key === key);
   if (!s) throw bad('Unknown section');
   const d = body ?? {};
@@ -169,7 +169,7 @@ export async function save(c: Ctx, key: string, body: Any, by: { type: 'student'
     if (sec === 'passport' && data.passport) data.passport = String(data.passport).toUpperCase().replace(/\s/g, '');
     const errors = await validate(sec, data, false, c);
     if (Object.keys(errors).length) throw bad('Please fix the highlighted fields', { errors });
-    await writeStudent(by.req, c, sec as never, data, await readSection(c, sec as never), { by: by.name, userId: by.userId });
+    await writeStudent(by.req, c, sec as never, data, await readSection(c, sec as never), { by: by.name, userId: by.userId, outsider: by.outsider });
     c.student = await Student.findById(c.student!._id);
   }
   if (Object.keys(extra).length) {

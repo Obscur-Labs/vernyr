@@ -5,7 +5,7 @@ import type { Run, Writer } from './legalPdf';
 /** The "Audit Trail" page of a signed document: document details, then every signing event with its time, IP and device. */
 
 export interface AuditEvent { name: string; contact: string[]; role: string; at: Date; details: [string, string][][]; box?: { title: string; rows: [string, string][] }; consent?: string }
-export interface AuditTrail { document: { name: string; id: string; hash: string; completed: Date }; facts: [string, string][]; events: AuditEvent[]; verifyUrl: string }
+export interface AuditTrail { document: { name: string; id: string; hash: string; completed: Date }; facts: [string, string][]; events: AuditEvent[]; verifyUrl: string; brand?: string }
 
 const BAND = rgb(0.953, 0.949, 0.996), SKY = rgb(0.937, 0.969, 1), RULE = rgb(0.86, 0.87, 0.91), INK = rgb(0.043, 0.063, 0.125), VIOLET = rgb(0.357, 0.337, 0.914);
 const SIZE = 8, LH = 10.4, PAD = 5.5;
@@ -78,7 +78,7 @@ export function drawAuditTrail(w: Writer, a: AuditTrail) {
   w.y -= 26;
 
   band(w, 'About Audit Trail', 40);
-  const about = wrap(w, text('This page lists each recorded step of the electronic signing of this document: when it was opened, when the one-time codes were sent, and who signed, with the date and time, IP address and device. The La Europa portal fills it in automatically at signing.'), FULL - 12);
+  const about = wrap(w, text(`This page lists each recorded step of the electronic signing of this document: when it was opened, when the one-time codes were sent, and who signed, with the date and time, IP address and device. The ${a.brand ?? 'La Europa'} portal fills it in automatically at signing.`), FULL - 12);
   put(w, about, PDF.M + 6, w.y - PAD - SIZE);
   w.y -= about.length * LH + 2 * PAD + 4;
 
@@ -128,7 +128,7 @@ export function drawAuditTrail(w: Writer, a: AuditTrail) {
     }
     rule(w, w.y);
   });
-  const foot = wrap(w, [{ t: 'Check this document: ', b: true }, { t: `scan the QR code on this page or open ${a.verifyUrl}. The SHA-256 fingerprint of this whole PDF was saved in La Europa's sealed record when it was made; a file changed even by one character gives a different fingerprint.`, b: false }], FULL - 12);
+  const foot = wrap(w, [{ t: 'Check this document: ', b: true }, { t: `scan the QR code on this page or open ${a.verifyUrl}. The SHA-256 fingerprint of this whole PDF was saved in ${a.brand ?? 'La Europa'}'s sealed record when it was made; a file changed even by one character gives a different fingerprint.`, b: false }], FULL - 12);
   w.need(foot.length * LH + 2 * PAD);
   put(w, foot, PDF.M + 6, w.y - PAD - SIZE);
   w.y -= foot.length * LH + 2 * PAD;

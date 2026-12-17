@@ -1,6 +1,6 @@
 # Deploying Vernyr
 
-Vernyr is La Europa's platform. One repo, five pieces, two hosts:
+Vernyr is La Europa's platform. One repo, six pieces, two hosts:
 
 | Piece | Folder | Host | Address |
 |---|---|---|---|
@@ -8,6 +8,7 @@ Vernyr is La Europa's platform. One repo, five pieces, two hosts:
 | Admin portal (staff + admin) | `crm/` | Vercel | `crm.vernyr.com` |
 | Student portal | `portal/` | Vercel | `portal.vernyr.com` |
 | University partner portal (on hold) | `partner/` | Vercel | `partner.vernyr.com` |
+| Agent portal | `agent/` | Vercel | `agent.vernyr.com` |
 | Public website | `website/` | Vercel | `vernyr.com`, `www.vernyr.com` |
 
 Database: MongoDB Atlas, one database `vernyr`, used by the live API and by local development. Files: Cloudinary.
@@ -49,7 +50,7 @@ npm run deploy:env        # writes deploy/out/*.env, ready to paste (git-ignored
 3. Custom domain: `api.vernyr.com` (add the CNAME Render shows at your DNS provider).
 4. Check: `https://api.vernyr.com/api/health` answers `{"status":"ok","storage":"cloudinary"}`.
 
-### 4. Vercel (four projects, same repo)
+### 4. Vercel (five projects, same repo)
 
 For each row: Vercel > Add New > Project > `Obscur-Labs/vernyr`, then:
 
@@ -58,6 +59,7 @@ For each row: Vercel > Add New > Project > `Obscur-Labs/vernyr`, then:
 | crm | `crm` | `deploy/out/vercel-crm.env` | `crm.vernyr.com` |
 | portal | `portal` | `deploy/out/vercel-portal.env` | `portal.vernyr.com` |
 | partner | `partner` | `deploy/out/vercel-partner.env` | `partner.vernyr.com` |
+| agent | `agent` | `deploy/out/vercel-agent.env` | `agent.vernyr.com` |
 | website | `website` | nothing | `vernyr.com`, `www.vernyr.com` |
 
 Leave Framework, Install and Build on their defaults; each app's `vercel.json` only adds the rule that skips a build when that app did not change.
@@ -83,7 +85,7 @@ Admins sign in on `crm.vernyr.com` with that **username**, like all staff. Flags
 npm install
 npm run bootstrap     # a CRM Admin (asks for username and password)
 npm run dev           # API :5000, crm :3000, portal :3001, website :3002
-npm run dev:all       # the same plus partner :3003
+npm run dev:all       # the same plus partner :3003 and agent :3004
 ```
 
 `npm run seed` fills a database with demo data after wiping it, so it refuses to run against the live database.

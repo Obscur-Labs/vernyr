@@ -1,6 +1,7 @@
 'use client';
 
-import { Suspense, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { GET, POST, download } from '@/le/api';
 import { M, useMeta } from '@/le/meta';
@@ -22,7 +23,9 @@ function Students() {
   const lv = useRef<ListHandle>(null);
   const [sel, setSel] = useState<string[]>([]);
   const [to, setTo] = useState('');
-  const [f, setF] = useState<Record<string, string>>(() => Object.fromEntries(['q', 'status', 'stage', 'country', 'intake', 'source', 'counsellor', 'created_from', 'updated_from'].map((k) => [k, q.get(k) ?? ''])));
+  const [agents, setAgents] = useState<[string, string][]>([]);
+  useEffect(() => { GET('/agents').then((d) => setAgents(d.rows.filter((a: Row) => a.students).map((a: Row) => [a.id, a.company_name]))).catch(() => {}); }, []);
+  const [f, setF] = useState<Record<string, string>>(() => Object.fromEntries(['q', 'status', 'stage', 'country', 'intake', 'source', 'counsellor', 'agent', 'created_from', 'updated_from'].map((k) => [k, q.get(k) ?? ''])));
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
   const transfer = async () => {
     if (!to) { toast('Choose a counsellor', 'err'); return; }
@@ -57,12 +60,14 @@ function Students() {
           <select value={f.intake} onChange={set('intake')}><option value="">All intakes</option><Options list={M.intakes(true)} /></select>
           <select value={f.source} onChange={set('source')}><option value="">All sources</option><Options list={M.list('lead_source', true)} /></select>
           {M.admin() ? <select value={f.counsellor} onChange={set('counsellor')}><option value="">All counsellors</option><Options list={M.users().map((u) => [u.id, u.name] as [string, string])} /></select> : null}
+          <select value={f.agent} onChange={set('agent')}><option value="">With or without agent</option><option value="any">From any agent</option><option value="none">Without agent</option><Options list={agents} /></select>
           <input type="date" title="Created from" value={f.created_from} onChange={set('created_from')} />
           <input type="date" title="Updated since" value={f.updated_from} onChange={set('updated_from')} />
         </>}
         columns={[
           { k: 'student_code', label: 'Student ID', sort: 'student_code', render: (r) => <span className="mono">{r.student_code}</span> },
           { k: 'name', label: 'Name', sort: 'name', render: (r) => <a href={`/students/${r.id}`} onClick={(e) => { e.preventDefault(); router.push(`/students/${r.id}`); }}><b>{r.name}</b></a> },
+          { k: 'agent', label: 'Agent', render: (r) => (r.agent ? <Link className="badge purple" href={`/agents/${r.agent_id}`}>{r.agent}</Link> : '-') },
           { k: 'phone', label: 'Phone', render: (r) => <><span className="nowrap">{r.phone}</span>{r.whatsapp ? <span className="wa">WA</span> : null}</> },
           { k: 'email', label: 'Email', sort: 'email' }, { k: 'passport', label: 'Passport', render: (r) => <span className="mono">{r.passport || '-'}</span> },
           { k: 'stage', label: 'Stage', render: (r) => <span className="badge blue">{r.stage}</span> }, { k: 'countries', label: 'Country' }, { k: 'intake', label: 'Intake' },

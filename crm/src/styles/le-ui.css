@@ -377,6 +377,8 @@
 .le-ui .reveal { opacity: 0; transform: translateY(14px); transition: opacity .5s var(--ease), transform .5s var(--ease), box-shadow var(--t), border-color var(--t); }
 .le-ui .reveal.in { opacity: 1; transform: none; }
 .le-ui .main > *, .le-ui .p-main > * { animation: le-fadeup .35s var(--ease) both; }
+/* the animation above makes every block its own layer: the one with an open menu goes over the blocks below it */
+.le-ui :is(.main, .p-main) > :has(.menu, .results, .mention-list) { position: relative; z-index: 30; }
 @keyframes le-fadeup { from { opacity: 0; transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) {
 .le-ui, .le-ui *, .le-ui *::before, .le-ui *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }

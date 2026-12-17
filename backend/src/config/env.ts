@@ -24,7 +24,7 @@ function required(name: string, devFallback: string): string {
 
 /** Each variable may hold a comma-separated list, and trailing slashes are tolerated. */
 function allowedOrigins(): string[] {
-  const list = [read('CLIENT_CRM_URL'), read('CLIENT_STUDENT_URL'), read('CLIENT_PARTNER_URL')]
+  const list = [read('CLIENT_CRM_URL'), read('CLIENT_STUDENT_URL'), read('CLIENT_PARTNER_URL'), read('CLIENT_AGENT_URL')]
     .flatMap((value) => (value ?? '').split(','))
     .map((value) => value.trim().replace(/\/+$/, ''))
     .filter(Boolean);
@@ -48,6 +48,8 @@ export const env = {
   portalUrl: (read('CLIENT_STUDENT_URL') ?? 'http://localhost:3001').split(',')[0].trim().replace(/\/+$/, ''),
   /** The university partner portal address, for links in partner emails. */
   partnerUrl: (read('CLIENT_PARTNER_URL') ?? 'http://localhost:3003').split(',')[0].trim().replace(/\/+$/, ''),
+  /** The agent portal address, for links in agent emails and the QR on a signed agent document. */
+  agentUrl: (read('CLIENT_AGENT_URL') ?? (mode === 'live' ? '' : 'http://localhost:3004')).split(',')[0].trim().replace(/\/+$/, ''),
   mail: {
     /** sandbox = written to backend/outbox and the console, nobody is emailed. resend (HTTP API) or smtp = real sending. */
     provider: (['smtp', 'resend'].includes(process.env.MAIL_PROVIDER ?? '') ? process.env.MAIL_PROVIDER : 'sandbox') as 'smtp' | 'resend' | 'sandbox',

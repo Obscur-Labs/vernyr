@@ -136,7 +136,7 @@ router.get('/console/payments/:id/receipt', handle(async (req, res) => {
   const net = fsum ? (fsum.total_amount || 0) - (fsum.discount_approved ? fsum.discount || 0 : 0) : null;
   const gstP = Number(pdata.gst_percent ?? (await regVal('service_gst_percent'))) || 0;
   const gstin = await regVal('company_gstin');
-  const buf = await docPdf({
+  const buf = await docPdf({ logo: true,
     title: `Service fee receipt ${p.receipt_no}`, badge: 'RECEIPT',
     from: ['Euroverse Service LLP, trading as La Europa Education', String((await regVal('company_address')) || '[Registered address: to be given by La Europa]'), [gstin ? `GSTIN ${gstin}` : 'GSTIN: [to be given]', `LLPIN ${await regVal('company_llpin')}`].join(' | ')],
     to: [fullName(s), `Student ID ${s.student_code}`, s.city || ''],

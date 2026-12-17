@@ -24,6 +24,7 @@ const NAV: NavItem[] = [
   { key: 'leads', href: '/leads', label: 'Leads', icon: 'leads', show: () => M.can('leads') },
   { key: 'tasks', href: '/tasks', label: 'Tasks', icon: 'tasks', show: () => true },
   { key: 'students', href: '/students', label: 'Students', icon: 'students', show: () => true },
+  { key: 'agents', href: '/agents', label: 'Agents', icon: 'user', show: () => true },
   { key: 'applications', href: '/applications', label: 'Applications & Visa', icon: 'apps', show: () => M.can('applications') },
   { key: 'documents', href: '/documents', label: 'Documents to verify', icon: 'docs', show: () => M.can('documents') },
   { key: 'verifications', href: '/verification-requests', label: 'Verification requests', icon: 'docs', show: () => M.can('documents') },
@@ -45,7 +46,7 @@ const NAV: NavItem[] = [
 // the counsellor's day first: my work, then students, then universities
 const GROUPS: [string, string[]][] = [
   ['My work', ['dashboard', 'tasks', 'appointments', 'chat', 'requests', 'verifications', 'documents', 'walkin']],
-  ['Students', ['leads', 'students', 'counsellors', 'applications', 'courses', 'promotions']],
+  ['Students', ['leads', 'students', 'agents', 'counsellors', 'applications', 'courses', 'promotions']],
   ['Universities', ['uniupdates', 'unimsgs', 'catalogue']],
   ['More', ['console', 'install']],
 ];

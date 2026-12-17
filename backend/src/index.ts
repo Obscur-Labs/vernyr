@@ -26,6 +26,10 @@ import rewardRoutes from "./routes/rewards";
 import invoiceRoutes from "./routes/invoices";
 import privacyRoutes from "./routes/privacy";
 import uniAuthRoutes from "./routes/uniAuth";
+import agentAuthRoutes from "./routes/agentAuth";
+import agentRoutes from "./routes/agent";
+import agentStaffRoutes from "./routes/agentStaff";
+import { agentAuth } from "./middleware/agent";
 import uniRoutes from "./routes/uni";
 import uniAppRoutes from "./routes/uniApps";
 import uniDocRoutes, { files as uniFileRoutes } from "./routes/uniDocs";
@@ -119,6 +123,9 @@ app.use("/api/university/auth", uniAuthRoutes);
 app.use("/api/university", uniFileRoutes);
 app.use("/api/university", uniAuth, uniRoutes, uniAppRoutes, uniDocRoutes, uniDirect.uni, uniLetterRoutes, uniCatalogueRoutes, uniAdminRoutes);
 app.use("/api/university", (_req, res) => { res.status(404).json({ error: "Not found", message: "Not found" }); });
+app.use("/api/agent/auth", agentAuthRoutes);
+app.use("/api/agent", agentAuth, agentRoutes);
+app.use("/api/agent", (_req, res) => { res.status(404).json({ error: "Not found", message: "Not found" }); });
 app.use("/api/portal/auth", portalInviteRoutes);
 app.use("/api/portal", portalAuth, portalRoutes, portalAccountRoutes, portalModuleRoutes, uniDirect.portal);
 
@@ -138,6 +145,7 @@ app.get("/api/health", (_req, res) =>
 
 // The client's CRM contract (legacy/server): mounted on /api with a login check, so they come after
 // /api/health and /api/dev (both public), or they would answer those with 401.
+app.use("/api", agentStaffRoutes);
 app.use("/api", metaRoutes);
 app.use("/api", coreRoutes);
 app.use("/api", workRoutes);

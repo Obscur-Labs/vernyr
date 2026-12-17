@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { LOGO } from './invoicePdf';
 
 /** A simple business document (receipts): header, from / to, key-value lines, a table and totals (legacy/server/docpdf.js). */
 const W = (s: unknown) => String(s ?? '').replace(/₹/g, 'Rs.').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/[^\x20-\x7E\n]/g, '');
@@ -13,15 +14,22 @@ function wrap(text: unknown, font: PDFFont, size: number, maxW: number) {
 }
 export const fmt = (n: unknown, c?: string) => `${(Math.round(Number(n || 0) * 100) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c || ''}`.trim();
 
-export async function docPdf(o: { title: string; badge?: string; from?: string[]; to?: string[]; kv?: [string, string][]; columns?: [string, number][]; rows?: string[][]; totals?: [string, string][]; note?: string }) {
+export async function docPdf(o: { title: string; logo?: boolean; badge?: string; from?: string[]; to?: string[]; kv?: [string, string][]; columns?: [string, number][]; rows?: string[][]; totals?: [string, string][]; note?: string }) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const PW = 595.28, PH = 841.89, M = 40;
+  const logo = o.logo && LOGO ? await doc.embedPng(LOGO) : null;
   let page!: PDFPage, y = 0;
   const t = (s: unknown, x: number, yy: number, op: { size?: number; bold?: boolean; color?: ReturnType<typeof rgb> } = {}) =>
     page.drawText(W(s), { x, y: yy, size: op.size || 9, font: op.bold ? bold : font, color: op.color || rgb(0.12, 0.12, 0.12) });
   const header = () => {
     page = doc.addPage([PW, PH]);
+    if (logo) { // the customer's copy: the Vernyr logo on white
+      page.drawImage(logo, { x: M - 2, y: PH - 76, width: logo.width * 58 / logo.height, height: 58 });
+      t(o.badge || o.title, PW - M - bold.widthOfTextAtSize(W(o.badge || o.title), 18), PH - 52, { size: 18, bold: true });
+      page.drawRectangle({ x: M, y: PH - 88, width: PW - 2 * M, height: 2, color: rgb(0.357, 0.337, 0.914) });
+      y = PH - 114; return;
+    }
     page.drawRectangle({ x: 0, y: PH - 62, width: PW, height: 62, color: rgb(0.06, 0.12, 0.23) });
     t('La Europa Education', M, PH - 30, { size: 18, bold: true, color: rgb(1, 1, 1) });
     t('Euroverse Service LLP', M, PH - 46, { size: 9, color: rgb(0.85, 0.85, 0.85) });
