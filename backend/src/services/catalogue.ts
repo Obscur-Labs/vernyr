@@ -219,6 +219,7 @@ const workMonths = (rows: Any[]) => rows.reduce((n, w) => {
   const [fy, fm] = w.from_month.split('-').map(Number), [ty, tm] = to.split('-').map(Number);
   return n + Math.max(0, (ty - fy) * 12 + (tm - fm) + 1);
 }, 0);
+const acceptsMoi = (c: ICourse) => (c.english ?? []).some((e) => e.moi_accepted);
 export async function eligibility(c: Ctx, course: ICourse, facts?: Awaited<ReturnType<typeof studentFacts>>) {
   const f = facts ?? (await studentFacts(c));
   const ac = course.academic, en = course.english ?? [];
@@ -260,6 +261,7 @@ export async function eligibility(c: Ctx, course: ICourse, facts?: Awaited<Retur
   if (en.length) {
     const tests = f.tests as Any[];
     const moi = tests.some((t) => t.test_type === 'MOI (waiver)');
+    const takesMoi = acceptsMoi(course);
     const planned = tests.find((t) => t.test_type === 'Not taken yet' && t.planned_date);
     const taken = tests.filter((t) => t.overall !== null && t.overall !== undefined && t.overall !== '');
     const t12 = recs.find((r) => r.level === '12th');
@@ -280,7 +282,9 @@ export async function eligibility(c: Ctx, course: ICourse, facts?: Awaited<Retur
         }
       }
     }
-    if (!res) { if (planned) res = ['maybe', `You plan to take your test on ${planned.planned_date}.`]; else if (!tests.length) { missing = true; res = ['maybe', 'Add your English test to check this.']; } else res = ['no', 'Your English test does not meet the requirement.']; }
+    if (!res) { if (planned) res = ['maybe', `You plan to take your test on ${planned.planned_date}.`]; else if (!tests.length) { missing = true; res = ['maybe', takesMoi ? 'Add your English test to check this. MOI (medium of instruction) is also accepted.' : 'Add your English test to check this.']; }
+      else res = ['no', moi && !taken.length ? 'This course does not accept MOI. An English test is needed.' : 'Your English test does not meet the requirement.']; }
+    if (res[0] === 'no' && takesMoi) res = ['maybe', `${res[1]} MOI (medium of instruction) is also accepted.`];
     if (res[0] === 'no' && planned) res = ['maybe', `Your test is below the requirement, but you plan to take a new test on ${planned.planned_date}.`];
     add('English', res[0], res[1]);
   }
@@ -310,7 +314,7 @@ export async function courseOut(row: ICourse, c: Ctx | null, opts: { detail?: bo
     university: { id: uni ? String(uni._id) : null, name: uni?.name, website: uni?.website, logo: logoOf(uni) }, country: { id: country ? String(country._id) : null, name: country?.name, code: country?.code },
     duration: durationLabel(row), language: row.language, intakes, next_intake: nextOpen ?? null, deadline_passed: intakes.length > 0 && !nextOpen, tuition_fee: row.tuition_fee, currency: row.currency || 'EUR',
     tuition_fee_non_eu: row.tuition_fee_non_eu, fee_note: row.fee_note, application_fee: row.application_fee, application_fee_currency: row.application_fee_currency || row.currency || 'EUR',
-    aps_required: !!country?.aps_required, official_link: row.course_link, last_verified_on: row.last_verified_on,
+    aps_required: !!country?.aps_required, moi_accepted: acceptsMoi(row), official_link: row.course_link, last_verified_on: row.last_verified_on,
     req: { min_percent: row.academic?.min_percent || null, required_level: row.academic?.required_level ?? null,
       english: e0 ? (e0.min_overall ? `${e0.test_type || 'IELTS'} ${e0.min_overall}${e0.min_band ? ` (no band below ${f1(e0.min_band)})` : ''}` : e0.moi_accepted ? 'MOI accepted' : null) : null },
   };
@@ -367,9 +371,10 @@ export async function search(c: Ctx | null, q: Any) {
   if (q.fee_min || q.fee_max) rows = rows.filter((x) => { const e = toEur(r, x.tuition_fee, x.currency); return e !== null && (!q.fee_min || e >= Number(q.fee_min)) && (!q.fee_max || e <= Number(q.fee_max)); });
   const durs = multi(q.duration);
   if (durs.length) rows = rows.filter((x) => { const m = x.duration_months || 0; return durs.some((d) => (d === '1' && m <= 12) || (d === '2' && m > 12 && m <= 24) || (d === '3' && m > 24 && m <= 36) || (d === '4' && m > 36)); });
-  if (q.english_test && q.english_score) {
-    const mine = ieltsOf(q.english_test === 'MOI' ? null : q.english_test, q.english_score);
-    rows = rows.filter((x) => !x.english?.length || x.english.some((e) => (q.english_test === 'MOI' && e.moi_accepted) || (e.min_overall && mine !== null && mine >= ieltsOf(e.test_type || 'IELTS', e.min_overall)!)));
+  if (q.moi === '1' || q.english_test === 'MOI') rows = rows.filter(acceptsMoi);
+  else if (q.english_test && q.english_score) {
+    const mine = ieltsOf(q.english_test, q.english_score);
+    rows = rows.filter((x) => !x.english?.length || x.english.some((e) => e.min_overall && mine !== null && mine >= ieltsOf(e.test_type || 'IELTS', e.min_overall)!));
   }
   let out = await Promise.all(rows.map((x) => courseOut(x, c, { facts })));
   const months = multi(q.intake_month).map(Number);

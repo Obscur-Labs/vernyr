@@ -55,7 +55,7 @@ export function CourseCard({ c, onSaved }: { c: Any; onSaved?: () => void }) {
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <div className="ccard-hd"><img className="ccard-logo" src={apiSrc(c.university.logo)} alt="" loading="lazy" width={46} height={46} /><div className="ccard-uni">{c.university.name}{c.city ? <small>{c.city}</small> : null}</div><span className="ccard-country">{c.country.name}</span></div>
       <h3 className="ccard-title"><Link href={`/courses/${c.id}`}>{c.name} ({t(c.level)})</Link></h3>
-      <div className="ccard-tags"><EligBadge e={c.eligibility} />{c.suggested ? <span className="badge purple">★ {t('Suggested by your counsellor')}</span> : null}{c.aps_required ? <span className="badge orange">APS</span> : null}{c.scholarship ? <span className="badge green">{t('Scholarship')}</span> : null}</div>
+      <div className="ccard-tags"><EligBadge e={c.eligibility} />{c.suggested ? <span className="badge purple">★ {t('Suggested by your counsellor')}</span> : null}{c.aps_required ? <span className="badge orange">APS</span> : null}{c.moi_accepted ? <span className="badge green">{t('MOI accepted')}</span> : null}{c.scholarship ? <span className="badge green">{t('Scholarship')}</span> : null}</div>
       <div className="ccard-boxes"><div><span>{t('Tuition fees')}</span><b>{c.tuition_fee === 0 ? t('Free') : money(c.tuition_fee, c.currency)}</b>{c.tuition_fee === 0 ? null : <small>/ {t('year')}</small>}</div>
         <div><span>{t('Application fees')}</span><b>{c.application_fee ? money(c.application_fee, c.application_fee_currency) : t('Free')}</b></div></div>
       <div className="ccard-rows">
@@ -85,7 +85,7 @@ function FilterSheet({ fo, q, strict, close, apply }: { fo: Any; q: Q; strict: b
   const go = () => {
     const j = (k: string) => sel[k].join(',');
     apply({ country: j('country'), level: j('level'), field: j('field'), city: j('city'), intake_month: j('intake_month'), duration: j('duration'), language: j('language'),
-      fee_max: fee < max ? String(fee) : '', english_test: test, english_score: test ? score : '', free_app: freeApp ? '1' : '', hide_passed: hide ? '' : '0', eligible: !strict && elig ? '1' : '', page: '' });
+      fee_max: fee < max ? String(fee) : '', english_test: test, english_score: test && test !== 'MOI' ? score : '', free_app: freeApp ? '1' : '', hide_passed: hide ? '' : '0', eligible: !strict && elig ? '1' : '', page: '' });
     close();
   };
   return (
@@ -98,8 +98,9 @@ function FilterSheet({ fo, q, strict, close, apply }: { fo: Any; q: Q; strict: b
         <div className="f"><label>{t('Intake month')}</label>{checks('intake_month', MONTHS.map((x, i) => [i + 1, t(x)]))}</div>
         <div className="f"><label>{t('Tuition fee per year (up to, EUR approx.)')}: <b>{fee}</b></label><input type="range" min={0} max={max} step={500} value={fee} onChange={(e) => setFee(Number(e.target.value))} /><div className="help">{t('Courses in other currencies are compared using an approximate rate.')}</div></div>
         <div className="f"><label>{t('Duration')}</label>{checks('duration', [['1', t('Up to 1 year')], ['2', t('1 to 2 years')], ['3', t('2 to 3 years')], ['4', t('More than 3 years')]])}</div>
-        <div className="f"><label>{t('English test and my score')}</label><div className="row"><select className="input" style={{ width: 140 }} value={test} onChange={(e) => setTest(e.target.value)}><option value="">{t('Any')}</option><Options list={['IELTS', 'TOEFL', 'PTE', 'Duolingo', 'MOI']} /></select>
-          <input className="input" style={{ width: 110 }} type="number" step="0.5" placeholder={t('My score')} value={score} onChange={(e) => setScore(e.target.value)} /></div></div>
+        <div className="f"><label>{t('English test and my score')}</label><div className="row"><select className="input" style={{ width: 140 }} value={test} onChange={(e) => setTest(e.target.value)}><option value="">{t('Any')}</option><Options list={['IELTS', 'TOEFL', 'PTE', 'Duolingo', ['MOI', t('MOI (no test)')]]} /></select>
+          {test === 'MOI' ? null : <input className="input" style={{ width: 110 }} type="number" step="0.5" placeholder={t('My score')} value={score} onChange={(e) => setScore(e.target.value)} />}</div>
+          {test === 'MOI' ? <div className="help">{t('Shows courses that accept a medium of instruction (MOI) letter from your school or college instead of an English test.')}</div> : null}</div>
         <div className="f"><label>{t('Language of instruction')}</label>{checks('language', fo.languages.map((l: string) => [l, l]))}</div>
         <label className="row" style={{ gap: 8, margin: '6px 0' }}><input type="checkbox" checked={freeApp} onChange={(e) => setFreeApp(e.target.checked)} /> {t('Free application only')}</label>
         <label className="row" style={{ gap: 8, margin: '6px 0' }}><input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} /> {t('Hide courses whose deadline has passed')}</label>
@@ -136,7 +137,7 @@ export function CourseSearch({ q }: { q: Q }) {
     const out: [string, string, string][] = [];
     for (const [k, f] of defs) for (const v of multi(k)) out.push([k, v, f(v) || v]);
     if (q.fee_max) out.push(['fee_max', '', `${t('Up to')} €${q.fee_max}`]);
-    if (q.english_test) out.push(['english_test', '', `${q.english_test} ${q.english_score || ''}`]);
+    if (q.english_test) out.push(['english_test', '', q.english_test === 'MOI' ? t('MOI accepted') : `${q.english_test} ${q.english_score || ''}`]);
     if (q.free_app === '1') out.push(['free_app', '', t('Free application')]);
     if (q.eligible === '1') out.push(['eligible', '', t('Eligible / Maybe only')]);
     if (q.hide_passed === '0') out.push(['hide_passed', '', t('Including passed deadlines')]);
@@ -156,6 +157,7 @@ export function CourseSearch({ q }: { q: Q }) {
           : <div className="elig-hero"><div className="grow"><b>{t('Showing all courses')}</b><div className="small">{t('Each course shows whether you are eligible.')}</div></div><button className="btn sm primary" onClick={() => setQ({ eligible: '1', page: '' })}>{t('Only eligible for me')}</button></div>) : null}
       <form className="searchbox" onSubmit={(e) => { e.preventDefault(); setQ({ q: text.trim(), page: '' }); }}><input type="search" placeholder={t('Search courses, universities or cities')} value={text} onChange={(e) => setText(e.target.value)} /><button className="btn primary" type="submit" aria-label={t('Search')}><Icon name="search" /></button></form>
       <div className="filters-p"><button className="btn sm" disabled={!fo} onClick={() => fo && openOverlay((close) => <FilterSheet fo={fo} q={q} strict={strict.current} close={close} apply={(p) => (p ? setQ(p) : router.push('/courses?' + (q.q ? 'q=' + encodeURIComponent(q.q) : 'x=1')))} />)}>{t('Filters')} <span className="badge">{chips.length || ''}</span></button>
+        {q.english_test === 'MOI' ? null : <button className="btn sm" onClick={() => setQ({ english_test: 'MOI', english_score: '', page: '' })}>{t('MOI accepted')}</button>}
         <select className="input" style={{ width: 'auto', height: 34 }} value={q.sort || 'relevance'} onChange={(e) => setQ({ sort: e.target.value })}><Options list={[['relevance', t('Relevance')], ['deadline', t('Deadline (soonest)')], ['fee_asc', t('Tuition fee: low to high')], ['fee_desc', t('Tuition fee: high to low')], ['duration', t('Duration')], ['recent', t('Recently added')]]} /></select>
         <span className="grow" /><span className="small muted">{d ? (d.mode === 'eligible' ? t('{n} courses you are eligible for', { n: d.total }) : t('{n} courses found', { n: d.total })) : ''}</span></div>
       <div className="chips-x">{chips.map(([k, v, l]) => <span key={k + v} className="chip" onClick={() => dropChip(k, v)}>{l} ✕</span>)}</div>
@@ -239,7 +241,7 @@ export function Compare() {
     ['Next intake', (c) => (c.next_intake ? c.next_intake.label : t('No open intake'))],
     ['Deadline', (c) => (c.next_intake?.deadline ? `${fmtDate(c.next_intake.deadline)} (${daysLeftTxt(c.next_intake.days_left)})` : c.deadline_passed ? t('Deadline passed') : '-'), (c) => (c.next_intake ? c.next_intake.days_left : null), 'max'],
     ['Academic requirement', (c) => (c.req?.min_percent ? `${t('Min')} ${c.req.min_percent}%` : c.academic || '-'), (c) => c.req?.min_percent ?? null, 'min'],
-    ['English proficiency', (c) => (c.english || []).join('; ') || c.req?.english || '-'],
+    ['English proficiency', (c) => (c.english || []).join('; ') || c.req?.english || '-'], ['MOI accepted', (c) => (c.moi_accepted ? t('Yes') : t('No'))],
     ['Duration', (c) => c.duration], ['Language', (c) => c.language], ['City', (c) => `${c.city || '-'}, ${c.country.name}`], ['APS required', (c) => (c.aps_required ? t('Yes') : t('No'))], ['Scholarship', (c) => c.scholarship || '-']];
   return (
     <>
