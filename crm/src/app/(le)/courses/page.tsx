@@ -47,7 +47,7 @@ function Card({ c, st, fo, onAdded }: { c: Any; st: Any; fo: Any; onAdded: () =>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <div className="ccard-hd"><img className="ccard-logo" src={apiSrc(c.university.logo || c.logo)} alt="" loading="lazy" width={46} height={46} /><div className="ccard-uni">{c.university.name}{c.city ? <small>{c.city}</small> : null}</div><span className="ccard-country">{c.country.name}</span></div>
       <h3 className="ccard-title"><Link href={link}>{c.name} ({c.level})</Link></h3>
-      <div className="ccard-tags"><Elig e={c.eligibility} />{c.field ? <span className="badge">{c.field}</span> : null}{c.aps_required ? <span className="badge orange">APS</span> : null}{c.scholarship ? <span className="badge green">Scholarship</span> : null}</div>
+      <div className="ccard-tags"><Elig e={c.eligibility} />{c.field ? <span className="badge">{c.field}</span> : null}{c.aps_required ? <span className="badge orange">APS</span> : null}{c.moi_accepted ? <span className="badge green">MOI accepted</span> : null}{c.scholarship ? <span className="badge green">Scholarship</span> : null}</div>
       <div className="ccard-boxes">
         <div><span>Tuition fees</span><b>{c.tuition_fee === 0 ? 'Free' : money(c.tuition_fee, c.currency)}</b>{c.tuition_fee === 0 ? null : <small>/ year</small>}</div>
         <div><span>Application fees</span><b>{c.application_fee ? money(c.application_fee, c.application_fee_currency) : 'Free'}</b></div>
@@ -98,7 +98,7 @@ function CourseSearch() {
   if (st && q._first !== '0' && !q.country && st.defaults?.country && !q.q) eff.country = st.defaults.country;
   if (st && q.elig === undefined) eff.elig = 'eligible';
   const effKey = JSON.stringify(eff);
-  useEffect(() => { setForm({ q: eff.q ?? '', country: eff.country ?? '', level: eff.level ?? '', field: eff.field ?? '', intake_month: eff.intake_month ?? '', fee_max: eff.fee_max ?? '', sort: eff.sort || 'relevance', free_app: eff.free_app ?? '' }); setPage(1); }, [effKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setForm({ q: eff.q ?? '', country: eff.country ?? '', level: eff.level ?? '', field: eff.field ?? '', intake_month: eff.intake_month ?? '', fee_max: eff.fee_max ?? '', sort: eff.sort || 'relevance', free_app: eff.free_app ?? '', moi: eff.moi ?? '' }); setPage(1); }, [effKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const load = useCallback(async (pg: number) => {
     const params: Any = { ...eff, page: pg, eligible: st && (eff.elig || 'eligible') === 'eligible' ? '1' : '' };
     delete params.elig; delete params._first;
@@ -137,6 +137,7 @@ function CourseSearch() {
         <input className="input" type="number" placeholder="Max fee € / yr" min={0} step={500} value={form.fee_max ?? ''} onChange={setF('fee_max')} />
         <select className="input" value={form.sort ?? 'relevance'} onChange={setF('sort')}><Options list={[['relevance', 'Best match'], ['deadline', 'Deadline soonest'], ['fee_asc', 'Fee low to high'], ['fee_desc', 'Fee high to low'], ['recent', 'Recently added']]} /></select>
         <label className="row small" style={{ gap: 5 }}><input type="checkbox" checked={form.free_app === '1'} onChange={setF('free_app')} /> Free application</label>
+        <label className="row small" style={{ gap: 5 }}><input type="checkbox" checked={form.moi === '1'} onChange={setF('moi')} /> MOI accepted</label>
         <button className="btn primary">Search</button>
       </form>
       <div className="row small muted" style={{ margin: '6px 0 10px' }}>{res ? <>{res.total} course{res.total === 1 ? '' : 's'}{c ? <> · <span className="badge green">{c.yes || 0} eligible</span> <span className="badge orange">{c.maybe || 0} likely</span> <span className="badge red">{c.no || 0} not eligible</span>{c.incomplete ? <> <span className="badge grey">{c.incomplete} need profile</span></> : null}</> : null}</> : null}</div>
