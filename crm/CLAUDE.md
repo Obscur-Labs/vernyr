@@ -5,7 +5,7 @@
 Every staff screen is the client's, ported from `legacy/public/js/pages/` and living in the `app/(le)/` route group behind `le/Shell.tsx`. The rest of `app/` is ours: `login/` (a new device waits for approval), `super/` (the Super Admin: password, email code, Google Authenticator), `forgot/` (client-design sign-in screens), `dev/` (the local console), `not-found.tsx`.
 
 - `app/layout.tsx` holds the global providers (`ThemeProvider`, `ToastProvider`, `InstallPrompt`) used by the screens outside `(le)`.
-- `app/console/` is the Admin console, on its own at `/console`: `<Shell standalone>` (top bar only, no CRM menu), `noindex`, 404 for a counsellor without an approval flag. The Super Admin lands here after `/super`. **It is hidden on purpose: do not link to it from the CRM.** Only notifications that need an action there carry a link. What each person may do is still decided by the server (`services/console.ts`).
+- `app/console/` is the Admin console, on its own at `/console`: `<Shell standalone>` (top bar only, no CRM menu; on a phone the page draws its own bottom bar and menu sheet), `noindex`, 404 for a counsellor without an approval flag. The Super Admin lands here after `/super`. **It is hidden on purpose: do not link to it from the CRM.** Only notifications that need an action there carry a link. What each person may do is still decided by the server (`services/console.ts`).
 - `app/(le)/layout.tsx` wraps every client screen in `Shell`: top bar (global search, bell, account menu), grouped sidebar, and Reports / Admin Settings below a separator, as in the client's `main.js`.
 - A page file exports only its default component. Anything shared goes into `le/`, or Next refuses the build.
 
@@ -17,7 +17,7 @@ The ported screens share one toolkit, the client's `core.js` rewritten for React
 |---|---|
 | `api.ts` | `GET` / `POST` / `PUT` / `DEL`, `SEND` (FormData), `download`, `blob`, `ApiError` (carries `errors` per field) |
 | `meta.ts` | `useMeta` (the caller and the masters from `/api/meta`) and `M` (role and permission helpers, master lists) |
-| `ui.tsx` | `toast`, `showError`, `openOverlay`, `Modal`, `confirmBox` (with an optional reason) |
+| `ui.tsx` | `toast`, `showError`, `openOverlay`, `Modal`, `confirmBox` (with an optional reason), `Tbl` (the table: on a phone its rows become cards, labelled from the head) |
 | `form.tsx` | `formModal`, `FormGrid`, `Options`, the `Field` vocabulary (select, multi, phone, file, html, color...) |
 | `format.ts` | IST dates and times, `money`, `qs`, `apiSrc` |
 | `ListView.tsx` | the client's paged, filterable, saved-view list |

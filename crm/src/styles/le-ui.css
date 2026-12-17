@@ -548,8 +548,8 @@
 .le-ui .pair > span { color: var(--muted); }
 .le-ui .pair > b { text-align: right; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .le-ui .console { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 16px; align-items: start; }
-.le-ui .cmenu { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; position: sticky; top: 80px; max-height: calc(100vh - 100px); overflow: auto; box-shadow: var(--shadow); }
-.le-ui .cmenu .cg { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; padding: 12px 10px 4px; }
+.le-ui .cmenu { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; position: sticky; top: 80px; max-height: calc(100vh - 100px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; box-shadow: var(--shadow); }
+.le-ui .cmenu .cg { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; padding: 12px 12px 4px; }
 .le-ui .cmenu a { display: block; padding: 8px 12px; border-radius: 10px; color: var(--ink); font-size: 13.5px; transition: background var(--t), color var(--t); }
 .le-ui .cmenu a:hover { background: var(--soft); text-decoration: none; color: var(--indigo); }
 .le-ui .cmenu a.on { background: var(--indigo-soft); color: var(--indigo); font-weight: 600; box-shadow: inset 3px 0 0 var(--indigo); }
@@ -564,7 +564,9 @@
 .le-ui .money-tiles .t { background: var(--white); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
 .le-ui .money-tiles .t .l { font-size: 12px; color: var(--muted); }
 .le-ui .money-tiles .t .v { font-family: var(--font-head); font-size: 19px; font-weight: 700; margin-top: 2px; }
-.le-ui .tbl.perm td, .le-ui .tbl.perm th { padding: 6px 8px; font-size: 12.5px; }
+.le-ui .t.perm td, .le-ui .t.perm th { padding: 8px; font-size: 12.5px; }
+.le-ui .t.perm :is(td, th):first-child { padding-left: 16px; }
+.le-ui .t.perm th:not(:first-child) { text-align: center; }
 .le-ui .center { text-align: center; }
 .le-ui .viewas-bar { background: var(--error-ink); color: var(--white); text-align: center; padding: 8px; font-size: 13px; }
 .le-ui .viewas-bar button { margin-left: 10px; }
@@ -579,7 +581,6 @@
 .le-ui .cmenu a { padding: 8px 12px; background: var(--soft); }
 }
 .le-ui .console > * { min-width: 0; }
-.le-ui .cbody .tabs { flex-wrap: wrap; overflow-x: auto; }
 .le-ui .cbody .card .hd { flex-wrap: wrap; }
 .le-ui .cbody .filters { flex-wrap: wrap; }
 .le-ui .rolegrid { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -762,6 +763,54 @@
 .le-ui .rc-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .le-ui .rc-grid code { background: var(--soft, #F5F6FB); border: 1px dashed var(--line-2, #D0D4E4); border-radius: 10px; padding: 10px; text-align: center; font-size: 15px; letter-spacing: .08em; }
 
+/* Admin console (ours). .banner, .fun, .row-info and .uni-dash are the partner portal's rules. */
+.le-ui .banner { background: var(--indigo-soft); border: 1px solid var(--indigo-line); color: var(--royal); border-radius: 14px; padding: 12px 16px; font-size: 13px; margin-bottom: 16px; }
+.le-ui .banner.warn { background: var(--warning-soft); border-color: rgba(245, 158, 11, .35); color: var(--warning-ink); }
+.le-ui .fun { display: grid; grid-template-columns: 120px minmax(0, 1fr) 40px 44px; align-items: center; gap: 12px; margin: 12px 0; font-size: 13px; }
+.le-ui .fun:first-child { margin-top: 0; }
+.le-ui .fun:last-child { margin-bottom: 0; }
+.le-ui .fun div { background: var(--soft); border-radius: 99px; height: 14px; overflow: hidden; }
+.le-ui .fun i { display: block; height: 100%; border-radius: 99px; background: var(--grad); }
+.le-ui .fun b { text-align: right; }
+.le-ui .fun small { color: var(--muted); }
+.le-ui tr.row-info td { background: var(--info-soft); }
+.le-ui .uni-dash { grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); align-items: start; }
+.le-ui .uni-stats, .le-ui .cbadges { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.le-ui .uni-stats .stat { cursor: default; }
+.le-ui .stat .val.money { font-size: 19px; line-height: 33px; overflow-wrap: anywhere; }
+.le-ui .btn.block { width: 100%; }
+/* the table takes the rounded corners of its card */
+.le-ui .card > .table-wrap:first-child { border-top-left-radius: 19px; border-top-right-radius: 19px; }
+.le-ui .card > .table-wrap:last-child { border-bottom-left-radius: 19px; border-bottom-right-radius: 19px; }
+.le-ui .t th.right { text-align: right; }
+.le-ui .t td.set { min-width: 200px; }
+.le-ui .t td > .input { min-width: 140px; }
+.le-ui .f .ms select:not([multiple]) { width: auto; max-width: 100%; height: 36px; padding: 0 10px; }
+.le-ui .f .ms select[multiple] { width: auto; flex: 1 1 220px; }
+.le-ui .f .ms > input { height: 36px; }
+.le-ui .cbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.le-ui .cbody > * { margin: 0; }
+.le-ui .cbody > .filters { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.le-ui .cbody .bd .table-wrap { border: 1px solid var(--line); border-radius: 14px; }
+.le-ui .cbody .money-tiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+@media (max-width: 1000px) {
+.le-ui .uni-dash { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+.le-ui .uni-stats, .le-ui .cbadges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.le-ui .fun { grid-template-columns: 92px minmax(0, 1fr) 32px 40px; gap: 8px; }
+.le-ui table.t.cards td.right { text-align: left; }
+.le-ui .t.perm :is(td, th):first-child { position: sticky; left: 0; z-index: 1; background: var(--white); }
+.le-ui .t.perm th:first-child { z-index: 2; background: var(--soft); }
+/* the Admin console's menu, in a sheet */
+.le-ui.app-mode .csheet .cg { color: var(--muted); font-size: 12px; font-weight: 600; padding: 16px 4px 8px; }
+.le-ui.app-mode .csheet > div:first-child .cg { padding-top: 0; }
+.le-ui.app-mode .csheet a { display: flex; align-items: center; min-height: 48px; padding: 10px 16px; font-size: 15px; font-weight: 500; color: var(--ink); background: var(--white); border: 1px solid var(--line); border-top-width: 0; }
+.le-ui.app-mode .csheet .cg + a { border-top-width: 1px; border-radius: 16px 16px 0 0; }
+.le-ui.app-mode .csheet a:last-child { border-radius: 0 0 16px 16px; }
+.le-ui.app-mode .csheet .cg + a:last-child { border-radius: 16px; }
+.le-ui.app-mode .csheet a:is(.on, :active) { background: var(--indigo-soft); color: var(--indigo); }
+}
 /* Mobile layer (ours, not the client's): phones and the installed apps. Keep this block identical in crm, portal and partner. */
 @supports (overflow: clip) {
 /* the window scrolls, not .le-ui: sticky bars and scrollTo(0, 0) depend on it */
