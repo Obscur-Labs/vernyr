@@ -128,7 +128,7 @@ function RecordForm({ s, kind, who, back, close, done }: { s: Any; kind: Kind; w
   const save = async () => {
     setBusy(true); setErrors({});
     try {
-      const b = { ...visibleValues(fields, vals), handled_by: s.primary_counsellor_id };
+      const b: Vals = { ...visibleValues(fields, vals), handled_by: s.primary_counsellor_id };
       if (b.course_id === '__text') b.course_id = null;
       await SEND('post', `/students/${s.id}/applications`, toFormData(b));
       toast('Application added', 'ok'); done();
