@@ -12,7 +12,7 @@ import { CUR, LEVELS, courses, unis } from './shortlist';
 type Any = Record<string, any>;
 type Kind = 'partner' | 'manual';
 
-/** Add application: a record of an application the team has already made, with its proof. Partner (a university on the partner portal, course from the catalogue) or Non partner. Resolves true when one was added. */
+/** Add application: a record of an application the team has already made, with its proof. Partner (a university in the course search, with its published courses) or Non partner (every other university). Resolves true when one was added. */
 export function addApplication(s: Any) {
   return new Promise<boolean>((resolve) => {
     let done = false;
@@ -70,14 +70,14 @@ function fieldsFor(partner: boolean, countries: { id: string; name: string }[], 
     ...(partner ? [] : [{ k: 'course_name_text', label: 'Course name', req: true, col: 6, show: (v: Vals) => v.course_id === '__text' || !v.course_id } as Field]),
     { k: 'level', label: 'Level', type: 'select', req: true, opts: LEVELS, col: 2 },
     partner
-      ? { k: 'intake_id', label: 'Intake', type: 'select', req: true, col: 2, help: 'From the catalogue', opts: (intakes ?? []).map((i: Any) => [i.intake_id, i.label] as [string, string]) }
+      ? { k: 'intake_id', label: 'Intake', type: 'select', req: true, col: 2, opts: (intakes ?? []).map((i: Any) => [i.intake_id, i.label] as [string, string]) }
       : { k: 'intake_id', label: 'Intake', type: 'select', req: true, col: 2, opts: M.intakes() },
     { k: 'applied_date', label: 'Applied date', type: 'date', req: true, col: 2 },
     { k: '_s2', type: 'section', label: 'Proof' },
     { k: 'proof', label: 'Application proof', type: 'file', req: true, accept: '.pdf,.jpg,.jpeg,.png', col: 3, help: 'The submitted form or the university\'s confirmation (PDF, JPG, PNG)' },
     { k: 'university_app_id', label: 'University application ID', col: 3 },
     { k: '_s3', type: 'section', label: 'Fees' },
-    { k: 'app_fee', label: 'Application fee', type: 'number', min: 0, col: 2, placeholder: '0 = free', help: partner ? 'From the catalogue' : undefined },
+    { k: 'app_fee', label: 'Application fee', type: 'number', min: 0, col: 2, placeholder: '0 = free' },
     { k: 'app_fee_currency', label: 'Currency', type: 'select', noBlank: true, opts: CUR, col: 1 },
     { k: 'app_fee_paid', label: 'Application fee paid?', type: 'yesno', req: true, col: 3 },
     { k: 'app_fee_paid_date', label: 'Paid date', type: 'date', req: true, col: 3, show: (v) => !!v.app_fee_paid },
@@ -142,8 +142,7 @@ function RecordForm({ s, kind, who, back, close, done }: { s: Any; kind: Kind; w
     </>}>
       <p className="small muted aa-who">{who}</p>
       <Steps at={2} />
-      <p className="small muted" style={{ marginTop: 0 }}>For an application already made. It starts at &quot;Applied&quot; and nobody is emailed.</p>
-      {none ? <div className="empty">No university has an active partner portal yet. Use Non partner.</div> : (
+      {none ? <div className="empty">No university is in the course search yet. Use Non partner.</div> : (
         <form noValidate onSubmit={(e) => { e.preventDefault(); save(); }}>
           <FormGrid fields={fields} vals={vals} set={set} errors={errors} />
         </form>
