@@ -115,7 +115,7 @@ function trail(r: Rec) {
         ['Time zone / language', `${r.timezone ?? '-'} / ${r.locale ?? '-'}`]] } },
     { ...vernyr, at: r.signed_at, details: [[['Activity', 'Completed: signed PDF made and locked']], [['Copy addressed to', `${r.typed_name} (${r.otp_destination})`]]] },
   ];
-  return { events, verifyUrl: verifyUrl(r.doc_code), brand: 'Vernyr', document: { name: DOC_NAME, id: r.doc_code, hash: r.content_hash, completed: r.signed_at },
+  return { events, verifyUrl: verifyUrl(r.doc_code), brand: 'Vernyr', documents: [{ name: DOC_NAME, id: r.doc_code, hash: r.content_hash, completed: r.signed_at }],
     facts: [['Agent', r.details.company], ['Agent ID', r.details.code], ['Registration number / GSTIN', r.details.registration], ['Versions accepted', `${DOC_NAME} v${r.version}; ${BOOK_NAME} v${r.constitution_version}`],
       ['Text of the Declaration (SHA-256)', r.body_hash], ['Text of the Constitution (SHA-256)', r.constitution_hash]] as [string, string][] };
 }
