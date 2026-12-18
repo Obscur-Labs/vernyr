@@ -155,7 +155,7 @@ export function CourseSearch({ q }: { q: Q }) {
         <span className="grow" /><span className="small muted">{d ? (d.mode === 'eligible' ? t('{n} courses you are eligible for', { n: d.total }) : t('{n} courses found', { n: d.total })) : ''}</span></div>
       <div className="chips-x">{chips.map(([k, v, l]) => <span key={k + v} className="chip" onClick={() => dropChip(k, v)}>{l} ✕</span>)}</div>
       <div className="crs-list">{!d ? <Loading /> : rows.length ? rows.map((c) => <CourseCard key={c.id} c={c} />) : <div className="empty-p"><div className="big">🔎</div>{d.mode === 'eligible' ? t('No eligible course matches these filters. Try removing some filters, or ask your counsellor for options.') : t('No courses match your search. Try removing some filters.')}</div>}</div>
-      <Pager d={d} setPer={(n) => { setPer(n); setPage(1); }} go={(p) => { setPage(p); window.scrollTo(0, 0); }} />
+      <Pager d={d as Parameters<typeof Pager>[0]["d"]} setPer={(n) => { setPer(n); setPage(1); }} go={(p) => { setPage(p); window.scrollTo(0, 0); }} />
       <CmpTray />
     </>
   );
