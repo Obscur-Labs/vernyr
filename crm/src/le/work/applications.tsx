@@ -14,6 +14,7 @@ import type { Ctx } from '../student/tabs';
 import { CUR, LEVELS, courses, unis } from './shortlist';
 import { viewDocument } from './documents';
 import { UniBox, UniStudentBox } from '../university';
+import { addApplication } from './addApplication';
 
 /** The client's Applications & Visa (legacy/public/js/pages/work.js applications / visa, portalcrm.js appPortalBox). */
 
@@ -49,6 +50,7 @@ function appFields(isNew: boolean): Field[] {
   ];
 }
 export async function applicationForm(s: Any, row?: Any) {
+  if (!row) return addApplication(s);
   let v: Vals;
   if (row) v = { ...row, course_id: row.course_id || '__text', app_fee_paid: !!row.app_fee_paid };
   else { const p = (await GET('/students/' + s.id)).prefs; v = { country_id: p.country_ids?.[0], level: p.level, intake_id: p.intake_id, app_fee_currency: 'EUR', deposit_currency: 'EUR', app_fee_paid: false, handled_by: s.primary_counsellor_id }; }
