@@ -22,7 +22,7 @@ export async function searchCourses(s: IStudent | null, q: Any) {
   const shortlisted = s ? new Set((await Shortlist.distinct('course_id', { student_id: s._id, is_deleted: false })).map(String)) : null;
   for (const row of result.rows) { if (shortlisted) row.in_shortlist = shortlisted.has(row.id); delete row.saved; if (!c) { delete row.eligibility; delete row.suggested; } }
   if (c) {
-    const all0 = await search(c, { ...q, eligible: '', page: 1000 });
+    const all0 = await search(c, { ...q, eligible: '' }, true);
     result.counts = all0.rows.reduce((m: Record<string, number>, x: Any) => { m[x.eligibility.overall] = (m[x.eligibility.overall] || 0) + 1; return m; }, {});
     result.counts.all = all0.total;
   }
