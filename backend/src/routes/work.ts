@@ -242,8 +242,8 @@ router.get('/applications/:aid', handle(async (req, res) => {
   res.json({ ...(await appOut(row, N)), history: await Promise.all(history.map(async (h) => ({ ...idOf(json(h)), from_name: await stageName('app_stage', h.from_stage), to_name: await stageName('app_stage', h.to_stage), by: N.user(h.changed_by) }))) });
 }));
 
-function appValidate(b: Record<string, any>) { // eslint-disable-line @typescript-eslint/no-explicit-any
-  const errors: Record<string, string> = {};
+function appValidate(b: Record<string, any>, more: Record<string, string> = {}) { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const errors: Record<string, string> = { ...more };
   for (const [k, l] of [['country_id', 'Country'], ['university_id', 'University'], ['level', 'Level'], ['intake_id', 'Intake']]) if (!b[k]) errors[k] = `${l} is required`;
   if (!b.course_id && !clean(b.course_name_text)) errors.course_id = 'Course is required';
   if (isTrue(b.app_fee_paid) && !b.app_fee_paid_date) errors.app_fee_paid_date = 'Paid date is required';
@@ -288,23 +288,33 @@ export async function appCtx(a: IApplication | Record<string, any>, s: IStudent,
   c.stage_message = (STAGE_MSG[a.stage] ?? (() => ''))(c);
   return c;
 }
-async function createApplication(req: AuthRequest, s: IStudent, b: Record<string, any>, shortlistId?: unknown, code?: string) { // eslint-disable-line @typescript-eslint/no-explicit-any
-  appValidate(b);
+/** `proof`: the CRM's Add application, a record of an application already made: it starts at Applied with its proof, and nobody is emailed. */
+async function createApplication(req: AuthRequest, s: IStudent, b: Record<string, any>, shortlistId?: unknown, code?: string, proof?: Express.Multer.File) { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const more: Record<string, string> = {};
+  if (proof !== undefined || b.record) {
+    if (!b.applied_date) more.applied_date = 'Applied date is required';
+    else if (b.applied_date > istDate()) more.applied_date = 'Applied date cannot be in the future';
+    if (!proof) more.proof = 'Attach the application proof';
+  }
+  appValidate(b, more);
+  if (proof) checkFile(proof, ALLOWED, 10);
   const N = await names();
   const f = appFields(b);
-  const a = await Application.create({ application_code: code ?? (await nextCode('A')), student_id: s._id, shortlist_id: oid(shortlistId) ?? undefined, ...f, stage: 'documents_pending', stage_changed_at: new Date(),
+  const stage = proof ? 'applied' : 'documents_pending';
+  const a = await Application.create({ application_code: code ?? (await nextCode('A')), student_id: s._id, shortlist_id: oid(shortlistId) ?? undefined, ...f, stage, stage_changed_at: new Date(), ...(proof ? { applied_date: b.applied_date } : {}),
     handled_by: f.handled_by ?? s.primary_counsellor_id, source_channel: b.source_channel || 'counsellor', created_by: req.user!.id });
-  await StageHistory.create({ application_id: a._id, to_stage: 'documents_pending', reason: 'Application created', notified: !isFalse(b.notify), changed_by: req.user!.id });
-  await timeline({ student_id: s._id, type: 'stage', description: `Application ${a.application_code} created: ${N.name(a.university_id)} - ${a.course_name_text || N.name(a.course_id)} (${N.name(a.intake_id)}), stage Documents pending`, user_id: req.user!.id });
+  await StageHistory.create({ application_id: a._id, to_stage: stage, reason: proof ? 'Added as a record: already applied' : 'Application created', notified: !proof && !isFalse(b.notify), changed_by: req.user!.id });
+  if (proof) await saveAs(s._id as Types.ObjectId, 'Application proof', proof, req.user!.id, { application_id: a._id as Types.ObjectId });
+  await timeline({ student_id: s._id, type: 'stage', description: `Application ${a.application_code} ${proof ? 'added as a record' : 'created'}: ${N.name(a.university_id)} - ${a.course_name_text || N.name(a.course_id)} (${N.name(a.intake_id)}), stage ${proof ? 'Applied' : 'Documents pending'}`, user_id: req.user!.id });
   await ensureChecklist(s, req.user!.id);
   await offerDeadlineTask(s, a, N, req.user!.id);
-  await fire(req, 'E05', { student_id: s._id }, await appCtx(a, s, N), `Application ${a.application_code} created (E05)`);
+  if (!proof) await fire(req, 'E05', { student_id: s._id }, await appCtx(a, s, N), `Application ${a.application_code} created (E05)`);
   return String(a._id);
 }
-router.post('/students/:id/applications', handle(async (req, res) => {
+router.post('/students/:id/applications', upload.single('proof'), handle(async (req, res) => {
   need(req, 'applications', 'add');
   const s = await loadStudent(req, req.params.id);
-  res.json({ id: await createApplication(req, s, body(req)) });
+  res.json({ id: await createApplication(req, s, { ...body(req), record: true }, undefined, undefined, req.file) });
 }));
 router.post('/shortlist/:sid/create-application', handle(async (req, res) => {
   need(req, 'applications', 'add');
