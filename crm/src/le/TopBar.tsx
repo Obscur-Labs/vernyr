@@ -74,12 +74,12 @@ export function Bell() {
     setRows(d?.rows ?? []);
   };
   return (
-    <div className="usermenu" onMouseLeave={() => setOpen(false)}>
+    <div className="usermenu">
       <button className="icon-btn" aria-label="Notifications" onClick={toggle}><Icon name="bell" />{unread ? <span className="badge-count">{unread > 99 ? '99+' : unread}</span> : null}</button>
       {open ? (
         <div className="notif-panel">
           <div className="nh"><b className="grow">Notifications</b>
-            <button className="btn xs" onClick={async () => { await POST('/notifications/read', { all: true }); poll(); setOpen(false); }}>Mark all read</button>
+            <button className="btn xs" onClick={async () => { await POST('/notifications/read', { all: true }); poll(); setRows((r) => r?.map((n) => ({ ...n, is_read: true })) ?? r); }}>Mark all read</button>
             <Link className="btn xs" href="/notifications" onClick={() => setOpen(false)}>View all</Link></div>
           <div className="list">{!rows ? <div className="empty">Loading...</div> : rows.length ? rows.map((n) => (
             <Link key={n.id} className={`notif ${n.is_read ? '' : 'unread'}`} href={local(n.link)} onClick={() => { POST('/notifications/read', { ids: [n.id] }).then(poll).catch(() => {}); setOpen(false); }}>
