@@ -90,10 +90,23 @@ function FilterSheet({ fo, q, strict, close, apply }: { fo: Any; q: Q; strict: b
     </Modal>
   );
 }
+// 20 or 50 courses a page, never more
+function Pager({ d, setPer, go }: { d: { total: number; page: number; per: number; pages: number } | null; setPer: (n: number) => void; go: (p: number) => void }) {
+  if (!d || d.total <= 20) return null;
+  const from = (d.page - 1) * d.per + 1, to = Math.min(d.total, d.page * d.per);
+  return (
+    <div className="row small" style={{ gap: 8, marginTop: 14, flexWrap: 'wrap', justifyContent: 'center' }}>
+      <button className="btn sm" disabled={d.page <= 1} onClick={() => go(d.page - 1)}>‹ {t('Previous')}</button>
+      <span className="muted">{t('Page {p} of {n}', { p: d.page, n: d.pages })} · {t('{a}–{b} of {n}', { a: from, b: to, n: d.total })}</span>
+      <button className="btn sm" disabled={d.page >= d.pages} onClick={() => go(d.page + 1)}>{t('Next')} ›</button>
+      <label className="row" style={{ gap: 6, marginLeft: 8 }}>{t('Show')} <select className="input" style={{ width: 'auto', height: 34 }} value={d.per} onChange={(e) => setPer(Number(e.target.value))}><option value={20}>20</option><option value={50}>50</option></select> {t('per page')}</label>
+    </div>
+  );
+}
 export function CourseSearch({ q }: { q: Q }) {
   const router = useRouter();
   const [fo, setFo] = useState<Any | null>(null);
-  const [rows, setRows] = useState<Any[]>([]), [meta, setMeta] = useState<Any | null>(null), [page, setPage] = useState(1);
+  const [rows, setRows] = useState<Any[]>([]), [meta, setMeta] = useState<Any | null>(null), [page, setPage] = useState(1), [per, setPer] = useState(20);
   const [text, setText] = useState(q.q || '');
   const strict = useRef(false);
   const qs = JSON.stringify(q);
@@ -108,8 +121,8 @@ export function CourseSearch({ q }: { q: Q }) {
   useEffect(() => { setPage(1); setText(q.q || ''); }, [qs]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!fo) return;
-    GET('/courses?' + new URLSearchParams({ ...q, page: String(page) }).toString()).then((d) => { strict.current = !!d.strict; setMeta(d); setRows((o) => (page === 1 ? d.rows : [...o, ...d.rows])); }).catch(showError);
-  }, [fo, qs, page]); // eslint-disable-line react-hooks/exhaustive-deps
+    GET('/courses?' + new URLSearchParams({ ...q, page: String(page), per: String(per) }).toString()).then((d) => { strict.current = !!d.strict; setMeta(d); setRows(d.rows); }).catch(showError);
+  }, [fo, qs, page, per]); // eslint-disable-line react-hooks/exhaustive-deps
   const multi = (k: string) => String(q[k] || '').split(',').filter(Boolean);
   const chips = useMemo(() => {
     if (!fo) return [] as [string, string, string][];
@@ -142,7 +155,7 @@ export function CourseSearch({ q }: { q: Q }) {
         <span className="grow" /><span className="small muted">{d ? (d.mode === 'eligible' ? t('{n} courses you are eligible for', { n: d.total }) : t('{n} courses found', { n: d.total })) : ''}</span></div>
       <div className="chips-x">{chips.map(([k, v, l]) => <span key={k + v} className="chip" onClick={() => dropChip(k, v)}>{l} ✕</span>)}</div>
       <div className="crs-list">{!d ? <Loading /> : rows.length ? rows.map((c) => <CourseCard key={c.id} c={c} />) : <div className="empty-p"><div className="big">🔎</div>{d.mode === 'eligible' ? t('No eligible course matches these filters. Try removing some filters, or ask your counsellor for options.') : t('No courses match your search. Try removing some filters.')}</div>}</div>
-      {d?.has_more ? <div className="center" style={{ marginTop: 14 }}><button className="btn" onClick={() => setPage((p) => p + 1)}>{t('Load more')}</button></div> : null}
+      <Pager d={d} setPer={(n) => { setPer(n); setPage(1); }} go={(p) => { setPage(p); window.scrollTo(0, 0); }} />
       <CmpTray />
     </>
   );
