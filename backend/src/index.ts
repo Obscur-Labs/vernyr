@@ -49,6 +49,7 @@ import consoleInsightsRoutes from "./routes/consoleInsights";
 import consolePeopleRoutes from "./routes/consolePeople";
 import { startDpdpJobs } from "./services/dpdp";
 import { startJobs } from "./services/jobs";
+import { seedCatalogue } from "./services/catalogueSeed";
 import portalRoutes from "./routes/portal";
 import { portalAuth } from "./middleware/portal";
 import portalModuleRoutes from "./routes/portalModules";
@@ -180,6 +181,7 @@ server.listen(env.port, () => {
   startJobs();
   warnWithoutSuperAdmin();
   seedTemplates().catch((e) => console.error("[email templates]", e));
+  seedCatalogue().catch((e) => console.error("[catalogue]", e));
   console.log(`StudyCRM backend running on port ${env.port} (mode: ${env.mode})`);
   console.log(`Allowed browser origins: ${env.allowedOrigins.join(", ") || "(none)"}`);
   if (!isCloudinaryConfigured()) {
