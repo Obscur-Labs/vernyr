@@ -388,7 +388,7 @@ export async function courseOut(row: ICourse, c: Ctx | null, opts: { detail?: bo
     const a = row.academic;
     out.description = row.description;
     out.english = (row.english ?? []).map((e) => [e.min_overall ? `${e.test_type || 'IELTS'} ${e.min_overall} overall${e.min_band ? `, no band below ${e.min_band}` : ''}` : null,
-      e.moi_accepted ? 'MOI accepted: Yes' : null, e.min_12th_english_percent ? `12th English waiver: minimum ${e.min_12th_english_percent}%` : null].filter(Boolean).join(' · '));
+      e.min_12th_english_percent ? `12th English waiver: minimum ${e.min_12th_english_percent}%` : null].filter(Boolean).join(' · ')).filter(Boolean); // MOI is said once, under the tests
     out.academic = a ? [a.required_level ? `${a.required_level === '12th' ? '12th / Diploma' : a.required_level + ' degree'}${a.accepted_fields?.length ? ' in ' + a.accepted_fields.join(', ') : ''}` : null,
       a.min_percent ? `minimum ${a.min_percent}%` : null, a.max_backlogs !== null && a.max_backlogs !== undefined ? `maximum ${a.max_backlogs} backlogs` : null].filter(Boolean).join(', ') : null;
     out.academic_notes = a ? [a.accepted_fields?.length ? `In ${a.accepted_fields.join(', ')}` : null, a.max_backlogs !== null && a.max_backlogs !== undefined ? `Maximum ${a.max_backlogs} backlogs` : null].filter(Boolean) : [];
