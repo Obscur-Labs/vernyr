@@ -13,7 +13,7 @@ export type OptIn = string | [unknown, string] | { id: string; name: string };
 export interface Field {
   k: string; label?: string; type?: 'text' | 'email' | 'tel' | 'number' | 'date' | 'url' | 'section' | 'select' | 'multi' | 'textarea' | 'checkbox' | 'yesno' | 'phone' | 'password' | 'datetime' | 'html' | 'file' | 'color';
   req?: boolean; opts?: OptIn[] | ((v: Vals) => OptIn[]); show?: (v: Vals) => boolean; help?: string; col?: number; placeholder?: string;
-  disabled?: boolean; maxlength?: number; min?: number; max?: number; step?: number; rows?: number; noBlank?: boolean; blank?: string;
+  disabled?: boolean; autoComplete?: string; maxlength?: number; min?: number; max?: number; step?: number; rows?: number; noBlank?: boolean; blank?: string;
   list?: string[]; ccKey?: string; multiple?: boolean; accept?: string; html?: (v: Vals, set: (k: string, v: unknown) => void) => React.ReactNode;
 }
 
@@ -53,7 +53,7 @@ function FieldView({ f, vals, set, error }: { f: Field; vals: Vals; set: (k: str
   const v = vals[f.k];
   const cls = (base: string) => `${base}${f.col ? ` c${f.col}` : ''}${error ? ' err' : ''}${hidden ? ' hide' : ''}`;
   const on = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => set(f.k, e.target.value);
-  const common = { id, name: f.k, disabled: f.disabled, maxLength: f.maxlength, placeholder: f.placeholder, min: f.min, max: f.max, step: f.step };
+  const common = { id, name: f.k, autoComplete: f.autoComplete ?? (t === 'password' ? 'new-password' : undefined), disabled: f.disabled, maxLength: f.maxlength, placeholder: f.placeholder, min: f.min, max: f.max, step: f.step };
 
   if (t === 'section') return <div className={`form-section${hidden ? ' hide' : ''}`}>{f.label}</div>;
   if (t === 'html') return <div className={`f c6${hidden ? ' hide' : ''}`}>{f.html?.(vals, set)}</div>;
