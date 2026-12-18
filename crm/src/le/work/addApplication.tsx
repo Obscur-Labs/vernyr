@@ -12,7 +12,7 @@ import { CUR, LEVELS, courses, unis } from './shortlist';
 type Any = Record<string, any>;
 type Kind = 'partner' | 'manual';
 
-/** Add application: a record of an application the team has already made, with its proof. Partner (a university in the course search, with its published courses) or Non partner (every other university). Resolves true when one was added. */
+/** Add application: a record of an application the team has already made, with its proof. Partner institution (a university in the course search, with its published courses) or Non partner institution (any other, or one typed). Resolves true when one was added. */
 export function addApplication(s: Any) {
   return new Promise<boolean>((resolve) => {
     let done = false;
@@ -21,52 +21,22 @@ export function addApplication(s: Any) {
   });
 }
 
-function AddApplication({ s, close, done }: { s: Any; close: () => void; done: () => void }) {
-  const [kind, setKind] = useState<Kind | null>(null);
-  const who = `${[s.first_name, s.last_name].filter(Boolean).join(' ')} · ${s.student_code ?? ''}`;
-  if (kind) return <RecordForm s={s} kind={kind} who={who} back={() => setKind(null)} close={close} done={done} />;
-  return (
-    <Modal title="Add application" size="lg" close={close} foot={<button className="btn" type="button" onClick={close}>Cancel</button>}>
-      <p className="small muted aa-who">{who}</p>
-      <Steps at={1} />
-      <h3 className="aa-q">Where did the student apply?</h3>
-      <div className="aa-picks">
-        <button type="button" className="aa-pick" onClick={() => setKind('partner')}>
-          <span className="aa-ico"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6" /><path d="M5 10v9h14v-9" /><path d="M10 19v-5h4v5" /></svg></span>
-          <span className="aa-pick-t">Partner</span>
-        </button>
-        <button type="button" className="aa-pick" onClick={() => setKind('manual')}>
-          <span className="aa-ico dark"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></svg></span>
-          <span className="aa-pick-t">Non partner</span>
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-function Steps({ at }: { at: 1 | 2 }) {
-  return (
-    <ol className="aa-steps">
-      <li className={at === 1 ? 'on' : 'done'}><span>{at === 1 ? '1' : '✓'}</span>Type</li>
-      <li className="line" aria-hidden="true" />
-      <li className={at === 2 ? 'on' : ''}><span>2</span>Details</li>
-    </ol>
-  );
-}
-
 const pair = (u: Any) => [u.id, u.name] as [string, string];
 const courseOpt = (c: Any) => [c.id, `${c.name} (${c.level || ''})`] as [string, string];
-const partnerUnis = () => (useMeta.getState().meta?.universities ?? []).filter((u: Any) => u.partner && u.active !== false);
+const partnerUnis = () => (useMeta.getState().meta?.universities ?? []).filter((u: Any) => u.partner);
+const partnerCountries = () => M.countries().filter((c) => partnerUnis().some((u: Any) => u.country_id === c.id));
 
-function fieldsFor(partner: boolean, countries: { id: string; name: string }[], intakes: Any[] | null): Field[] {
+function fieldsFor(partner: boolean, intakes: Any[] | null): Field[] {
   return [
     { k: '_s1', type: 'section', label: 'University and course' },
-    { k: 'country_id', label: 'Country', type: 'select', req: true, col: 2, opts: countries },
-    { k: 'university_id', label: partner ? 'Partner university' : 'University', type: 'select', req: true, col: 4,
-      opts: (v) => (partner ? partnerUnis().filter((u: Any) => u.country_id === v.country_id) : unis(v.country_id).filter((u: Any) => !u.partner)).map(pair) },
+    { k: 'country_id', label: 'Country', type: 'select', req: true, col: 2, opts: partner ? partnerCountries() : M.countries() },
+    partner
+      ? { k: 'university_id', label: 'University', type: 'select', req: true, col: 4, opts: (v) => partnerUnis().filter((u: Any) => u.country_id === v.country_id).map(pair) }
+      : { k: 'university_id', label: 'University', type: 'select', req: true, col: 4, opts: (v) => [...unis(v.country_id).filter((u: Any) => !u.partner).map(pair), ['__text', 'Other university (type name)...']] },
+    ...(partner ? [] : [{ k: 'university_name_text', label: 'University name', req: true, col: 6, show: (v: Vals) => v.university_id === '__text' } as Field]),
     partner
       ? { k: 'course_id', label: 'Course', type: 'select', req: true, col: 6, opts: (v) => courses(v.university_id).filter((c: Any) => c.status === 'Published').map(courseOpt) }
-      : { k: 'course_id', label: 'Course', type: 'select', col: 6, opts: (v) => [...courses(v.university_id).map(courseOpt), ['__text', 'Other course (type name)...']] },
+      : { k: 'course_id', label: 'Course', type: 'select', col: 6, opts: (v) => [...(v.university_id === '__text' ? [] : courses(v.university_id).map(courseOpt)), ['__text', 'Other course (type name)...']] },
     ...(partner ? [] : [{ k: 'course_name_text', label: 'Course name', req: true, col: 6, show: (v: Vals) => v.course_id === '__text' || !v.course_id } as Field]),
     { k: 'level', label: 'Level', type: 'select', req: true, opts: LEVELS, col: 2 },
     partner
@@ -74,7 +44,7 @@ function fieldsFor(partner: boolean, countries: { id: string; name: string }[], 
       : { k: 'intake_id', label: 'Intake', type: 'select', req: true, col: 2, opts: M.intakes() },
     { k: 'applied_date', label: 'Applied date', type: 'date', req: true, col: 2 },
     { k: '_s2', type: 'section', label: 'Proof' },
-    { k: 'proof', label: 'Application proof', type: 'file', req: true, accept: '.pdf,.jpg,.jpeg,.png', col: 3, help: 'The submitted form or the university\'s confirmation (PDF, JPG, PNG)' },
+    { k: 'proof', label: 'Application proof', type: 'file', req: true, accept: '.pdf,.jpg,.jpeg,.png', col: 3, help: 'PDF, JPG or PNG' },
     { k: 'university_app_id', label: 'University application ID', col: 3 },
     { k: '_s3', type: 'section', label: 'Fees' },
     { k: 'app_fee', label: 'Application fee', type: 'number', min: 0, col: 2, placeholder: '0 = free' },
@@ -86,22 +56,24 @@ function fieldsFor(partner: boolean, countries: { id: string; name: string }[], 
   ];
 }
 
-function RecordForm({ s, kind, who, back, close, done }: { s: Any; kind: Kind; who: string; back: () => void; close: () => void; done: () => void }) {
+function AddApplication({ s, close, done }: { s: Any; close: () => void; done: () => void }) {
+  const [kind, setKind] = useState<Kind>('partner');
   const partner = kind === 'partner';
-  const countries = partner ? M.countries().filter((c) => partnerUnis().some((u: Any) => u.country_id === c.id)) : M.countries();
+  const [prefs, setPrefs] = useState<Any>({});
   const [intakes, setIntakes] = useState<Any[] | null>(null);
   const [vals, setVals] = useState<Vals>({ app_fee_currency: 'EUR', app_fee_paid: false, applied_date: istToday() });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const fields = fieldsFor(partner, countries, intakes);
-  useEffect(() => {
-    GET(`/students/${s.id}`).then((r: Any) => {
-      const p = r.prefs ?? {};
-      const ids = countries.map((c) => c.id);
-      const country = partner ? (p.country_ids ?? []).find((id: string) => ids.includes(id)) ?? ids[0] : p.country_ids?.[0];
-      setVals((v) => ({ country_id: country, level: p.level, ...(partner ? {} : { intake_id: p.intake_id }), ...v }));
-    }).catch(() => {});
-  }, [s.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fields = fieldsFor(partner, intakes);
+  const who = `${[s.first_name, s.last_name].filter(Boolean).join(' ')} · ${s.student_code ?? ''}`;
+  const start = (k: Kind, p: Any) => {
+    const ids = partnerCountries().map((c) => c.id);
+    const country = k === 'partner' ? (p.country_ids ?? []).find((id: string) => ids.includes(id)) ?? ids[0] : p.country_ids?.[0];
+    setVals((v) => ({ app_fee_currency: 'EUR', app_fee_paid: false, applied_date: v.applied_date, proof: v.proof, university_app_id: v.university_app_id, remarks_internal: v.remarks_internal,
+      country_id: country, level: p.level, ...(k === 'partner' ? {} : { intake_id: p.intake_id }) }));
+  };
+  useEffect(() => { GET(`/students/${s.id}`).then((r: Any) => { setPrefs(r.prefs ?? {}); start('partner', r.prefs ?? {}); }).catch(() => {}); }, [s.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (k: Kind) => { if (k === kind) return; setKind(k); setErrors({}); start(k, prefs); };
   useEffect(() => {
     setIntakes(null);
     if (!partner || !vals.course_id) return;
@@ -129,20 +101,24 @@ function RecordForm({ s, kind, who, back, close, done }: { s: Any; kind: Kind; w
     setBusy(true); setErrors({});
     try {
       const b: Vals = { ...visibleValues(fields, vals), handled_by: s.primary_counsellor_id };
+      if (b.university_id === '__text') b.university_id = null;
       if (b.course_id === '__text') b.course_id = null;
       await SEND('post', `/students/${s.id}/applications`, toFormData(b));
       toast('Application added', 'ok'); done();
     } catch (e) { if (e instanceof ApiError && e.data.errors) setErrors(e.data.errors); showError(e); } finally { setBusy(false); }
   };
-  const none = partner && !countries.length;
+  const none = partner && !partnerCountries().length;
   return (
-    <Modal title={`Add application: ${partner ? 'Partner' : 'Non partner'}`} size="lg" close={close} foot={<>
-      <button className="btn" type="button" onClick={back}>Back</button>
+    <Modal title="Add application" size="lg" close={close} foot={<>
+      <button className="btn" type="button" onClick={close}>Cancel</button>
       <button className="btn primary" type="button" disabled={busy || none} onClick={save}>Add application</button>
     </>}>
       <p className="small muted aa-who">{who}</p>
-      <Steps at={2} />
-      {none ? <div className="empty">No university is in the course search yet. Use Non partner.</div> : (
+      <div className="aa-tabs" role="group" aria-label="Institution">
+        <button type="button" className={partner ? 'on' : ''} aria-pressed={partner} onClick={() => pick('partner')}>Partner institution</button>
+        <button type="button" className={partner ? '' : 'on'} aria-pressed={!partner} onClick={() => pick('manual')}>Non partner institution</button>
+      </div>
+      {none ? <div className="empty">No university is in the course search yet.</div> : (
         <form noValidate onSubmit={(e) => { e.preventDefault(); save(); }}>
           <FormGrid fields={fields} vals={vals} set={set} errors={errors} />
         </form>

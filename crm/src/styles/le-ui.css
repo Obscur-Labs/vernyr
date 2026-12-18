@@ -307,19 +307,12 @@
 .le-ui .modal.xl { max-width: 1180px; }
 .le-ui .modal.sm { max-width: 440px; }
 .le-ui .aa-who { margin: -8px 0 12px; }
-.le-ui .aa-steps { list-style: none; margin: 0 0 20px; padding: 0; display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 600; color: var(--muted); }
-.le-ui .aa-steps li { display: flex; align-items: center; gap: 8px; }
-.le-ui .aa-steps li span { width: 24px; height: 24px; border-radius: 999px; border: 1.5px solid var(--line-2); display: flex; align-items: center; justify-content: center; font-size: 12px; }
-.le-ui .aa-steps li.on, .le-ui .aa-steps li.done { color: var(--indigo); }
-.le-ui .aa-steps li.on span, .le-ui .aa-steps li.done span { background: var(--indigo); border-color: var(--indigo); color: var(--white); }
-.le-ui .aa-steps li.line { flex: 1; height: 2px; background: var(--line); border-radius: 2px; }
-.le-ui .aa-q { margin: 0 0 14px; font-size: 17px; }
-.le-ui .aa-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; }
-.le-ui .aa-pick { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; min-height: 240px; border-radius: 22px; border: 1.5px solid var(--line); background: var(--white); color: var(--ink); cursor: pointer; font: inherit; transition: border-color var(--t), box-shadow var(--t), transform var(--t); }
-.le-ui .aa-pick:hover, .le-ui .aa-pick:focus-visible { border-color: var(--indigo); box-shadow: var(--shadow-lg); transform: translateY(-2px); outline: none; }
-.le-ui .aa-ico { width: 72px; height: 72px; border-radius: 22px; background: var(--indigo); display: flex; align-items: center; justify-content: center; box-shadow: 0 14px 28px -14px rgba(91, 86, 233, .9); }
-.le-ui .aa-ico.dark { background: var(--ink); box-shadow: 0 14px 28px -14px rgba(11, 16, 32, .7); }
-.le-ui .aa-pick-t { font-family: var(--font-head); font-weight: 700; font-size: 22px; }
+.le-ui .aa-tabs { display: flex; margin-bottom: 24px; border: 2px solid var(--ink); border-radius: 16px; overflow: hidden; }
+.le-ui .aa-tabs button { flex: 1; min-height: 60px; padding: 8px 16px; border: 0; background: var(--white); color: var(--ink); font: inherit; font-family: var(--font-head); font-size: 17px; font-weight: 700; cursor: pointer; transition: background var(--t), color var(--t); }
+.le-ui .aa-tabs button + button { border-left: 2px solid var(--ink); }
+.le-ui .aa-tabs button:hover { background: var(--soft); }
+.le-ui .aa-tabs button.on { background: var(--grad); color: var(--white); }
+.le-ui .aa-tabs button:focus-visible { outline: 3px solid var(--indigo-line); outline-offset: -5px; }
 .le-ui .modal .mh { padding: 20px 24px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 12px; }
 .le-ui .modal .mh h2 { flex: 1; font-size: 19px; }
 .le-ui .modal .mb { padding: 20px 24px; overflow: auto; }
