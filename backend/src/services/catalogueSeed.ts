@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import University from '../models/University';
+import University, { type IUniversity } from '../models/University';
 import Course from '../models/Course';
 import { Country, MasterItem } from '../models/Master';
 import { ensureMasters } from './masters';
@@ -25,7 +25,7 @@ export async function seedCatalogue() {
     const country = await Country.findOne({ $or: [{ code: u.country_code }, { name: rx(u.country) }] }).select('_id').lean();
     if (!country) { waiting.push(`${u.name} (${u.country})`); continue; }
     if (await University.exists({ name: rx(u.name), country_id: country._id })) continue;
-    let uni: Any = null;
+    let uni: IUniversity | null = null;
     try {
       const { courses, country: _c, country_code: _cc, logo, ...fields } = u;
       uni = await University.create({ ...fields, country_id: country._id, uni_code: await nextUniCode(country._id) });
