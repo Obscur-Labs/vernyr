@@ -100,7 +100,7 @@ export function CoursePage({ c, logo, t = plain, elig, top, corner, action, foot
             <div className="crs-tiles">
               <div><span>{t('Academic Requirement')}</span><strong>{needs(c.req, t)}</strong>{(c.academic_notes ?? []).map((x: string) => <p key={x}>{x}</p>)}{c.three_year_bachelor ? <em className="badge green">{t('3-year bachelor accepted')}</em> : null}</div>
               <div><span>{t('English Proficiency')}</span><strong>{c.req?.english ? t(c.req.english) : '-'}</strong>{english.length > 1 || /waiver/.test(english[0] ?? '') ? english.map((x) => <p key={x}>{x}</p>) : null}
-                {c.moi_accepted ? <><p>{t('An MOI letter from the school or college is accepted in place of a test.')}</p><em className="badge green">{t('MOI accepted')}</em></> : null}</div>
+                {c.moi_accepted ? <p>{t('An MOI letter from the school or college is accepted in place of a test.')}</p> : null}</div>
             </div>
             {other.length ? <ul className="crs-plain">{other.map((x) => <li key={x}>{x}</li>)}</ul> : null}
           </Section>
