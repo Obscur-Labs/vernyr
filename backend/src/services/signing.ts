@@ -132,7 +132,7 @@ function trail(rec: Rec, pack: Pack, su: IPortalAccount, p: { name: string; code
     codeSent(rec.typed_name, rec.otp_destination, rec.otp_sent_at, rec.otp_ip),
     { ...student, at: rec.otp_verified_at, ...signedBy, consent: STUDENT_STATEMENT,
       box: { title: 'Signature details', rows: [['Typed name', rec.typed_name], ['OTP sent to', rec.otp_destination], ['OTP verified at (UTC)', utc(rec.otp_verified_at)],
-        ['Reading time', `${rec.reading_sec_server} s (server), ${rec.reading_sec_client} s (device)`], ['Terms & Conditions opened', rec.constitution_opened ? 'Yes' : 'No'],
+        ['Terms & Conditions opened', rec.constitution_opened ? 'Yes' : 'No'],
         ['Time zone / language', `${rec.timezone ?? '-'} / ${rec.locale ?? '-'}`]] } },
     ...(g ? [codeSent(g.name, g.email ?? '-', g.otp_sent_at!, g.otp_ip),
       { name: g.name, contact: [g.email ?? '-'], role: `Signer (${g.relation}, for the student under 18)`, at: g.otp_verified_at!, ...signedBy, consent: GUARDIAN_STATEMENT,
