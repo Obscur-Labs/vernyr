@@ -14,8 +14,8 @@ const plain: T = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => String(v?.[k] ?? ''
 const LEVEL: Record<string, string> = { '12th': '12th (high school)', Bachelor: 'Bachelor degree', Master: 'Master degree' };
 const fullName = (c: Any, t: T) => (!c.level || c.name.includes(`(${c.level})`) ? c.name : `${c.name} (${t(c.level)})`);
 const tuition = (c: Any, t: T) => (c.tuition_fee === 0 ? t('Free') : money(c.tuition_fee, c.currency) || '-');
-/** An empty fee is not a free application. */
-export const appFee = (c: Any, t: T = plain) => (c.application_fee === null || c.application_fee === undefined ? t('Not listed') : Number(c.application_fee) === 0 ? t('Free') : money(c.application_fee, c.application_fee_currency));
+/** An empty fee is not listed; 0 is a free application, shown as its amount. */
+export const appFee = (c: Any, t: T = plain) => (c.application_fee === null || c.application_fee === undefined ? t('Not listed') : money(c.application_fee, c.application_fee_currency));
 /** "50% in Bachelor degree" */
 export function needs(rq: Any = {}, t: T = plain) {
   const lv = rq.prev_level ? t(LEVEL[rq.prev_level] ?? rq.prev_level) : '';
