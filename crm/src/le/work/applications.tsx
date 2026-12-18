@@ -36,7 +36,7 @@ function appFields(isNew: boolean): Field[] {
     { k: 'course_name_text', label: 'Course name', req: true, show: (v) => v.course_id === '__text' || !v.course_id },
     { k: 'level', label: 'Level', type: 'select', req: true, opts: LEVELS }, { k: 'intake_id', label: 'Intake', type: 'select', req: true, opts: M.intakes() },
     { k: 'deadline', label: 'Application deadline', type: 'date' }, { k: 'channel', label: 'Application channel', type: 'select', opts: M.list('app_channel').map((x) => [x.name, x.name] as [string, string]) },
-    { k: 'university_app_id', label: 'University application ID' }, { k: 'portal_ref', label: 'Portal login reference', placeholder: 'portal URL + username', col: 4, help: 'Do not type passwords here' },
+    { k: 'university_app_id', label: 'University application ID' }, { k: 'portal_ref', label: 'Portal login reference', placeholder: 'portal URL + username', autoComplete: 'off', col: 4, help: 'Do not type passwords here' },
     { k: 'portal_secret', label: 'Portal password (stored encrypted)', type: 'password', help: 'Optional. Shown only on Reveal (logged)' },
     { k: 'app_fee', label: 'Application fee', type: 'number', min: 0, col: 1 }, { k: 'app_fee_currency', label: 'Currency', type: 'select', noBlank: true, opts: CUR, col: 1 },
     { k: 'app_fee_paid', label: 'Application fee paid?', type: 'yesno', req: true },
