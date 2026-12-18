@@ -306,6 +306,53 @@
 .le-ui .modal.lg { max-width: 920px; }
 .le-ui .modal.xl { max-width: 1180px; }
 .le-ui .modal.sm { max-width: 440px; }
+.le-ui .aa-who { margin: -8px 0 12px; }
+.le-ui .aa-steps { list-style: none; margin: 0 0 20px; padding: 0; display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.le-ui .aa-steps li { display: flex; align-items: center; gap: 8px; }
+.le-ui .aa-steps li span { width: 24px; height: 24px; border-radius: 999px; border: 1.5px solid var(--line-2); display: flex; align-items: center; justify-content: center; font-size: 12px; }
+.le-ui .aa-steps li.on, .le-ui .aa-steps li.done { color: var(--indigo); }
+.le-ui .aa-steps li.on span, .le-ui .aa-steps li.done span { background: var(--indigo); border-color: var(--indigo); color: var(--white); }
+.le-ui .aa-steps li.line { flex: 1; height: 2px; background: var(--line); border-radius: 2px; }
+.le-ui .aa-q { margin: 0 0 14px; font-size: 17px; }
+.le-ui .aa-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; }
+.le-ui .aa-pick { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; min-height: 240px; border-radius: 22px; border: 1.5px solid var(--line); background: var(--white); color: var(--ink); cursor: pointer; font: inherit; transition: border-color var(--t), box-shadow var(--t), transform var(--t); }
+.le-ui .aa-pick:hover, .le-ui .aa-pick:focus-visible { border-color: var(--indigo); box-shadow: var(--shadow-lg); transform: translateY(-2px); outline: none; }
+.le-ui .aa-ico { width: 72px; height: 72px; border-radius: 22px; background: var(--indigo); display: flex; align-items: center; justify-content: center; box-shadow: 0 14px 28px -14px rgba(91, 86, 233, .9); }
+.le-ui .aa-ico.dark { background: var(--ink); box-shadow: 0 14px 28px -14px rgba(11, 16, 32, .7); }
+.le-ui .aa-pick-t { font-family: var(--font-head); font-weight: 700; font-size: 22px; }
+.le-ui .aa-sec { display: flex; flex-direction: column; gap: 12px; margin-bottom: 24px; }
+.le-ui .aa-sh { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.le-ui .aa-sh select { width: 200px; height: 40px; border: 1px solid var(--line); border-radius: var(--r-input); padding: 0 12px; font: inherit; background: var(--white); color: var(--ink); }
+.le-ui .aa-step { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.le-ui .aa-unis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.le-ui .aa-uni { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 10px; border-radius: 16px; border: 1px solid var(--line); background: var(--white); color: var(--ink); cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.3; text-align: center; }
+.le-ui .aa-uni img { width: 56px; height: 56px; object-fit: contain; border-radius: 12px; background: var(--white); }
+.le-ui .aa-uni:hover { border-color: var(--indigo-line); }
+.le-ui .aa-uni.on, .le-ui .aa-course.on { border-color: var(--indigo); box-shadow: inset 0 0 0 1px var(--indigo); background: var(--indigo-soft); }
+.le-ui .aa-search { height: 44px; border: 1px solid var(--line); border-radius: var(--r-input); padding: 0 14px; font: inherit; color: var(--ink); background: var(--white); }
+.le-ui .aa-courses { display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow: auto; }
+.le-ui .aa-course { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--white); color: var(--ink); cursor: pointer; font: inherit; text-align: left; }
+.le-ui .aa-course:hover { border-color: var(--indigo-line); }
+.le-ui .aa-radio { width: 20px; height: 20px; flex: none; border-radius: 999px; border: 1.5px solid var(--line-2); box-sizing: border-box; }
+.le-ui .aa-course.on .aa-radio { border: 6px solid var(--indigo); }
+.le-ui .aa-cn { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.le-ui .aa-fee { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.le-ui .aa-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+.le-ui .aa-two > .f { grid-column: auto; }
+.le-ui .aa-f { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.le-ui .aa-l { font-size: 13px; font-weight: 600; }
+.le-ui .aa-tag { font-size: 11px; font-weight: 600; color: var(--indigo); background: var(--indigo-soft); border-radius: 999px; padding: 2px 8px; margin-left: 4px; }
+.le-ui .aa-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.le-ui .aa-chip { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: var(--white); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.le-ui .aa-chip.on { border-color: var(--indigo); box-shadow: inset 0 0 0 1px var(--indigo); background: var(--indigo-soft); color: var(--indigo); }
+.le-ui .aa-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; max-width: 320px; background: var(--soft); border: 1px solid var(--line); border-radius: var(--r-input); }
+.le-ui .aa-seg button { min-height: 36px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.le-ui .aa-seg button.on { background: var(--white); color: var(--indigo); box-shadow: 0 1px 3px rgba(11, 16, 32, .12); }
+.le-ui .aa-sum { display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 18px; background: var(--soft); }
+.le-ui .aa-sum img { width: 52px; height: 52px; flex: none; border-radius: 14px; background: var(--white); border: 1px solid var(--line); object-fit: contain; }
+.le-ui .aa-sum div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.le-ui .aa-err { font-size: 12px; color: var(--error-ink); }
+.le-ui .aa-note { margin: 0 0 16px; font-size: 13px; font-weight: 500; color: var(--warning-ink); background: var(--warning-soft); border-radius: 12px; padding: 10px 14px; }
 .le-ui .modal .mh { padding: 20px 24px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 12px; }
 .le-ui .modal .mh h2 { flex: 1; font-size: 19px; }
 .le-ui .modal .mb { padding: 20px 24px; overflow: auto; }
