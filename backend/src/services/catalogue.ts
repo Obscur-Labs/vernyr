@@ -423,10 +423,11 @@ export async function search(c: Ctx | null, q: Any) {
   const facts = c ? await studentFacts(c) : undefined;
   const U = (x: ICourse) => uni.get(String(x.university_id))!;
   if (q.q && String(q.q).trim()) {
+    const country = new Map((await Country.find().select('name').lean()).map((x) => [String(x._id), x.name]));
     const qs = String(q.q).toLowerCase().trim();
     const tokens = [...new Set(words(q.q).concat(qs.split(/\s+/).filter((w) => w.length > 2)))];
     const fuzzy = (hay: string, t: string) => hay.includes(t) || (t.length > 4 && hay.split(/\s+/).some((w) => w.length >= t.length - 1 && lev(w.slice(0, t.length + 1), t) <= 1));
-    rows = rows.filter((x) => { const hay = `${x.name} ${U(x).name} ${U(x).city ?? ''} ${x.city ?? ''} ${x.field ?? ''}`.toLowerCase(); return hay.includes(qs) || tokens.every((t) => fuzzy(hay, t)); });
+    rows = rows.filter((x) => { const hay = `${x.name} ${U(x).name} ${U(x).city ?? ''} ${x.city ?? ''} ${country.get(String(U(x).country_id)) ?? ''} ${x.field ?? ''}`.toLowerCase(); return hay.includes(qs) || tokens.every((t) => fuzzy(hay, t)); });
   }
   const countries = multi(q.country); if (countries.length) rows = rows.filter((x) => countries.includes(String(U(x).country_id)));
   const levels = multi(q.level); if (levels.length) rows = rows.filter((x) => levels.includes(x.level ?? '') || (levels.includes('Other') && !['Bachelor', 'Master'].includes(x.level ?? '')));
