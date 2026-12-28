@@ -306,6 +306,13 @@
 .le-ui .modal.lg { max-width: 920px; }
 .le-ui .modal.xl { max-width: 1180px; }
 .le-ui .modal.sm { max-width: 440px; }
+.le-ui .aa-who { margin: -8px 0 12px; }
+.le-ui .aa-tabs { display: flex; margin-bottom: 24px; border: 2px solid var(--ink); border-radius: 16px; overflow: hidden; }
+.le-ui .aa-tabs button { flex: 1; min-height: 60px; padding: 8px 16px; border: 0; background: var(--white); color: var(--ink); font: inherit; font-family: var(--font-head); font-size: 17px; font-weight: 700; cursor: pointer; transition: background var(--t), color var(--t); }
+.le-ui .aa-tabs button + button { border-left: 2px solid var(--ink); }
+.le-ui .aa-tabs button:hover { background: var(--soft); }
+.le-ui .aa-tabs button.on { background: var(--grad); color: var(--white); }
+.le-ui .aa-tabs button:focus-visible { outline: 3px solid var(--indigo-line); outline-offset: -5px; }
 .le-ui .modal .mh { padding: 20px 24px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 12px; }
 .le-ui .modal .mh h2 { flex: 1; font-size: 19px; }
 .le-ui .modal .mb { padding: 20px 24px; overflow: auto; }
