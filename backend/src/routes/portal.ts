@@ -405,7 +405,7 @@ router.get('/courses', h(async (req, res) => {
   if (mode === 'eligible') q.eligible = '1';
   const out = await CAT.search(req.c, q);
   let hidden = 0;
-  if (done && mode === 'eligible') hidden = (await CAT.search(req.c, { ...q, eligible: '', page: 1000 })).rows.filter((x: Any) => x.eligibility?.overall === 'no').length;
+  if (done && mode === 'eligible') hidden = (await CAT.search(req.c, { ...q, eligible: '' }, true)).rows.filter((x: Any) => x.eligibility?.overall === 'no').length;
   res.json({ ...out, mode, strict, profile_done: done, hidden_not_eligible: hidden, completion: done ? null : (await completion(req.c)).percent });
 }));
 const published = (id: unknown) => Course.findOne({ _id: oid(id), is_deleted: false, status: 'Published' });

@@ -50,13 +50,26 @@ function StudentPicker({ q }: { q: Record<string, string> }) {
   );
 }
 
+// 20 or 50 courses a page, never more
+function Pager({ d, setPer, go }: { d: { total: number; page: number; per: number; pages: number } | null; setPer: (n: number) => void; go: (p: number) => void }) {
+  if (!d || d.total <= 20) return null;
+  const from = (d.page - 1) * d.per + 1, to = Math.min(d.total, d.page * d.per);
+  return (
+    <div className="row small" style={{ gap: 8, marginTop: 14, flexWrap: 'wrap', justifyContent: 'center' }}>
+      <button className="btn sm" disabled={d.page <= 1} onClick={() => go(d.page - 1)}>‹ Previous</button>
+      <span className="muted">Page {d.page} of {d.pages} · {from}–{to} of {d.total}</span>
+      <button className="btn sm" disabled={d.page >= d.pages} onClick={() => go(d.page + 1)}>Next ›</button>
+      <label className="row" style={{ gap: 6, marginLeft: 8 }}>Show <select className="input" style={{ width: 'auto', height: 34 }} value={d.per} onChange={(e) => setPer(Number(e.target.value))}><option value={20}>20</option><option value={50}>50</option></select> per page</label>
+    </div>
+  );
+}
 export default function CourseSearch() {
   const router = useRouter();
   const sp = useSearchParams();
   const q: Record<string, string> = Object.fromEntries(sp.entries());
   const [fo, setFo] = useState<Any | null>(null);
-  const [res, setRes] = useState<{ rows: Any[]; total: number; counts?: Any; has_more: boolean } | null>(null);
-  const [page, setPage] = useState(1);
+  const [res, setRes] = useState<{ rows: Any[]; total: number; counts?: Any; page: number; per: number; pages: number } | null>(null);
+  const [page, setPage] = useState(1), [per, setPer] = useState(20);
   const [form, setForm] = useState<Record<string, string>>({});
   useEffect(() => { GET('/courses/filters' + qs({ student: q.student })).then(setFo).catch(showError); }, [q.student]);
   const st = fo?.student;
@@ -67,10 +80,10 @@ export default function CourseSearch() {
   const effKey = JSON.stringify(eff);
   useEffect(() => { setForm({ q: eff.q ?? '', country: eff.country ?? '', level: eff.level ?? '', field: eff.field ?? '', intake_month: eff.intake_month ?? '', fee_max: eff.fee_max ?? '', sort: eff.sort || 'relevance', free_app: eff.free_app ?? '', moi: eff.moi ?? '' }); setPage(1); }, [effKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const load = useCallback(async (pg: number) => {
-    const params: Any = { ...eff, page: pg, eligible: st && (eff.elig || 'eligible') === 'eligible' ? '1' : '' };
+    const params: Any = { ...eff, page: pg, per, eligible: st && (eff.elig || 'eligible') === 'eligible' ? '1' : '' };
     delete params.elig; delete params._first;
-    try { const d = await GET('/courses' + qs(params)); setRes((r) => (pg > 1 && r ? { ...d, rows: [...r.rows, ...d.rows] } : d)); } catch (e) { showError(e); }
-  }, [effKey, !!st]); // eslint-disable-line react-hooks/exhaustive-deps
+    try { setRes(await GET('/courses' + qs(params))); } catch (e) { showError(e); }
+  }, [effKey, !!st, per]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (fo) load(page); }, [fo, page, load]);
   const setQ = (patch: Record<string, string>) => { const n: Record<string, string> = { ...q, ...patch }; for (const k of Object.keys(n)) if (!n[k]) delete n[k]; router.push('/courses' + qs(n)); };
   const submit = (f = form) => setQ({ ...f, page: '', _first: '0' });
@@ -111,7 +124,7 @@ export default function CourseSearch() {
       <div className="crs-list">{!res ? <div className="empty">Loading...</div> : res.rows.length ? res.rows.map((x) => <Card key={x.id} c={x} st={st} />) : (
         <div className="empty">{st && (eff.elig || 'eligible') === 'eligible' ? <>No eligible course with these filters. <Link href={'/courses' + qs({ ...q, elig: 'all' })}>Show all courses</Link></> : 'No courses match. Remove some filters.'}</div>
       )}</div>
-      {res?.has_more ? <div className="center" style={{ marginTop: 12 }}><button className="btn" onClick={() => setPage((p) => p + 1)}>Load more</button></div> : null}
+      <Pager d={res} setPer={(n) => { setPer(n); setPage(1); }} go={(p) => { setPage(p); window.scrollTo(0, 0); }} />
     </>
   );
 }

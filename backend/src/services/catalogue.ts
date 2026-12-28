@@ -414,7 +414,8 @@ async function published() {
   return { rows, uni: new Map(unis.map((u) => [String(u._id), u])) };
 }
 /** Search with the portal's filters; with a student context every row carries the eligibility hint. */
-export async function search(c: Ctx | null, q: Any) {
+/** One page of 20 or 50 courses (`q.per`); `all` gives every match, for counts made on the server. */
+export async function search(c: Ctx | null, q: Any, all = false) {
   const multi = (v: unknown) => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(String).filter(Boolean);
   const all0 = await published();
   let rows = all0.rows;
@@ -458,8 +459,9 @@ export async function search(c: Ctx | null, q: Any) {
     const rank: Record<string, number> = { yes: 0, maybe: 1, incomplete: 2, unknown: 2, no: 3 };
     out.sort((a, b) => Number(!!b.suggested) - Number(!!a.suggested) || (c ? rank[a.eligibility.overall] - rank[b.eligibility.overall] : 0) || a.name.localeCompare(b.name));
   }
-  const page = Math.max(1, Number(q.page) || 1);
-  return { total: out.length, rows: out.slice(0, page * 20), page, has_more: out.length > page * 20 };
+  if (all) return { total: out.length, rows: out };
+  const per = Number(q.per) === 50 ? 50 : 20, pages = Math.max(1, Math.ceil(out.length / per)), page = Math.min(pages, Math.max(1, Number(q.page) || 1));
+  return { total: out.length, rows: out.slice((page - 1) * per, page * per), page, per, pages };
 }
 export async function filterOptions() {
   const { rows, uni } = await published();
