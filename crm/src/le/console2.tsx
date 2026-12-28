@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { GET, POST, PUT, download } from './api';
 import { fmtDate, fmtDT, qs, vn } from './format';
 import { Options, formModal, type Field, type Vals } from './form';
-import { Modal, confirmBox, openOverlay, showError, toast } from './ui';
-import { Kv, Loading, Pill, act, amt, formErrs, useConsole, useLoad, type Any, type Q } from './console';
+import { Modal, Tbl, confirmBox, openOverlay, showError, toast } from './ui';
+import { Kv, Loading, Pill, Tabs, act, amt, formErrs, useConsole, useLoad, type Any, type Q } from './console';
 
 /** The client's Admin console, part 2 (legacy/public/js/pages/console2.js): money, communication, documents, insights, health, settings, company. */
 
@@ -28,14 +28,14 @@ export function Reconciliation() {
         <span className="grow" /><button type="button" className="btn sm" onClick={() => file('/console/reconciliation/export' + qs(q), 'reconciliation.xlsx')}>Export Excel</button>
       </div>
       <div className="money-tiles">{[['University commission received', amt(d.cards.received)], ['Exceptions', d.cards.exceptions]].map(([l, v]) => <div key={l} className="t"><div className="l">{l}</div><div className="v">{String(v)}</div></div>)}</div>
-      <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr><th>Enrolment</th><th>University commission<br /><span className="small muted">expected / invoiced / received</span></th>{d.show_net ? <th>Net to Vernyr</th> : null}<th>Status</th><th /></tr></thead><tbody>
+      <div className="card"><div className="table-wrap"><Tbl><thead><tr><th>Enrolment</th><th data-label="University commission">University commission<br /><span className="small muted">expected / invoiced / received</span></th>{d.show_net ? <th>Net to Vernyr</th> : null}<th>Status</th><th /></tr></thead><tbody>
         {d.rows.length ? d.rows.map((x: Any) => (
           <tr key={x.application_id}><td><b>{x.student}</b><div className="small muted">{x.application_code} · {x.university || ''} · {x.intake || ''}{x.enrolled ? ' · enrolled ' + fmtDate(x.enrolled) : ''}</div></td>
             <td className="small">{x.uni.expected} / {x.uni.invoiced} / <b>{x.uni.received}</b> {x.uni.currency}</td>
             {d.show_net ? <td className="small">{x.net !== null ? <><b>{x.net}</b> {x.uni.currency}</> : x.net_note}</td> : null}
             <td><Pill s={x.status} />{x.exception ? <div className="small" style={{ color: 'var(--error-ink)' }}>{x.exception}</div> : null}</td>
             <td>{x.exception && can('reconciliation', 'edit') ? <button className="btn xs" onClick={act(async () => { await POST('/console/reconciliation/task', { application_id: x.application_id, title: x.exception }); toast('Task created', 'ok'); })}>Create task</button> : null}</td></tr>
-        )) : <tr><td colSpan={5} className="empty">No enrolments with commission yet</td></tr>}</tbody></table></div></div>
+        )) : <tr><td colSpan={5} className="empty">No enrolments with commission yet</td></tr>}</tbody></Tbl></div></div>
       <p className="small muted">Amounts are per currency; no automatic conversion.</p>
     </>
   );
@@ -54,11 +54,11 @@ function Packages() {
       save: (v) => POST('/console/packages', p ? { ...toBody(v), id: p.id } : toBody(v)) })) load();
   });
   return (
-    <div className="card"><div className="hd"><h2>Service packages</h2><span className="grow" />{can('fees', 'edit') ? <button className="btn sm primary" onClick={edit(null)}>+ Package</button> : null}</div><div className="table-wrap"><table className="tbl"><tbody>
+    <div className="card"><div className="hd"><h2>Service packages</h2><span className="grow" />{can('fees', 'edit') ? <button className="btn sm primary" onClick={edit(null)}>+ Package</button> : null}</div><div className="table-wrap"><Tbl><tbody>
       {d.rows.length ? d.rows.map((p: Any) => (
         <tr key={p.id}><td><b>{p.name}</b>{p.active ? null : <> <span className="badge grey">Inactive</span></>}<div className="small muted">{(p.instalments || []).map((i: Any) => `${i.name}: ${i.percent ? i.percent + '%' : i.amount ? 'INR ' + i.amount : ''} ${i.due_rule || ''}`).join(' · ')}</div></td>
           <td className="right">INR {Number(p.default_fee || 0).toLocaleString('en-IN')}</td><td>{can('fees', 'edit') ? <button className="btn xs" onClick={edit(p)}>Edit</button> : null}</td></tr>
-      )) : <tr><td className="empty">No packages. Names and fees are entered by Vernyr.</td></tr>}</tbody></table></div></div>
+      )) : <tr><td className="empty">No packages. Names and fees are entered by Vernyr.</td></tr>}</tbody></Tbl></div></div>
   );
 }
 function Payments({ tab }: { tab: string }) {
@@ -67,9 +67,9 @@ function Payments({ tab }: { tab: string }) {
   if (!d) return <Loading err={err} />;
   if (tab === 'discounts') return (
     <>
-      <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr><th>Month</th><th>Student</th><th>Discount</th><th>Requested by</th><th>Reason (internal)</th><th>Status</th></tr></thead><tbody>
+      <div className="card"><div className="table-wrap"><Tbl><thead><tr><th>Month</th><th>Student</th><th>Discount</th><th>Requested by</th><th>Reason (internal)</th><th>Status</th></tr></thead><tbody>
         {d.discounts.length ? d.discounts.map((x: Any, i: number) => <tr key={i}><td>{x.month}</td><td>{x.student}</td><td>INR {x.amount}</td><td>{x.by}</td><td className="small">{x.reason || ''}</td><td><Pill s={x.status} />{x.decided ? <div className="small muted">{x.decided}</div> : null}</td></tr>)
-          : <tr><td colSpan={6} className="empty">No discounts</td></tr>}</tbody></table></div></div>
+          : <tr><td colSpan={6} className="empty">No discounts</td></tr>}</tbody></Tbl></div></div>
       <p className="small muted">Discounts above a role&apos;s limit (role builder) wait in the approvals centre and are not applied until approved.</p>
     </>
   );
@@ -87,13 +87,13 @@ function Payments({ tab }: { tab: string }) {
         <span className="grow" />{d.can_refund ? <button type="button" className="btn sm" onClick={refund}>Record refund</button> : null}</div>
       <div className="money-tiles">{d.totals.map((x: Any, i: number) => <div key={i} className="t"><div className="l">{vn(x.payment_for)}</div><div className="v">{Number(x.amount).toLocaleString('en-IN')} {x.currency}</div></div>)}</div>
       {d.proofs.length ? <div className="banner warn">{d.proofs.length} student payment proof(s) waiting more than 2 working days: {d.proofs.slice(0, 5).map((p: Any, i: number) => <span key={i}>{i ? ', ' : ''}<Link href={`/students/${p.student_id}/fees`}>{p.student}</Link></span>)}</div> : null}
-      <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr><th>Date</th><th>Student</th><th>For</th><th className="right">Amount</th><th>Mode</th><th>Recorded by</th><th /></tr></thead><tbody>
+      <div className="card"><div className="table-wrap"><Tbl><thead><tr><th>Date</th><th>Student</th><th>For</th><th className="right">Amount</th><th>Mode</th><th>Recorded by</th><th /></tr></thead><tbody>
         {d.rows.length ? d.rows.map((x: Any) => (
           <tr key={x.id}><td className="small">{fmtDate(x.date)}</td><td><Link href={`/students/${x.student_id}/fees`}>{x.student}</Link></td>
             <td className="small">{vn(x.payment_for)}{x.is_refund ? <> <Pill s={'Refund ' + (x.refund_status || '')} c={x.refund_status === 'Approved' ? 'green' : 'orange'} /><div className="muted">{x.refund_reason || ''}</div></> : null}</td>
             <td className="right">{Number(x.amount).toLocaleString('en-IN')} {x.currency}</td><td className="small">{x.mode}{x.reference ? ' · ' + x.reference : ''}</td><td className="small">{x.by || ''}</td>
             <td>{x.payment_for === 'La Europa service fee' && !x.is_refund ? <button className="btn xs" onClick={() => file(`/console/payments/${x.id}/receipt`)}>Receipt</button> : null}</td></tr>
-        )) : <tr><td colSpan={7} className="empty">No payments</td></tr>}</tbody></table></div></div>
+        )) : <tr><td colSpan={7} className="empty">No payments</td></tr>}</tbody></Tbl></div></div>
     </>
   );
 }
@@ -102,7 +102,7 @@ export function Fees() {
   const tab = q.tab || 'packages';
   return (
     <>
-      <div className="tabs" style={{ marginBottom: 10 }}>{[['packages', 'Service packages'], ['payments', 'Payments and refunds'], ['discounts', 'Discounts']].map(([k, l]) => <Link key={k} href={`/console/fees?tab=${k}`} className={k === tab ? 'on' : ''}>{l}</Link>)}</div>
+      <Tabs on={tab}>{[['packages', 'Service packages'], ['payments', 'Payments and refunds'], ['discounts', 'Discounts']].map(([k, l]) => <Link key={k} href={`/console/fees?tab=${k}`} className={k === tab ? 'on' : ''}>{l}</Link>)}</Tabs>
       {tab === 'packages' ? <Packages /> : <Payments tab={tab} />}
     </>
   );
@@ -123,16 +123,16 @@ export function ConsoleTemplates() {
   return (
     <>
       <div className="banner">CC: <b>{d.cc}</b> (always). It is added by the email service to every email and cannot be removed by any role, template or setting. Security emails go only to the user.</div>
-      <div className="tabs" style={{ marginBottom: 10 }}><Link href="/console/templates" className={!g ? 'on' : ''}>All</Link>{groups.map((x) => <Link key={x} href={`/console/templates?group=${x}`} className={x === g ? 'on' : ''}>{x}</Link>)}</div>
-      <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr><th>Code</th><th>Group</th><th>Trigger</th><th>On</th><th>Always to student</th><th>Version</th><th /></tr></thead><tbody>
+      <Tabs on={g}><Link href="/console/templates" className={!g ? 'on' : ''}>All</Link>{groups.map((x) => <Link key={x} href={`/console/templates?group=${x}`} className={x === g ? 'on' : ''}>{x}</Link>)}</Tabs>
+      <div className="card"><div className="table-wrap"><Tbl><thead><tr><th>Code</th><th>Group</th><th>Trigger</th><th>On</th><th>Always to student</th><th>Version</th><th /></tr></thead><tbody>
         {rows.map((t: Any) => (
           <tr key={t.code}><td><b>{t.code}</b></td><td>{t.group}</td><td className="small">{t.name}{t.note ? <div className="muted">{t.note}</div> : null}</td>
             <td>{t.locked ? '🔒 On' : <input type="checkbox" checked={!!t.on} disabled={!d.can_edit} onChange={put(t.code, { on: !t.on })} />}</td>
             <td>{t.group === 'Student' ? <input type="checkbox" checked={!!t.always_to_student} disabled={!d.can_edit} onChange={put(t.code, { always_to_student: !t.always_to_student })} /> : null}</td>
             <td className="small">{t.version ? 'v' + t.version : ''}{t.edited_by ? <div className="muted">{t.edited_by} {fmtDate(t.edited_at)}</div> : null}</td>
             <td>{t.group !== 'Security' ? <Link className="btn xs" href={`/admin/templates/${encodeURIComponent(t.code)}`}>Edit</Link> : null}</td></tr>
-        ))}</tbody></table></div></div>
-      <div className="card" style={{ marginTop: 14 }}><div className="hd"><h2>Sender addresses</h2></div><div className="bd"><form noValidate onSubmit={saveSenders}>
+        ))}</tbody></Tbl></div></div>
+      <div className="card"><div className="hd"><h2>Sender addresses</h2></div><div className="bd"><form noValidate onSubmit={saveSenders}>
         <div className="form-grid">{([['sending_address', 'Student emails (counselling@)'], ['uni_sending_address', 'University emails (partners@)'], ['uni_noreply_address', 'Security / no-reply']] as [string, string][]).map(([k, l]) => (
           <div key={k} className={`f c3${serr[k] ? ' err' : ''}`}><label>{l}</label><input value={String(senders[k] ?? '')} disabled={!d.can_edit} onChange={(e) => setSenders({ ...senders, [k]: e.target.value })} /><div className="msg">{serr[k] ?? ''}</div></div>))}</div>
         {d.can_edit ? <button className="btn primary" style={{ marginTop: 8 }}>Save senders</button> : null}<p className="small muted">SPF, DKIM and DMARC must be set on the sending domain.</p>
@@ -158,13 +158,13 @@ export function EmailLog() {
         <select {...f('status')}><option value="">All statuses</option><Options list={['Queued', 'Retrying', 'Sent', 'Delivered', 'Opened', 'Bounced', 'Failed', 'Cancelled']} /></select>
         <input placeholder="Code (E01)" style={{ width: 110 }} value={code} onChange={(e) => setCode(e.target.value)} onBlur={() => go('email-log', { ...q, page: '', q: s, code })} />
       </form>
-      <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr><th>Queued</th><th>Code</th><th>To</th><th>CC</th><th>Subject</th><th>Status</th><th /></tr></thead><tbody>
+      <div className="card"><div className="table-wrap"><Tbl><thead><tr><th>Queued</th><th>Code</th><th>To</th><th>CC</th><th>Subject</th><th>Status</th><th /></tr></thead><tbody>
         {d.rows.length ? d.rows.map((x: Any) => (
           <tr key={x.id}><td className="small">{fmtDT(x.queued_at)}</td><td>{x.trigger_code}<div className="small muted">{x.recipient_type}</div></td><td className="small">{x.to_addr}</td><td className="small">{x.cc_addr || d.cc}</td>
             <td className="small">{x.subject || x.update_title || ''}</td><td><Pill s={x.status} />{x.error ? <div className="small muted">{String(x.error).slice(0, 80)}</div> : null}</td>
             <td>{['Failed', 'Bounced', 'Cancelled'].includes(x.status) && can('templates', 'edit') ? <button className="btn xs" onClick={act(async () => { await POST(`/console/email-log/${x.id}/resend`); toast('Queued again', 'ok'); load(); })}>Resend</button> : null}
               {x.status === 'Bounced' && x.student_id ? <> <Link className="btn xs" href={`/students/${x.student_id}`}>Fix email</Link></> : null}</td></tr>
-        )) : <tr><td colSpan={7} className="empty">No emails</td></tr>}</tbody></table></div>
+        )) : <tr><td colSpan={7} className="empty">No emails</td></tr>}</tbody></Tbl></div>
         <div className="pager"><span className="grow small muted">{d.total} email(s)</span>{d.page > 1 ? <Link className="btn sm" href={page(d.page - 1)}>Previous</Link> : null}{d.page * 50 < d.total ? <Link className="btn sm" href={page(d.page + 1)}>Next</Link> : null}</div></div>
       <p className="small muted">Email log entries cannot be edited or deleted. An alert goes to Admins when failures in one hour exceed the setting.</p>
     </>
@@ -186,7 +186,7 @@ export function Channels() {
   if (!d) return <Loading err={err} />;
   const dis = !d.can_edit;
   const inp = (k: string, extra: Any = {}) => <input value={v[k]} disabled={dis} onChange={(e) => setV({ ...v, [k]: e.target.value })} {...extra} />;
-  const chk = (k: string, id: string, label: string) => <div className="f c6 check"><input type="checkbox" id={id} checked={!!v[k]} disabled={dis} onChange={(e) => setV({ ...v, [k]: e.target.checked })} /><label htmlFor={id}>{label}</label></div>;
+  const chk = (k: string, id: string, label: string) => <div className="f c6 check inline"><input type="checkbox" id={id} checked={!!v[k]} disabled={dis} onChange={(e) => setV({ ...v, [k]: e.target.checked })} /><label htmlFor={id}>{label}</label></div>;
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setFerr({});
     try { await PUT('/console/channels', { sms: { enabled: v.sms_enabled, provider: v.sms_provider, sender_id: v.sms_sender_id, dlt_entity: v.sms_dlt_entity, dlt_template: v.sms_dlt_template, daily_limit: v.sms_daily_limit, api_key: v.sms_api_key || undefined },
@@ -291,7 +291,7 @@ export function SendEmail() {
   return (
     <>
       <div className="card"><div className="hd"><h2>Send email</h2><span className="grow" /><span className="small muted">Admins only · from {d.from || 'the service address'}</span></div>
-        <form noValidate onSubmit={(e) => e.preventDefault()} style={{ padding: 16 }}><div className="form-grid">
+        <form className="bd" noValidate onSubmit={(e) => e.preventDefault()}><div className="form-grid">
           {F('audience', 'To', <>
             <div className="ms"><label><input type="checkbox" checked={v.a_staff} onChange={set('a_staff')} /> Staff</label><select value={v.staff_branch} onChange={set('staff_branch')}><option value="">all branches</option><Options list={d.branches} /></select><select value={v.staff_team} onChange={set('staff_team')}><option value="">all teams</option><Options list={d.teams} /></select></div>
             <div className="ms"><label><input type="checkbox" checked={v.a_students} onChange={set('a_students')} /> Students</label><select value={v.st_country} onChange={set('st_country')}><option value="">all countries</option><Options list={d.countries} /></select><select value={v.st_intake} onChange={set('st_intake')}><option value="">all intakes</option><Options list={d.intakes} /></select></div>
@@ -299,23 +299,23 @@ export function SendEmail() {
               <select multiple size={3} value={v.uni_ids} onChange={(e) => setV({ ...v, uni_ids: [...e.target.selectedOptions].map((o) => o.value) })}><Options list={d.universities} /></select><span className="small muted">none selected = all</span></div>
             <div className="ms">{people.map((p) => <label key={p.id}>{p.name} <span className="muted">{p.kind}</span> <button type="button" className="btn xs" aria-label={`Remove ${p.name}`} onClick={() => setPeople(people.filter((x) => x.id !== p.id))}>×</button></label>)}
               <input placeholder="Add people: search name or email" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 220, border: 0 }} /></div>
-            {found.length ? <div className="table-wrap"><table className="tbl"><tbody>{found.filter((r) => !people.some((p) => p.id === r.id)).map((r) => (
+            {found.length ? <div className="table-wrap"><Tbl><tbody>{found.filter((r) => !people.some((p) => p.id === r.id)).map((r) => (
               <tr key={r.id}><td><b>{r.name}</b><div className="small muted">{r.email}</div></td><td><span className="badge">{r.kind}</span></td><td><button type="button" className="btn xs" onClick={() => { setPeople([...people, r]); setQ(''); setFound([]); }}>Add</button></td></tr>
-            ))}</tbody></table></div> : null}
-          </>, 12)}
-          {F('subject', 'Subject', <input maxLength={200} value={v.subject} onChange={set('subject')} />, 12)}
-          {F('message', 'Message', <textarea rows={10} value={v.message} onChange={set('message')} />, 12)}
+            ))}</tbody></Tbl></div> : null}
+          </>)}
+          {F('subject', 'Subject', <input maxLength={200} value={v.subject} onChange={set('subject')} />)}
+          {F('message', 'Message', <textarea rows={10} value={v.message} onChange={set('message')} />)}
         </div>
-          <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+          <div className="form-actions" style={{ alignItems: 'center' }}>
             <span className="small">{count === null ? '' : <><b>{count}</b> {count === 1 ? 'person' : 'people'} will receive this</>}</span><span className="grow" />
             <button type="button" className="btn" onClick={preview}>Preview</button>
             <button type="button" className="btn primary" disabled={busy} onClick={send}>{busy ? 'Sending…' : 'Send email'}</button>
           </div>
         </form>
       </div>
-      <div className="card" style={{ marginTop: 14 }}><div className="hd"><h2>Recently sent</h2><span className="grow" /><Link className="btn sm" href="/console/email-log">Email log</Link></div><div className="table-wrap"><table className="tbl"><tbody>
+      <div className="card"><div className="hd"><h2>Recently sent</h2><span className="grow" /><Link className="btn sm" href="/console/email-log">Email log</Link></div><div className="table-wrap"><Tbl><tbody>
         {d.sent.length ? d.sent.map((a: Any, i: number) => <tr key={i}><td><b>{a.subject}</b><div className="small muted">by {a.by || ''}</div></td><td className="small">{a.count ?? ''} people</td><td className="small">{fmtDT(a.at)}</td></tr>)
-          : <tr><td className="empty">Nothing sent yet</td></tr>}</tbody></table></div></div>
+          : <tr><td className="empty">Nothing sent yet</td></tr>}</tbody></Tbl></div></div>
     </>
   );
 }
@@ -325,16 +325,16 @@ export function Announcements() {
   return (
     <>
       <div className="card"><div className="hd"><h2>Announcements</h2><span className="grow" />{d.can_edit ? <button className="btn sm primary" onClick={() => openOverlay((close) => <NewAnnouncement d={d} close={close} done={load} />)}>+ Announcement</button> : null}</div>
-        <div className="table-wrap"><table className="tbl"><tbody>
+        <div className="table-wrap"><Tbl><tbody>
           {d.rows.length ? d.rows.map((a: Any) => (
             <tr key={a.id}><td><b>{a.title}</b>{a.priority === 'Important' ? <> <span className="badge red">Important</span></> : null}<div className="small muted">{Object.keys(a.audience).filter((k) => a.audience[k]?.on).join(', ')} · {a.channels.join(', ')} · by {a.by || ''}</div></td>
               <td className="small">{fmtDT(a.publish_at)}{a.expire_at ? <><br />until {fmtDT(a.expire_at)}</> : null}</td>
               <td><Pill s={a.status} /><div className="small muted">{Object.entries(a.counts).map(([k, v]) => `${k} ${v}`).join(', ')}{a.reads ? ` · ${a.reads} staff read` : ''}</div></td>
               <td>{['Scheduled', 'Published'].includes(a.status) && d.can_edit ? <button className="btn xs" onClick={act(async () => { await POST(`/console/announcements/${a.id}/withdraw`); load(); })}>Withdraw</button> : null}</td></tr>
-          )) : <tr><td className="empty">No announcements yet</td></tr>}</tbody></table></div></div>
-      <div className="card" style={{ marginTop: 14 }}><div className="hd"><h2>From universities</h2></div><div className="table-wrap"><table className="tbl"><tbody>
+          )) : <tr><td className="empty">No announcements yet</td></tr>}</tbody></Tbl></div></div>
+      <div className="card"><div className="hd"><h2>From universities</h2></div><div className="table-wrap"><Tbl><tbody>
         {d.uni_inbox.length ? d.uni_inbox.map((a: Any, i: number) => <tr key={i}><td><b>{a.title}</b><div className="small muted">{a.university} · {a.type}</div></td><td><Pill s={a.status} /></td><td className="small">{fmtDate(a.created_at)}</td></tr>)
-          : <tr><td className="empty">None</td></tr>}</tbody></table></div></div>
+          : <tr><td className="empty">None</td></tr>}</tbody></Tbl></div></div>
     </>
   );
 }
@@ -357,16 +357,16 @@ function ChecklistEdit({ d, t, close, done }: { d: Any; t: Any | null; close: ()
           <div className="f c3"><label>Level</label><select disabled={!!t} value={head.level} onChange={(e) => setHead({ ...head, level: e.target.value })}><option value="">All levels</option><Options list={d.levels} /></select></div>
           <div className="f c3"><label>Stage</label><select disabled={!!t} value={head.stage} onChange={(e) => setHead({ ...head, stage: e.target.value })}><Options list={d.stages} /></select></div>
         </div>
-        <table className="tbl" style={{ marginTop: 10 }}><thead><tr><th>Document type</th><th>Required</th><th>Note for student</th><th>Student</th><th>Sub-agent</th><th>Expiry</th><th /></tr></thead><tbody>
+        <Tbl style={{ margin: '16px 0' }}><thead><tr><th>Document type</th><th>Required</th><th>Note for student</th><th>Student</th><th>Sub-agent</th><th>Expiry</th><th /></tr></thead><tbody>
           {rows.map((r, i) => (
-            <tr key={i}><td><select value={r.document_type_id || ''} onChange={(e) => ch(i, 'document_type_id', e.target.value)}><Options list={d.doc_types} /></select></td>
-              <td><select value={r.required || 'Yes'} onChange={(e) => ch(i, 'required', e.target.value)}><Options list={d.rules} /></select></td>
-              <td><input value={r.note || ''} onChange={(e) => ch(i, 'note', e.target.value)} /></td>
+            <tr key={i}><td><select className="input" value={r.document_type_id || ''} onChange={(e) => ch(i, 'document_type_id', e.target.value)}><Options list={d.doc_types} /></select></td>
+              <td><select className="input" value={r.required || 'Yes'} onChange={(e) => ch(i, 'required', e.target.value)}><Options list={d.rules} /></select></td>
+              <td><input className="input" value={r.note || ''} onChange={(e) => ch(i, 'note', e.target.value)} /></td>
               <td className="center"><input type="checkbox" checked={r.visible_student !== false} onChange={(e) => ch(i, 'visible_student', e.target.checked)} /></td>
               <td className="center"><input type="checkbox" checked={r.visible_agent !== false} onChange={(e) => ch(i, 'visible_agent', e.target.checked)} /></td>
               <td className="center"><input type="checkbox" checked={!!r.expiry_check} onChange={(e) => ch(i, 'expiry_check', e.target.checked)} /></td>
               <td><button type="button" className="btn xs" onClick={() => setRows(rows.filter((_, j) => j !== i))}>✕</button></td></tr>
-          ))}</tbody></table>
+          ))}</tbody></Tbl>
         <button type="button" className="btn sm" onClick={() => setRows([...rows, { required: 'Yes', visible_student: true, visible_agent: true }])}>+ Document</button>
       </form>
     </Modal>
@@ -391,11 +391,11 @@ export function Checklists() {
   return (
     <>
       <div className="card"><div className="hd"><h2>Checklist templates</h2><span className="grow" />{ed ? <><button className="btn sm primary" onClick={() => edit(null)}>+ Template</button> <button className="btn sm" onClick={copy}>Copy template</button></> : null}</div>
-        <div className="table-wrap"><table className="tbl"><tbody>{d.templates.map((t: Any, i: number) => (
+        <div className="table-wrap"><Tbl><tbody>{d.templates.map((t: Any, i: number) => (
           <tr key={i}><td><b>{t.name}</b>{t.new_only ? <> <span className="badge orange">new items: new students only</span></> : null}
             <div className="small muted">{t.items.filter((x: Any) => x.active).map((x: Any) => `${x.document_type}${x.required !== 'Yes' ? ' (' + x.required + ')' : ''}${!x.visible_student ? ' [internal]' : ''}`).join(', ')}</div></td>
             <td className="nowrap">{ed ? <><button className="btn xs" onClick={() => edit(t)}>Edit</button>{t.new_only ? <> <button className="btn xs" onClick={apply(t)}>Apply to existing students</button></> : null}</> : null}</td></tr>
-        ))}</tbody></table></div></div>
+        ))}</tbody></Tbl></div></div>
       <p className="small muted">Files are renamed {'{student_id}_{document_type}_v{version}.{ext}'}. &quot;Internal only&quot; items are never shown in the student portal. Template changes affect new students; existing students get new items only after &quot;Apply to existing students&quot;.</p>
     </>
   );
@@ -412,9 +412,9 @@ export function Storage() {
           <p className="muted">Change these in System settings &gt; Files.</p></div></div>
         <div className="card"><div className="hd"><h2>Sync status</h2></div><div className="bd small"><Kv k="Synced">{d.counts.synced}</Kv><Kv k="Pending">{d.counts.pending}</Kv><Kv k="Failed">{d.counts.failed}</Kv><Kv k="Local only">{d.counts.local}</Kv></div></div>
       </div>
-      <div className="card" style={{ marginTop: 14 }}><div className="table-wrap"><table className="tbl"><tbody>
+      <div className="card"><div className="table-wrap"><Tbl><tbody>
         {d.rows.length ? d.rows.map((x: Any) => <tr key={x.id}><td><Link href={`/students/${x.id}/documents`}>{x.student}</Link><div className="small muted">{x.folder}</div></td><td><Pill s={x.status} c={x.status === 'Failed' ? 'red' : x.status === 'Synced' ? 'green' : ''} /></td></tr>)
-          : <tr><td className="empty">No student folders yet</td></tr>}</tbody></table></div></div>
+          : <tr><td className="empty">No student folders yet</td></tr>}</tbody></Tbl></div></div>
     </>
   );
 }
@@ -434,16 +434,16 @@ export function ConsoleReports() {
   });
   return (
     <>
-      <div className="tabs" style={{ marginBottom: 10 }}>{list.reports.map((r: Any) => <Link key={r.key} href={`/console/reports?key=${r.key}`} className={r.key === key ? 'on' : ''}>{r.label}</Link>)}</div>
+      <Tabs on={key}>{list.reports.map((r: Any) => <Link key={r.key} href={`/console/reports?key=${r.key}`} className={r.key === key ? 'on' : ''}>{r.label}</Link>)}</Tabs>
       <div className="filters"><select {...f('period')}><Options list={[['', 'Last 12 months'], ['month', 'This month'], ['fy', 'Financial year']]} /></select><input type="date" {...f('from')} /><input type="date" {...f('to')} /><span className="grow" />
         {['xlsx', 'pdf'].map((x) => <button key={x} type="button" className="btn sm" onClick={() => file(`/console/reports/${key}` + qs({ period: q.period, from: q.from, to: q.to, format: x }), `${key}.${x}`)}>{x === 'xlsx' ? 'Excel' : 'PDF'}</button>)}
         {can('reports', 'edit') ? <button type="button" className="btn sm" onClick={schedule}>Schedule by email</button> : null}</div>
-      {!d ? <Loading err={err2} /> : <div className="card"><div className="hd"><h2>{d.label}</h2><span className="grow" /><span className="small muted">{d.basis}</span></div><div className="table-wrap"><table className="tbl"><thead><tr>{d.columns.map((c: string) => <th key={c}>{c}</th>)}</tr></thead><tbody>
-        {d.rows.length ? d.rows.map((r: unknown[], i: number) => <tr key={i}>{r.map((c, j) => <td key={j}>{String(c ?? '')}</td>)}</tr>) : <tr><td colSpan={d.columns.length} className="empty">No data</td></tr>}</tbody></table></div></div>}
-      {list.scheduled.length ? <div className="card" style={{ marginTop: 14 }}><div className="hd"><h2>Scheduled reports</h2></div><div className="table-wrap"><table className="tbl"><tbody>{list.scheduled.map((s: Any) => (
+      {!d ? <Loading err={err2} /> : <div className="card"><div className="hd"><h2>{d.label}</h2><span className="grow" /><span className="small muted">{d.basis}</span></div><div className="table-wrap"><Tbl><thead><tr>{d.columns.map((c: string) => <th key={c}>{c}</th>)}</tr></thead><tbody>
+        {d.rows.length ? d.rows.map((r: unknown[], i: number) => <tr key={i}>{r.map((c, j) => <td key={j}>{String(c ?? '')}</td>)}</tr>) : <tr><td colSpan={d.columns.length} className="empty">No data</td></tr>}</tbody></Tbl></div></div>}
+      {list.scheduled.length ? <div className="card"><div className="hd"><h2>Scheduled reports</h2></div><div className="table-wrap"><Tbl><tbody>{list.scheduled.map((s: Any) => (
         <tr key={s.id}><td>{s.report_type}</td><td>{s.frequency}</td><td className="small">{s.recipients.join(', ')}</td><td className="small">{s.last_sent_at ? fmtDT(s.last_sent_at) : 'Not sent yet'}</td>
           <td><button className="btn xs" onClick={act(async () => { await POST(`/console/reports/scheduled/${s.id}/delete`); loadList(); })}>Remove</button></td></tr>
-      ))}</tbody></table></div></div> : null}
+      ))}</tbody></Tbl></div></div> : null}
     </>
   );
 }
@@ -462,11 +462,11 @@ export function ConsoleAudit() {
         <input type="date" {...f('from')} /><input type="date" {...f('to')} /><span className="grow" />
         {d.can_export ? <button type="button" className="btn sm" onClick={() => file('/console/audit/export' + qs(q), 'audit_log.xlsx')}>Export (Super Admin)</button> : null}
       </form>
-      <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Entity</th><th>Details</th><th>IP</th></tr></thead><tbody>
+      <div className="card"><div className="table-wrap"><Tbl><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Entity</th><th>Details</th><th>IP</th></tr></thead><tbody>
         {d.rows.map((a: Any, i: number) => (
           <tr key={a.id ?? i}><td className="small nowrap">{fmtDT(a.created_at)}</td><td className="small">{a.actor}</td><td className="small"><b>{a.action}</b></td><td className="small">{a.entity_type || ''}</td>
             <td className="small">{a.entity_label || ''}{a.new_value_json ? <details><summary className="muted">old / new</summary><code style={{ whiteSpace: 'pre-wrap', fontSize: 11 }}>{String(a.old_value_json || '').slice(0, 400)}{'\n→ '}{String(a.new_value_json).slice(0, 400)}</code></details> : null}</td><td className="small">{a.ip || ''}</td></tr>
-        ))}</tbody></table></div>
+        ))}</tbody></Tbl></div>
         <div className="pager"><span className="grow small muted">{d.total} entr(ies) · read only, never edited or deleted</span>{d.page > 1 ? <Link className="btn sm" href={page(d.page - 1)}>Previous</Link> : null}{d.page * d.size < d.total ? <Link className="btn sm" href={page(d.page + 1)}>Next</Link> : null}</div></div>
     </>
   );
@@ -526,15 +526,15 @@ export function ConsoleSettings() {
   const defLabel = (s: Any) => (s.type === 'bool' ? (s.def === '1' ? 'On' : 'Off') : s.type === 'select' ? (s.opts.find((o: [string, string]) => o[0] === s.def) || [])[1] || s.def : s.def || '-');
   return (
     <>
-      <div className="tabs" style={{ marginBottom: 10 }}>{d.groups.map(([k, l]: [string, string]) => <Link key={k} href={`/console/settings?group=${k}`} className={k === g ? 'on' : ''}>{l}</Link>)}<Link href="/console/settings?group=fixed" className={g === 'fixed' ? 'on' : ''}>Fixed rules</Link></div>
-      {g === 'fixed' ? <div className="card"><div className="hd"><h2>Fixed rules (read only)</h2></div><div className="table-wrap"><table className="tbl"><tbody>{d.fixed.map(([t, s]: [string, string]) => <tr key={t}><td>🔒 {t}</td><td className="small muted">{s}</td></tr>)}</tbody></table></div></div> : (
-        <form className="card" noValidate onSubmit={save}><div className="table-wrap"><table className="tbl"><thead><tr><th>Setting</th><th>Value</th><th>Default</th><th>Range</th><th>Source</th><th>Last changed</th><th /></tr></thead><tbody>
+      <Tabs on={g}>{d.groups.map(([k, l]: [string, string]) => <Link key={k} href={`/console/settings?group=${k}`} className={k === g ? 'on' : ''}>{l}</Link>)}<Link href="/console/settings?group=fixed" className={g === 'fixed' ? 'on' : ''}>Fixed rules</Link></Tabs>
+      {g === 'fixed' ? <div className="card"><div className="hd"><h2>Fixed rules (read only)</h2></div><div className="table-wrap"><Tbl><tbody>{d.fixed.map(([t, s]: [string, string]) => <tr key={t}><td>🔒 {t}</td><td className="small muted">{s}</td></tr>)}</tbody></Tbl></div></div> : (
+        <form className="card" noValidate onSubmit={save}><div className="table-wrap"><Tbl><thead><tr><th>Setting</th><th>Value</th><th>Default</th><th>Range</th><th>Source</th><th>Last changed</th><th /></tr></thead><tbody>
           {rows.map((s: Any) => (
-            <tr key={s.key}><td>{s.label}{s.fixed ? ' 🔒' : ''}</td><td className={`f${ferr[s.key] ? ' err' : ''}`}>{input(s)}<div className="msg">{ferr[s.key] ?? ''}</div></td>
+            <tr key={s.key}><td>{s.label}{s.fixed ? ' 🔒' : ''}</td><td className="set"><div className={`f${ferr[s.key] ? ' err' : ''}`}>{input(s)}{ferr[s.key] ? <div className="msg">{ferr[s.key]}</div> : null}</div></td>
               <td className="small">{defLabel(s)}</td><td className="small">{s.type === 'number' ? `${s.min} to ${s.max}` : ''}</td><td className="small muted">{s.source}</td>
               <td className="small">{s.changed_by || ''}{s.changed_at ? <><br />{fmtDate(s.changed_at)}</> : null}</td>
               <td>{!s.fixed && s.editable && String(s.value) !== String(s.def) ? <button type="button" className="btn xs" onClick={reset(s.key)}>Reset</button> : null}</td></tr>
-          ))}</tbody></table></div>
+          ))}</tbody></Tbl></div>
           {rows.some((s: Any) => s.editable && !s.fixed) ? <div className="bd"><button className="btn primary">Save changes</button> <span className="small muted">Values outside the range are rejected.</span></div> : null}
         </form>
       )}

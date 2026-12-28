@@ -4,9 +4,10 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import Link from 'next/link';
 import { GET, POST, PUT, ApiError, download } from './api';
 import { useMeta } from './meta';
+import { useTabInView } from './phone';
 import { ago, apiSrc, fmtDate, fmtDT, qs } from './format';
 import { Options, formModal, type Field, type Vals } from './form';
-import { Modal, confirmBox, openOverlay, showError, toast } from './ui';
+import { Modal, Tbl, confirmBox, openOverlay, showError, toast } from './ui';
 
 /** The client's Admin console, part 1 (legacy/public/js/pages/console.js): home, people, partners, courses, approvals. */
 
@@ -41,6 +42,10 @@ export function Loading({ err }: { err?: unknown }) {
 export function LinkCard({ title, text, href }: { title: string; text: string; href: string }) {
   return <div className="card"><div className="hd"><h2>{title}</h2></div><div className="bd"><p>{text}</p><Link className="btn primary" href={href}>Open {title}</Link></div></div>;
 }
+/** a section's own tabs: one row that swipes on a phone, with the open tab in sight */
+export function Tabs({ on, children }: { on: string; children: React.ReactNode }) {
+  return <div className="tabs" ref={useTabInView(on)}>{children}</div>;
+}
 const local = (h: string) => String(h ?? '').replace(/^#/, '');
 
 // ---------- AD01 home ----------
@@ -61,18 +66,18 @@ export function Home() {
       </div>
       <div className="stats uni-stats">
         {([['New leads', k.new_leads], ['Registered students', k.registered], ['Applications submitted', k.applied], ['Offers', k.offers], ['Visa approved', k.visa_approved], ['Enrolled', k.enrolled]] as [string, number][]).map(([l, v]) => <div key={l} className="stat"><div className="lbl">{l}</div><div className="val">{v}</div></div>)}
-        <div className="stat"><div className="lbl">Service fee collected</div><div className="val" style={{ fontSize: 16 }}>{amt(k.service_fee)}</div></div>
-        {d.finance ? <div className="stat"><div className="lbl">Commission due from universities</div><div className="val" style={{ fontSize: 16 }}>{amt(k.commission_due)}</div></div> : null}
+        <div className="stat"><div className="lbl">Service fee collected</div><div className="val money">{amt(k.service_fee)}</div></div>
+        {d.finance ? <div className="stat"><div className="lbl">Commission due from universities</div><div className="val money">{amt(k.commission_due)}</div></div> : null}
       </div>
-      <div className="grid uni-dash" style={{ marginTop: 14 }}>
-        <div className="grid" style={{ gap: 14 }}>
+      <div className="grid uni-dash">
+        <div className="grid">
           <div className="card"><div className="hd"><h2>Funnel</h2></div><div className="bd">{d.funnel.map(([l, n]: [string, number], i: number) => (
             <div key={l} className="fun"><span>{l}</span><div><i style={{ width: `${n / fmax * 100}%` }} /></div><b>{n}</b><small>{i && d.funnel[i - 1][1] ? Math.round(n / d.funnel[i - 1][1] * 100) + '%' : ''}</small></div>
           ))}</div></div>
-          <div className="card"><div className="hd"><h2>Counsellor leaderboard</h2></div><div className="table-wrap"><table className="tbl"><thead><tr><th>Counsellor</th><th className="right">Registered</th><th className="right">Enrolled</th></tr></thead><tbody>
-            {d.leaders.length ? d.leaders.map((x: Any) => <tr key={x.name}><td>{x.name}</td><td className="right">{x.registered}</td><td className="right">{x.enrolled}</td></tr>) : <tr><td colSpan={3} className="empty">No counsellors</td></tr>}</tbody></table></div></div>
+          <div className="card"><div className="hd"><h2>Counsellor leaderboard</h2></div><div className="table-wrap"><Tbl><thead><tr><th>Counsellor</th><th className="right">Registered</th><th className="right">Enrolled</th></tr></thead><tbody>
+            {d.leaders.length ? d.leaders.map((x: Any) => <tr key={x.name}><td>{x.name}</td><td className="right">{x.registered}</td><td className="right">{x.enrolled}</td></tr>) : <tr><td colSpan={3} className="empty">No counsellors</td></tr>}</tbody></Tbl></div></div>
         </div>
-        <div className="grid" style={{ gap: 14 }}>
+        <div className="grid">
           <div className="card"><div className="hd"><h2>Expiring agreements (60 days)</h2></div><div className="bd small">{d.expiring.length ? d.expiring.map((x: Any, i: number) => <Kv key={i} k={`${x.kind}: ${x.name}`}>{fmtDate(x.end_date)}</Kv>) : <span className="muted">None</span>}</div></div>
           <div className="card"><div className="hd"><h2>Catalogue quality</h2><span className="grow" /><Link className="small" href="/console/catalogue">Open</Link></div><div className="bd small">
             <Kv k="Universities without logo">{d.quality.missing_logo}</Kv><Kv k="Courses not verified recently">{d.quality.old_verified}</Kv><Kv k="Course link warnings">{d.quality.link_warnings}</Kv></div></div>
@@ -90,7 +95,7 @@ function RoleForm({ d, cur, done }: { d: Any; cur: Any; done: () => void }) {
   const [err, setErr] = useState<Record<string, string>>({});
   const tog = (p: string, a: string, on: boolean) => setV((o: Any) => { const perms = { ...o.perms }; const l = new Set<string>(perms[p] || []); if (on) l.add(a); else l.delete(a); perms[p] = [...l]; return { ...o, perms }; });
   const grid = (mods: [string, string][], prefix: string) => (
-    <table className="tbl perm"><thead><tr><th>Module</th>{d.actions.map((a: string) => <th key={a}>{a === 'add' ? 'Create' : a[0].toUpperCase() + a.slice(1)}</th>)}</tr></thead><tbody>
+    <table className="t perm"><thead><tr><th>Module</th>{d.actions.map((a: string) => <th key={a}>{a === 'add' ? 'Create' : a[0].toUpperCase() + a.slice(1)}</th>)}</tr></thead><tbody>
       {mods.map(([m, l]) => <tr key={m}><td>{l}</td>{d.actions.map((a: string) => <td key={a} className="center"><input type="checkbox" disabled={!ed} checked={(v.perms[prefix + m] || []).includes(a)} onChange={(e) => tog(prefix + m, a, e.target.checked)} /></td>)}</tr>)}</tbody></table>
   );
   const save = async (e: React.FormEvent) => { e.preventDefault(); setErr({}); try { await PUT('/console/roles/' + cur.id, v); toast('Role saved', 'ok'); done(); } catch (er) { formErrs(setErr)(er); } };
@@ -154,7 +159,7 @@ export function Staff() {
   });
   return (
     <div className="card"><div className="hd"><h2>Staff users</h2><span className="grow" /><Link className="btn sm" href="/admin/users">Add / deactivate users</Link></div>
-      <div className="table-wrap"><table className="tbl"><thead><tr><th>Name</th><th>Role</th><th>Branch / team</th><th>Load</th><th>Flags</th><th /></tr></thead><tbody>
+      <div className="table-wrap"><Tbl><thead><tr><th>Name</th><th>Role</th><th>Branch / team</th><th>Load</th><th>Flags</th><th /></tr></thead><tbody>
         {d.rows.map((u: Any) => (
           <tr key={u.id}>
             <td><b>{u.name}</b>{u.super_admin ? <> <span className="badge purple">Super Admin</span></> : null}<div className="small muted">{u.email}{u.status !== 'active' ? ' · inactive' : ''}{u.on_leave ? <> · <b>on leave</b></> : null}</div></td><td>{u.role_name}</td>
@@ -162,7 +167,7 @@ export function Staff() {
             <td className="small">{[u.finance && 'Finance', u.discount_approver && 'Discounts', u.partner_manager && 'Partner manager', u.signing_authority && 'Signing'].filter(Boolean).join(', ') || '-'}</td>
             <td className="nowrap"><button className="btn xs" onClick={edit(u)}>Edit</button></td>
           </tr>
-        ))}</tbody></table></div></div>
+        ))}</tbody></Tbl></div></div>
   );
 }
 
@@ -177,10 +182,10 @@ export function Branches() {
   return (
     <>
       <div className="grid two">
-        <div className="card"><div className="hd"><h2>Branches</h2><span className="grow" /><button className="btn sm primary" onClick={branch(null)}>+ Branch</button></div><div className="table-wrap"><table className="tbl"><tbody>
-          {d.branches.map((b: Any) => <tr key={b.id}><td><b>{b.name}</b><div className="small muted">{b.address || ''}{b.office_hours ? ' · ' + b.office_hours : ''}</div></td><td className="small">Manager: {b.manager || '-'}<br />{b.users} user(s)</td><td><Pill s={b.status} /></td><td><button className="btn xs" onClick={branch(b)}>Edit</button></td></tr>)}</tbody></table></div></div>
-        <div className="card"><div className="hd"><h2>Teams</h2><span className="grow" /><button className="btn sm primary" onClick={team(null)}>+ Team</button></div><div className="table-wrap"><table className="tbl"><tbody>
-          {d.teams.length ? d.teams.map((t: Any) => <tr key={t.id}><td><b>{t.name}</b><div className="small muted">{t.branch || ''} · lead {t.lead || '-'}</div><div className="small">{t.members.map((m: Any) => m.name).join(', ') || 'No members'}</div></td><td><button className="btn xs" onClick={team(t)}>Edit</button></td></tr>) : <tr><td className="empty">No teams yet</td></tr>}</tbody></table></div></div>
+        <div className="card"><div className="hd"><h2>Branches</h2><span className="grow" /><button className="btn sm primary" onClick={branch(null)}>+ Branch</button></div><div className="table-wrap"><Tbl><tbody>
+          {d.branches.map((b: Any) => <tr key={b.id}><td><b>{b.name}</b><div className="small muted">{b.address || ''}{b.office_hours ? ' · ' + b.office_hours : ''}</div></td><td className="small">Manager: {b.manager || '-'}<br />{b.users} user(s)</td><td><Pill s={b.status} /></td><td><button className="btn xs" onClick={branch(b)}>Edit</button></td></tr>)}</tbody></Tbl></div></div>
+        <div className="card"><div className="hd"><h2>Teams</h2><span className="grow" /><button className="btn sm primary" onClick={team(null)}>+ Team</button></div><div className="table-wrap"><Tbl><tbody>
+          {d.teams.length ? d.teams.map((t: Any) => <tr key={t.id}><td><b>{t.name}</b><div className="small muted">{t.branch || ''} · lead {t.lead || '-'}</div><div className="small">{t.members.map((m: Any) => m.name).join(', ') || 'No members'}</div></td><td><button className="btn xs" onClick={team(t)}>Edit</button></td></tr>) : <tr><td className="empty">No teams yet</td></tr>}</tbody></Tbl></div></div>
       </div>
       <p className="small muted">A role with scope &quot;Own branch&quot; sees records of users in the same branch (and branches they manage); &quot;Own team&quot; sees records of team members. Team leads get SLA escalations.</p>
     </>
@@ -227,21 +232,21 @@ export function Assignment() {
     <>
       <div className="card"><div className="hd"><h2>Assignment rules</h2><span className="muted small">First matching active rule wins (priority 1 first). Inactive, on-leave and at-capacity users are skipped.</span><span className="grow" />
         <button className="btn sm" onClick={test}>Test rule</button>{edit ? <button className="btn sm primary" onClick={rule(null)}>+ Rule</button> : null}</div>
-        <div className="table-wrap"><table className="tbl"><thead><tr><th>#</th><th>Rule</th><th>Applies to</th><th>Conditions</th><th>Assign to</th><th>Status</th><th /></tr></thead><tbody>
+        <div className="table-wrap"><Tbl><thead><tr><th>#</th><th>Rule</th><th>Applies to</th><th>Conditions</th><th>Assign to</th><th>Status</th><th /></tr></thead><tbody>
           {d.rules.length ? d.rules.map((r: Any) => (
             <tr key={r.id}><td>{r.priority}</td><td><b>{r.name}</b></td><td className="small">{r.applies_to.map((a: string) => d.applies[a]).join(', ') || 'All'}</td>
               <td className="small">{Object.entries(r.conditions).filter(([, v]) => v && (v as unknown[]).length).map(([k, v]) => `${k}: ${(v as unknown[]).length}`).join(', ') || 'Any'}</td>
               <td className="small">{TARGET[r.assign_to_type]}: {r.target || ''}</td><td><Pill s={r.status} /></td><td>{edit ? <button className="btn xs" onClick={rule(r)}>Edit</button> : null}</td></tr>
-          )) : <tr><td colSpan={7} className="empty">No rules yet: the old simple rule (Admin Settings) is used, and unmatched records go to the Unassigned queue.</td></tr>}</tbody></table></div></div>
-      <div className="card" style={{ marginTop: 14 }}><div className="hd"><h2>Unassigned queue</h2></div><div className="table-wrap"><table className="tbl"><tbody>
+          )) : <tr><td colSpan={7} className="empty">No rules yet: the old simple rule (Admin Settings) is used, and unmatched records go to the Unassigned queue.</td></tr>}</tbody></Tbl></div></div>
+      <div className="card"><div className="hd"><h2>Unassigned queue</h2></div><div className="table-wrap"><Tbl><tbody>
         {d.queue.length ? d.queue.map((x: Any) => (
           <tr key={x.id}><td><b>{x.label}</b><div className="small muted">{d.applies[x.applies_to] || x.applies_to} · {ago(x.created_at)}</div></td><td className="small">{x.reason}</td>
-            <td><select defaultValue="" onChange={(e) => assign(x.id, e.target.value)}><option value="">Assign to...</option><Options list={users} /></select></td></tr>
-        )) : <tr><td className="empty">Nothing waiting</td></tr>}</tbody></table></div></div>
-      <div className="card" style={{ marginTop: 14 }}><div className="hd"><h2>Latest assignments</h2></div><div className="table-wrap"><table className="tbl"><tbody>
+            <td><select className="input" defaultValue="" aria-label={`Assign ${x.label}`} onChange={(e) => assign(x.id, e.target.value)}><option value="">Assign to...</option><Options list={users} /></select></td></tr>
+        )) : <tr><td className="empty">Nothing waiting</td></tr>}</tbody></Tbl></div></div>
+      <div className="card"><div className="hd"><h2>Latest assignments</h2></div><div className="table-wrap"><Tbl><tbody>
         {d.history.length ? d.history.map((h: Any, i: number) => (
           <tr key={i}><td className="small">{fmtDT(h.at)}</td><td className="small">{h.record_type}</td><td className="small">{h.from || '-'} → <b>{h.to || '-'}</b></td><td className="small">{h.rule ? 'Rule: ' + h.rule : h.by ? 'By ' + h.by : ''} {h.reason || ''}</td></tr>
-        )) : <tr><td className="empty">No history</td></tr>}</tbody></table></div></div>
+        )) : <tr><td className="empty">No history</td></tr>}</tbody></Tbl></div></div>
     </>
   );
 }
@@ -263,7 +268,7 @@ export function Transfer() {
     if (!(await confirmBox('Transfer all matching records now?'))) return;
     try {
       const r = await POST('/console/transfer', v);
-      setRes(<><div className="banner">{r.count} record(s) transferred.</div><div className="table-wrap"><table className="tbl"><tbody>{r.summary.map((x: string[], i: number) => <tr key={i}>{x.map((c, j) => <td key={j} className="small">{c || '-'}</td>)}</tr>)}</tbody></table></div></>);
+      setRes(<><div className="banner">{r.count} record(s) transferred.</div><div className="table-wrap"><Tbl><tbody>{r.summary.map((x: string[], i: number) => <tr key={i}>{x.map((c, j) => <td key={j} className="small">{c || '-'}</td>)}</tr>)}</tbody></Tbl></div></>);
       toast('Transferred', 'ok');
     } catch (er) { formErrs(setFerr)(er); }
   };
@@ -279,10 +284,10 @@ export function Transfer() {
         {F({ k: 'to_type', label: 'New owner', children: <select value={v.to_type} onChange={set('to_type')}><Options list={[['user', 'A user'], ['team', 'Round robin in a team']]} /></select> })}
         {F({ k: 'to_id', label: 'User / team', children: <select value={v.to_id} onChange={set('to_id')}><option value="">Choose...</option><optgroup label="Users"><Options list={u.rows.filter((x: Any) => x.status === 'active').map((x: Any) => [x.id, x.name] as [string, string])} /></optgroup><optgroup label="Teams"><Options list={br.teams} /></optgroup></select> })}
         {F({ k: 'reason', label: 'Reason (required; students get E20 if switched on)', c: 6, children: <input maxLength={300} value={v.reason} onChange={set('reason')} /> })}
+        <div className="f c6"><div className="ms"><label><input type="checkbox" checked={v.move_tasks} onChange={set('move_tasks')} /> Also transfer open tasks</label><label><input type="checkbox" checked={v.move_partner} onChange={set('move_partner')} /> Also move partner manager roles</label><label><input type="checkbox" checked={v.include_leads} onChange={set('include_leads')} /> Include leads</label></div></div>
       </div>
-      <div className="ms" style={{ margin: '8px 0' }}><label><input type="checkbox" checked={v.move_tasks} onChange={set('move_tasks')} /> Also transfer open tasks</label><label><input type="checkbox" checked={v.move_partner} onChange={set('move_partner')} /> Also move partner manager roles</label><label><input type="checkbox" checked={v.include_leads} onChange={set('include_leads')} /> Include leads</label></div>
-      <div className="row" style={{ gap: 8 }}><button className="btn" type="button" onClick={preview}>Preview</button><button className="btn primary" type="submit">Transfer</button></div>
-      <div style={{ marginTop: 10 }}>{res}</div>
+      <div className="form-actions"><button className="btn" type="button" onClick={preview}>Preview</button><button className="btn primary" type="submit">Transfer</button></div>
+      {res ? <div style={{ marginTop: 16 }}>{res}</div> : null}
     </form></div></div>
   );
 }
@@ -301,7 +306,7 @@ function Merge({ c, close, done }: { c: Any; close: () => void; done: () => void
   return (
     <Modal title="Compare and merge" size="lg" close={close} foot={<button className="btn danger solid" onClick={go}>Merge</button>}>
       <p className="small">Choose the surviving record, then for each field which value to keep. Applications, documents, payments, emails, tasks and thread IDs move to the surviving record. The other record becomes read-only with a &quot;Merged into&quot; link. <b>A merge cannot be undone.</b></p>
-      <div className="table-wrap"><table className="tbl"><thead><tr><th>Field</th>{recs.map((r: Any) => <th key={r.id}><label><input type="radio" checked={surv === r.id} onChange={() => setSurv(r.id)} /> Keep {r.code}</label></th>)}</tr></thead><tbody>
+      <div className="table-wrap"><table className="t"><thead><tr><th>Field</th>{recs.map((r: Any) => <th key={r.id}><label><input type="radio" checked={surv === r.id} onChange={() => setSurv(r.id)} /> Keep {r.code}</label></th>)}</tr></thead><tbody>
         {keys.map((k) => <tr key={k}><td className="small">{k}</td>{recs.map((r: Any) => <td key={r.id} className="small"><label><input type="radio" checked={pick[k] === r.id} onChange={() => setPick({ ...pick, [k]: r.id })} /> {String(r.fields[k] ?? '-')}</label></td>)}</tr>)}</tbody></table></div>
       <label className="row small" style={{ gap: 6, marginTop: 8 }}><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} /> I understand the merge cannot be undone</label>
     </Modal>
@@ -314,16 +319,16 @@ export function Duplicates() {
   if (!d) return <Loading err={err} />;
   return (
     <>
-      <div className="page-head" style={{ margin: '0 0 10px' }}><div className="tabs">{['Open', 'Merged', 'Not duplicate'].map((s) => <Link key={s} href={`/console/duplicates?status=${encodeURIComponent(s)}`} className={status === s ? 'on' : ''}>{s}</Link>)}</div><span className="grow" /><Link className="btn sm" href="/console/duplicates?scan=1">Scan now</Link></div>
+      <div className="row"><Tabs on={status}>{['Open', 'Merged', 'Not duplicate'].map((s) => <Link key={s} href={`/console/duplicates?status=${encodeURIComponent(s)}`} className={status === s ? 'on' : ''}>{s}</Link>)}</Tabs><span className="grow" /><Link className="btn sm" href="/console/duplicates?scan=1">Scan now</Link></div>
       {d.rows.length ? d.rows.map((c: Any) => (
-        <div key={c.id} className="card" style={{ marginBottom: 12 }}>
+        <div key={c.id} className="card">
           <div className="hd"><h2>{c.match_type} · {c.record_kind}</h2><span className="small muted">{c.source || ''} · {fmtDate(c.created_at)}</span><span className="grow" />
             {c.status === 'Open' && d.can_merge ? <><button className="btn xs primary" onClick={() => openOverlay((close) => <Merge c={c} close={close} done={load} />)}>Compare and merge</button> <button className="btn xs" onClick={act(async () => { await POST(`/console/duplicates/${c.id}/not-duplicate`, {}); load(); })}>Not a duplicate</button></> : <Pill s={c.status} />}</div>
-          <div className="table-wrap"><table className="tbl"><thead><tr><th>Record</th><th>Status</th><th>Counsellor</th><th>Linked data</th></tr></thead><tbody>
+          <div className="table-wrap"><Tbl><thead><tr><th>Record</th><th>Status</th><th>Counsellor</th><th>Linked data</th></tr></thead><tbody>
             {c.records.map((r: Any) => (
               <tr key={r.id}><td><Link href={`/${c.record_kind === 'student' ? 'students' : 'leads'}/${r.id}`}><b>{r.code}</b> {r.name}</Link>{r.merged_into ? <> <span className="badge grey">merged</span></> : null}{r.sub_agent ? <> <span className="badge">{r.sub_agent}</span></> : null}</td>
                 <td>{r.status}</td><td>{r.counsellor || '-'}</td><td className="small">{Object.entries(r.counts).map(([k, v]) => `${v} ${k}`).join(', ')}</td></tr>
-            ))}</tbody></table></div>
+            ))}</tbody></Tbl></div>
         </div>
       )) : <div className="card"><div className="empty">No duplicate cases. &quot;Scan now&quot; checks passport, email, mobile and name + date of birth.</div></div>}
     </>
@@ -339,7 +344,7 @@ export function Universities() {
   return (
     <>
       <div className="card"><div className="hd"><h2>Universities</h2><span className="grow" /><Link className="btn sm" href="/admin/masters/universities">Universities master</Link></div>
-        <div className="table-wrap"><table className="tbl"><thead><tr><th>University</th><th>Country / city</th><th>Portal</th><th>Agreement</th><th>Partner manager</th><th className="right">Active apps</th><th className="right">Enrolled</th>{d.finance ? <th>Commission due</th> : null}<th>Logo</th></tr></thead><tbody>
+        <div className="table-wrap"><Tbl><thead><tr><th>University</th><th>Country / city</th><th>Portal</th><th>Agreement</th><th>Partner manager</th><th className="right">Active apps</th><th className="right">Enrolled</th>{d.finance ? <th>Commission due</th> : null}<th>Logo</th></tr></thead><tbody>
           {d.rows.map((u: Any) => (
             <tr key={u.id}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -348,7 +353,7 @@ export function Universities() {
               <td className="small">{u.partner_manager || '-'}</td><td className="right">{u.active_apps}</td><td className="right">{u.enrolled}</td>{d.finance ? <td className="small">{u.commission_due || '-'}</td> : null}
               <td className="small">{u.has_logo ? 'OK' : <span style={{ color: 'var(--error-ink)' }}>Missing</span>}{can('universities', 'edit') ? <> <button className="btn xs" title={u.logo_source_note || ''} onClick={note(u)}>Source note</button></> : null}</td>
             </tr>
-          ))}</tbody></table></div></div>
+          ))}</tbody></Tbl></div></div>
       <p className="small muted">Logos: PNG or JPG, transparent background, at least 200 px high (upload in Admin Settings &gt; Course catalogue &gt; University logos). Courses of a university without a logo show initials and appear in the catalogue quality report.</p>
     </>
   );
@@ -356,8 +361,8 @@ export function Universities() {
 
 function Sec({ title, rows, cols, render }: { title: string; rows: Any[]; cols: string[]; render: (x: Any, i: number) => React.ReactNode }) {
   return (
-    <div className="card" style={{ marginBottom: 12 }}><div className="hd"><h2>{title}</h2><span className={`badge ${rows.length ? 'orange' : 'green'}`}>{rows.length}</span></div>
-      {rows.length ? <div className="table-wrap"><table className="tbl"><thead><tr>{cols.map((c, i) => <th key={i}>{c}</th>)}</tr></thead><tbody>{rows.slice(0, 50).map(render)}</tbody></table></div> : null}</div>
+    <div className="card"><div className="hd"><h2>{title}</h2><span className={`badge ${rows.length ? 'orange' : 'green'}`}>{rows.length}</span></div>
+      {rows.length ? <div className="table-wrap"><Tbl><thead><tr>{cols.map((c, i) => <th key={i}>{c}</th>)}</tr></thead><tbody>{rows.slice(0, 50).map(render)}</tbody></Tbl></div> : null}</div>
   );
 }
 export function CatalogueQuality() {
@@ -373,7 +378,7 @@ export function CatalogueQuality() {
       <Sec title="Course link not on the university domain" rows={d.link_warnings} cols={['Course', 'University', 'Reason']} render={(x, i) => <tr key={i}><td>{x.name}</td><td>{x.university}</td><td className="small">{x.link_warning_reason || ''}</td></tr>} />
       <Sec title={`"Last verified" older than ${d.months} months`} rows={d.old_verified} cols={['', 'Course', 'University', 'Last verified']} render={(x) => (
         <tr key={x.id}><td><input type="checkbox" checked={sel.has(x.id)} onChange={(e) => setSel((o) => { const n = new Set(o); if (e.target.checked) n.add(x.id); else n.delete(x.id); return n; })} /></td><td>{x.name}</td><td>{x.university}</td><td>{x.last_verified_on ? fmtDate(x.last_verified_on) : 'Never'}</td></tr>)} />
-      {d.old_verified.length && can('catalogue', 'edit') ? <div style={{ margin: '-6px 0 12px' }}><button className="btn sm" onClick={verify}>Mark selected as verified today</button></div> : null}
+      {d.old_verified.length && can('catalogue', 'edit') ? <div><button className="btn sm" onClick={verify}>Mark selected as verified today</button></div> : null}
       <Sec title="Forbidden fee words in fee notes" rows={d.fee_words} cols={['Course', 'University']} render={(x, i) => <tr key={i}><td>{x.name}</td><td>{x.university}</td></tr>} />
       <Sec title="Duplicate courses (same university, name, level)" rows={d.duplicates} cols={['University', 'Course', 'Level', 'Count']} render={(x, i) => <tr key={i}><td>{x.university}</td><td>{x.name}</td><td>{x.level || ''}</td><td>{x.n}</td></tr>} />
       <Sec title="Deadline passed but intake still open" rows={d.passed_open} cols={['Course', 'University', 'Deadline']} render={(x, i) => <tr key={i}><td>{x.course}</td><td>{x.university}</td><td>{fmtDate(x.deadline)}</td></tr>} />
@@ -385,10 +390,10 @@ export function CatalogueQuality() {
 function DiffTable({ oldV, newV }: { oldV: Any | null; newV: Any | null }) {
   if (!newV) return null;
   const keys = [...new Set([...Object.keys(newV || {}), ...Object.keys(oldV || {})])].filter((k) => !/(_key|_json|^id$)/.test(k) && typeof newV[k] !== 'object');
-  return <div className="table-wrap"><table className="tbl"><thead><tr><th>Field</th><th>Now</th><th>Proposed</th></tr></thead><tbody>{keys.map((k) => {
+  return <div className="table-wrap"><Tbl><thead><tr><th>Field</th><th>Now</th><th>Proposed</th></tr></thead><tbody>{keys.map((k) => {
     const o = oldV ? oldV[k] : undefined, n = newV[k], ch = String(o ?? '') !== String(n ?? '');
     return <tr key={k} className={ch ? 'row-info' : ''}><td className="small">{k}</td><td className="small">{String(o ?? '-')}</td><td className="small">{ch ? <b>{String(n ?? '-')}</b> : String(n ?? '-')}</td></tr>;
-  })}</tbody></table></div>;
+  })}</tbody></Tbl></div>;
 }
 function ApprovalItem({ x, close, done }: { x: Any; close: () => void; done: () => void }) {
   const fin = () => { close(); toast('Done', 'ok'); done(); };
@@ -419,16 +424,16 @@ export function Approvals() {
   const rows = tab ? d.rows.filter((x: Any) => x.type === tab) : d.rows;
   return (
     <>
-      <div className="tabs" style={{ marginBottom: 10 }}><Link href="/console/approvals" className={!tab ? 'on' : ''}>All <span className="badge">{d.rows.length}</span></Link>
-        {types.map((t) => <Link key={t} href={`/console/approvals?type=${encodeURIComponent(t)}`} className={t === tab ? 'on' : ''}>{t} <span className="badge">{d.counts[t]}</span></Link>)}</div>
-      <div className="card"><div className="table-wrap"><table className="tbl"><thead><tr><th>Type</th><th>Source</th><th>Summary</th><th>Waiting</th><th /></tr></thead><tbody>
+      <Tabs on={tab}><Link href="/console/approvals" className={!tab ? 'on' : ''}>All <span className="badge">{d.rows.length}</span></Link>
+        {types.map((t) => <Link key={t} href={`/console/approvals?type=${encodeURIComponent(t)}`} className={t === tab ? 'on' : ''}>{t} <span className="badge">{d.counts[t]}</span></Link>)}</Tabs>
+      <div className="card"><div className="table-wrap"><Tbl><thead><tr><th>Type</th><th>Source</th><th>Summary</th><th>Waiting</th><th /></tr></thead><tbody>
         {rows.length ? rows.map((x: Any) => (
           <tr key={x.key} className="click" onClick={() => openOverlay((close) => <ApprovalItem x={x} close={close} done={load} />)}>
             <td>{x.urgent ? <><span className="badge red">Urgent</span> </> : null}{x.type}</td><td className="small">{x.source}<br />{x.source_name || ''}</td>
             <td className="small">{x.summary}{x.notes.length ? <div className="muted">{x.notes.length} note(s)</div> : null}</td>
             <td className="small" style={x.late ? { color: 'var(--error-ink)', fontWeight: 600 } : undefined}>{x.waiting_days} working day(s)</td><td><button className="btn xs">Open</button></td>
           </tr>
-        )) : <tr><td colSpan={5} className="empty">Nothing waiting for approval</td></tr>}</tbody></table></div></div>
+        )) : <tr><td colSpan={5} className="empty">Nothing waiting for approval</td></tr>}</tbody></Tbl></div></div>
       <p className="small muted">SLA {d.sla_days} working days (setting). Items over the SLA are red and listed in the 9:00 AM summary.</p>
     </>
   );
