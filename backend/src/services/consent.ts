@@ -71,10 +71,9 @@ export async function publish(type: string, body: string, changeNote: string | u
   return next;
 }
 
-/** The Declaration and the Student Constitution are read, signed and kept as ONE document, under this name. */
-export const SIGNED_NAME = 'Student Declaration & Consent (with Terms & Conditions)';
-export const signedVersion = (d: { consent_version?: unknown; constitution_version?: unknown }) => `version ${d.consent_version} (Terms & Conditions ${d.constitution_version})`;
-/** The one signed document: one fingerprint over both exact texts. */
+/** The Student Declaration & Consent is signed together with the Student Constitution: one fingerprint over both exact versions. */
+export const SIGNED_NAME = 'Student Declaration & Consent';
+export const signedVersion = (d: { consent_version?: unknown; constitution_version?: unknown }) => `version ${d.consent_version}, under the Student Constitution version ${d.constitution_version}`;
 export async function signPack() {
   const [c, k] = await Promise.all([current('student_consent'), current('constitution')]);
   return c && k ? { consent: c, constitution: k, hash: hash(c.body_hash + '|' + k.body_hash) } : null;
