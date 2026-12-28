@@ -9,6 +9,7 @@ The client's model (`legacy/server/routes/uni_catalogue.js`, `portal/catalogue.j
 - A course has a Course ID `<University ID>-0001`, embedded `intakes`, `english` and `academic`, and a status. Students only ever see `Published` courses, and a course is only published when `missingForPublish()` finds nothing missing.
 - Courses are uploaded **one university at a time** (download that university's Excel, change it, upload it again; a file of another university is refused) or **all in one Excel** (`/admin/catalogue/bulk/*`: sheets Universities, Intakes, English tests, Courses; it creates new universities too). Both preview before they commit, share `courseRows` and `saveRows`, keep the old value where a cell is empty, and delete nothing. In the all-in-one file an error in a university's own rows holds back that university and its courses.
 - `services/catalogue.ts` owns the IDs, settings, `saveCourse` (every change is written to `CourseChange`), search and the eligibility hint (a guide; the university decides).
+- **Universities shipped with the code**: `backend/catalogue/universities.json` (+ `logos/`) is added at boot by `seedCatalogue()` (`services/catalogueSeed.ts`): every university the database lacks (name + country) comes in with its courses and logo; one already there, even deleted, is never touched. A university whose country is not in the masters waits for a later boot.
 - Logos live on Cloudinary. `GET /api/logos/:id` is public and serves the logo or a coloured initials placeholder.
 
 ## Reports
