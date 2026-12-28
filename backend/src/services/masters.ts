@@ -6,7 +6,17 @@ import { ChecklistItem } from '../models/Work';
 const COUNTRIES: [string, string, string, boolean][] = [
   ['France', 'FR', 'EUR', false], ['Italy', 'IT', 'EUR', false], ['Spain', 'ES', 'EUR', false], ['Netherlands', 'NL', 'EUR', false],
   ['Finland', 'FI', 'EUR', false], ['Sweden', 'SE', 'SEK', false], ['Ireland', 'IE', 'EUR', false], ['Germany', 'DE', 'EUR', true], ['China', 'CN', 'CNY', false],
+  ['Austria', 'AT', 'EUR', false], ['Belgium', 'BE', 'EUR', false], ['Bulgaria', 'BG', 'EUR', false], ['Croatia', 'HR', 'EUR', false], ['Czech Republic', 'CZ', 'CZK', false],
+  ['Denmark', 'DK', 'DKK', false], ['Estonia', 'EE', 'EUR', false], ['Greece', 'GR', 'EUR', false], ['Hungary', 'HU', 'HUF', false], ['Iceland', 'IS', 'ISK', false],
+  ['Latvia', 'LV', 'EUR', false], ['Liechtenstein', 'LI', 'CHF', false], ['Lithuania', 'LT', 'EUR', false], ['Luxembourg', 'LU', 'EUR', false], ['Malta', 'MT', 'EUR', false],
+  ['Monaco', 'MC', 'EUR', false], ['Norway', 'NO', 'NOK', false], ['Poland', 'PL', 'PLN', false], ['Portugal', 'PT', 'EUR', false], ['Romania', 'RO', 'RON', false],
+  ['Slovakia', 'SK', 'EUR', false], ['Slovenia', 'SI', 'EUR', false], ['Switzerland', 'CH', 'CHF', false],
+  ['UK', 'UK', 'GBP', false], ['USA', 'US', 'USD', false], ['Canada', 'CA', 'CAD', false], ['Australia', 'AU', 'AUD', false], ['New Zealand', 'NZ', 'NZD', false], ['UAE', 'AE', 'AED', false],
 ];
+/** Other names an Admin may have given the same country: it is not added a second time. */
+const ALSO: Record<string, string[]> = {
+  'Czech Republic': ['Czechia'], UK: ['United Kingdom'], USA: ['United States', 'United States of America'], UAE: ['United Arab Emirates'],
+};
 const CHANNELS: Record<string, string[]> = {
   France: ['Campus France', 'Direct university portal'], Italy: ['Universitaly', 'Direct university portal'], Germany: ['Uni-Assist', 'Direct university portal'],
   Finland: ['Studyinfo (Finland)'], Sweden: ['Universityadmissions.se (Sweden)'], Netherlands: ['Studielink (Netherlands)', 'Direct university portal'],
@@ -56,7 +66,7 @@ let ensured: Promise<void> | null = null;
 export function ensureMasters() {
   ensured ??= (async () => {
     for (const [i, [name, code, currency, aps]] of COUNTRIES.entries()) {
-      await Country.updateOne({ name }, { $setOnInsert: { name, code, currency, aps_required: aps, channels: CHANNELS[name] ?? [], sort: i } }, { upsert: true });
+      await Country.updateOne({ $or: [{ name: { $in: [name, ...(ALSO[name] ?? [])] } }, { code }] }, { $setOnInsert: { name, code, currency, aps_required: aps, channels: CHANNELS[name] ?? [], sort: i } }, { upsert: true });
     }
     const y = new Date().getFullYear();
     for (let yy = y; yy <= y + 3; yy++) {
