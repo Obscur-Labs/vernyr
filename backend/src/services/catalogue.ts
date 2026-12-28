@@ -14,7 +14,7 @@ import { readAll } from './profile';
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const TESTS = ['IELTS', 'TOEFL', 'PTE', 'Duolingo'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const LEVEL_PREV: Record<string, string | null> = { Bachelor: '12th', Diploma: '12th', Foundation: '12th', 'Language course': null, Master: 'Bachelor', MBA: 'Bachelor', PhD: 'Master' };
 const STOP = new Set(['of', 'in', 'and', 'the', 'for', 'with', 'master', 'masters', 'bachelor', 'bachelors', 'science', 'arts', 'msc', 'bsc', 'ma', 'ba', 'degree', 'program', 'programme', 'course',
   'hons', 'b', 'm', 'tech', 'btech', 'mtech', 'be', 'me', 'international']);
@@ -32,10 +32,55 @@ export async function nextCourseUid(uni: Pick<IUniversity, '_id' | 'uni_code'>) 
   return `${uni.uni_code}-${pad(n + 1, 4)}`;
 }
 
+// ---------- intakes: a course starts in the same months every year ----------
+type Start = { month?: number | null; year?: number | null; open_date?: string | null; deadline?: string | null; status?: string | null; closed_reason?: string | null };
+type Master = { _id: unknown; name: string; month: number; year: number };
+const addYears = (d: string | null | undefined, n: number) => (d && n ? `${Number(d.slice(0, 4)) + n}${d.slice(4, 10) === '-02-29' ? '-02-28' : d.slice(4, 10)}` : d ?? null);
+/** The next start of every row. When the deadline (or, without one, the month) is over, the row moves to the next year with its dates; `moved` says by how many years. */
+export function upcoming<T extends Start>(rows: T[], today = istDate()): (T & { moved: number })[] {
+  const groups = new Map<string, T[]>(), out = new Map<string, { base: number; rows: (T & { moved: number })[] }>();
+  const loose = rows.filter((r) => !r.month).map((r) => ({ ...r, moved: 0 }));
+  for (const r of rows) if (r.month) { const k = `${r.month}|${r.year || yearOf(r.month, r.deadline, r.open_date)}`; groups.set(k, [...(groups.get(k) ?? []), r]); }
+  for (const [k, list] of groups) {
+    const [month, base] = k.split('|').map(Number);
+    const open = (r: T, n: number) => (n > 0 || r.status !== 'Closed' || r.closed_reason === 'Deadline passed')
+      && (r.deadline ? addYears(r.deadline, n)! >= today : `${base + n}-${pad(month, 2)}` >= today.slice(0, 7));
+    let n = 0;
+    while (n < 50 && !list.some((r) => open(r, n))) n++;
+    const key = `${month}|${base + n}`, had = out.get(key);
+    if (had && had.base > base) continue; // the row written for that year wins over one that was moved
+    out.set(key, { base, rows: list.filter((r) => open(r, n)).map((r) => ({ ...r, year: base + n, open_date: addYears(r.open_date, n), deadline: addYears(r.deadline, n), moved: n })) });
+  }
+  return [...[...out.values()].flatMap((x) => x.rows).sort((a, b) => a.year! - b.year! || a.month! - b.month! || String(a.deadline ?? '9').localeCompare(String(b.deadline ?? '9'))), ...loose];
+}
+/** The year of a month chosen without one: the first start after its deadline (or opening date), else the next time the month comes. */
+export function yearOf(month: number, deadline?: string | null, open?: string | null) {
+  const [y, m] = (deadline || open || istDate()).split('-').map(Number);
+  return month >= m || (deadline && m - month <= 2) ? y : y + 1;
+}
+/** "Sep 2027", "Sep" or "September" as month and (when written) year. */
+export function readIntake(text: string, masters: Master[] = []) {
+  const s = text.trim().toLowerCase();
+  const it = masters.find((x) => x.name.toLowerCase() === s);
+  if (it?.month) return { month: it.month, year: it.year as number | null };
+  const m = s.match(/^([a-z]{3,9})\.?(?:[\s-]+(20\d\d))?$/);
+  const month = m ? ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'].findIndex((x) => x.startsWith(m[1]) || m[1] === 'sept' && x === 'september') + 1 : 0;
+  return month ? { month, year: m![2] ? Number(m![2]) : null } : null;
+}
+/** The entry of the Intakes master, made when it is missing: applications and shortlists point at it. */
+async function intakeId(month: number, year: number) {
+  const name = `${MONTHS[month - 1]} ${year}`;
+  const old = await Intake.findOne({ $or: [{ month, year }, { name }] }).select('_id').lean();
+  if (old) return old._id;
+  try { return (await Intake.create({ name, month, year }))._id; } catch { return (await Intake.findOne({ name }).select('_id').lean())?._id ?? null; }
+}
+export const masterIntakes = () => Intake.find().select('name month year').lean() as Promise<Master[]>;
+
 // ---------- university settings ----------
-export const defaultsOf = (u: Pick<IUniversity, 'course_defaults'>): UniDefaults => {
+export const defaultsOf = (u: Pick<IUniversity, 'course_defaults'>, masters: Master[] = []): UniDefaults => {
   const d = (u.course_defaults ?? {}) as Partial<UniDefaults>;
-  return { intakes: d.intakes ?? [], english: d.english ?? [], application_fee: d.application_fee ?? null, application_fee_currency: d.application_fee_currency || 'EUR',
+  const dated = (i: UniDefaults['intakes'][number]) => { const it = i.month ? null : masters.find((x) => String(x._id) === String(i.intake_id)); return it ? { ...i, month: it.month, year: it.year } : i; };
+  return { intakes: (d.intakes ?? []).map(dated), english: d.english ?? [], application_fee: d.application_fee ?? null, application_fee_currency: d.application_fee_currency || 'EUR',
     currency: d.currency ?? null, language: d.language ?? null, academic: d.academic ?? {} };
 };
 export const normDate = (v: unknown) => {
@@ -50,42 +95,53 @@ export const normDate = (v: unknown) => {
 };
 export async function cleanDefaults(b: Any): Promise<UniDefaults> {
   const errors: Record<string, string> = {};
-  const intakes = [];
-  for (const [n, i] of ((Array.isArray(b.intakes) ? b.intakes : []) as Any[]).filter((i) => i?.intake_id).entries()) {
-    if (!Types.ObjectId.isValid(String(i.intake_id)) || !(await Intake.exists({ _id: i.intake_id }))) errors['intake_' + n] = 'Unknown intake';
+  const intakes: UniDefaults['intakes'] = [];
+  const masters = await masterIntakes();
+  for (const [n, i] of ((Array.isArray(b.intakes) ? b.intakes : []) as Any[]).filter((i) => i?.month || i?.intake_id).entries()) {
+    const it = i.month ? null : masters.find((x) => String(x._id) === String(i.intake_id));
+    const month = num(i.month) ?? it?.month;
+    if (!month || !Number.isInteger(month) || month < 1 || month > 12) { errors['intake_' + n] = 'Unknown intake'; continue; }
     const od = normDate(i.open_date), dl = normDate(i.deadline);
     if (od === 'INVALID' || dl === 'INVALID') errors['intake_' + n] = 'Dates must be YYYY-MM-DD';
     if (od && dl && od !== 'INVALID' && dl !== 'INVALID' && od > dl) errors['intake_' + n] = 'Application opens after the deadline';
-    intakes.push({ intake_id: String(i.intake_id), open_date: od === 'INVALID' ? null : od, deadline: dl === 'INVALID' ? null : dl, deadline_note: clean(i.deadline_note, 200) ?? null });
+    const row = { month, year: num(i.year) ?? it?.year ?? yearOf(month, dl === 'INVALID' ? null : dl, od === 'INVALID' ? null : od), open_date: od === 'INVALID' ? null : od, deadline: dl === 'INVALID' ? null : dl, deadline_note: clean(i.deadline_note, 200) ?? null };
+    if (!intakes.some((x) => x.month === row.month && x.year === row.year && (!row.deadline || x.deadline === row.deadline))) intakes.push(row);
   }
   const english = ((Array.isArray(b.english) ? b.english : []) as Any[]).filter((e) => e && (e.test_type || e.moi_accepted)).map((e) => ({
     test_type: TESTS.includes(e.test_type) ? e.test_type : 'IELTS', min_overall: num(e.min_overall) ?? null, min_band: num(e.min_band) ?? null, moi_accepted: !!e.moi_accepted,
     min_12th_english_percent: num(e.min_12th_english_percent) ?? null }));
   const a = (b.academic ?? {}) as Any;
   const academic = { required_level: ['12th', 'Bachelor', 'Master'].includes(a.required_level) ? a.required_level : null, min_percent: num(a.min_percent) ?? null, max_backlogs: num(a.max_backlogs) ?? null,
-    min_work_months: num(a.min_work_months) ?? null, entrance_test: a.entrance_test || null };
+    min_work_months: num(a.min_work_months) ?? null, entrance_test: a.entrance_test || null, three_year_ok: !!a.three_year_ok };
   if (Object.keys(errors).length) throw bad('Please fix the university settings', { errors });
   return { intakes, english, application_fee: num(b.application_fee) ?? null, application_fee_currency: clean(b.application_fee_currency, 3) || 'EUR', currency: clean(b.currency, 3) || null,
     language: clean(b.language, 30) || null, academic };
 }
-async function intakeRows(list: UniDefaults['intakes']): Promise<CourseIntake[]> {
-  const its = await Intake.find({ _id: { $in: list.map((i) => i.intake_id) } }).lean();
-  return list.map((i) => { const it = its.find((x) => String(x._id) === i.intake_id); return { intake_id: new Types.ObjectId(i.intake_id), month: it?.month ?? null, year: it?.year ?? null, open_date: i.open_date, deadline: i.deadline, deadline_note: i.deadline_note }; });
+export async function intakeRows(list: UniDefaults['intakes']): Promise<CourseIntake[]> {
+  return Promise.all(list.filter((i) => i.month).map(async (i) => {
+    const year = i.year || yearOf(i.month!, i.deadline, i.open_date);
+    return { intake_id: await intakeId(i.month!, year), month: i.month, year, open_date: i.open_date || null, deadline: i.deadline || null, deadline_note: i.deadline_note || null };
+  }));
 }
 /** Apply the university settings to every course that follows them (or to one course). */
 export async function applyDefaults(uniId: unknown, onlyCourseId?: unknown) {
   const u = await University.findById(uniId).lean();
   if (!u) return 0;
-  const d = defaultsOf(u);
-  const hasAcademic = Object.values(d.academic).some((v) => v !== null && v !== undefined && v !== '');
-  const intakes = d.intakes.length ? await intakeRows(d.intakes) : [];
+  const d = defaultsOf(u, await masterIntakes());
+  const hasAcademic = Object.values(d.academic).some((v) => v !== null && v !== undefined && v !== '' && v !== false);
+  const intakes = await intakeRows(d.intakes);
   let n = 0;
   for (const c of await Course.find({ university_id: u._id, is_deleted: false, ...(onlyCourseId ? { _id: onlyCourseId } : {}) })) {
     let changed = false;
-    if (!c.own_intakes && intakes.length) { c.set('intakes', intakes); changed = true; }
+    const only = c.intake_months ?? [];
+    if (!c.own_intakes && only.length) {
+      const extra = only.filter((m) => !intakes.some((i) => i.month === m)).map((month) => ({ month }));
+      c.set('intakes', [...intakes.filter((i) => only.includes(i.month!)), ...(await intakeRows(extra))]); changed = true;
+    } else if (!c.own_intakes && intakes.length) { c.set('intakes', intakes); changed = true; }
     if (!c.own_english && d.english.length) { c.set('english', d.english); c.min_english = d.english.find((e) => e.test_type === 'IELTS' && e.min_overall)?.min_overall ?? null; changed = true; }
     if (!c.own_app_fee && d.application_fee !== null && d.application_fee !== undefined) { c.application_fee = d.application_fee; c.application_fee_currency = d.application_fee_currency; changed = true; }
     if (!c.own_academic && hasAcademic) { c.set('academic', { ...(c.academic ?? {}), ...d.academic, accepted_fields: c.academic?.accepted_fields ?? [] }); changed = true; }
+    else if (!c.own_academic && !hasAcademic && c.academic?.three_year_ok) { c.set('academic.three_year_ok', false); changed = true; }
     if (changed) { await c.save(); n++; }
   }
   return n;
@@ -124,8 +180,8 @@ export async function saveCourse(id: unknown, b: Any, userId: string, batchId?: 
     if (changes.length) await CourseChange.insertMany(changes);
     c.set({ ...f, updated_by: userId });
   } else c = new Course({ ...f, status: f.status || 'Draft', course_uid: await nextCourseUid(uni), created_by: userId });
-  if (Array.isArray(b.intakes)) c.set('intakes', (b.intakes as Any[]).filter((i) => i.intake_id || i.month).map((i) => ({ intake_id: i.intake_id || null, month: num(i.month) ?? null, year: num(i.year) ?? null,
-    every_year: !!i.every_year, open_date: i.open_date || null, deadline: i.deadline || null, deadline_note: clean(i.deadline_note, 200) ?? null })));
+  if (Array.isArray(b.intakes)) c.set('intakes', await intakeRows((await cleanDefaults({ intakes: b.intakes })).intakes));
+  if (Array.isArray(b.intake_months)) c.intake_months = [...new Set((b.intake_months as unknown[]).map(Number).filter((m) => Number.isInteger(m) && m >= 1 && m <= 12))].sort((x, y) => x - y);
   if (Array.isArray(b.english)) {
     const en = (b.english as Any[]).filter((e) => e.test_type || e.moi_accepted || e.min_12th_english_percent).map((e) => ({ test_type: e.test_type || 'IELTS', min_overall: num(e.min_overall) ?? null,
       min_band: num(e.min_band) ?? null, moi_accepted: !!e.moi_accepted, min_12th_english_percent: num(e.min_12th_english_percent) ?? null }));
@@ -135,7 +191,7 @@ export async function saveCourse(id: unknown, b: Any, userId: string, batchId?: 
   if (b.academic) {
     const a = b.academic as Any;
     c.set('academic', { required_level: a.required_level || null, min_percent: num(a.min_percent) ?? null, max_backlogs: num(a.max_backlogs) ?? null, accepted_fields: a.accepted_fields ?? [],
-      min_work_months: num(a.min_work_months) ?? null, entrance_test: a.entrance_test || null, note: clean(a.note, 500) ?? null });
+      min_work_months: num(a.min_work_months) ?? null, entrance_test: a.entrance_test || null, note: clean(a.note, 500) ?? null, three_year_ok: !!a.three_year_ok });
   }
   await c.save();
   return c._id as Types.ObjectId;
@@ -145,6 +201,8 @@ export async function setFollow(courseId: unknown, b: Any) {
   const c = await Course.findById(courseId);
   if (!c) return;
   for (const k of ['intakes', 'english', 'app_fee', 'academic']) if (b['follow_' + k] !== undefined) c.set('own_' + k, !(b['follow_' + k] === true || b['follow_' + k] === 'true' || b['follow_' + k] === 1));
+  // an application fee that differs from the university's is the course's own
+  if (b.application_fee !== undefined) { const u = await University.findById(c.university_id).select('course_defaults').lean(), fee = num(b.application_fee), all = u ? defaultsOf(u).application_fee : null; c.own_app_fee = fee !== undefined && fee !== null && all !== null && fee !== all; }
   await c.save();
   await applyDefaults(c.university_id, c._id);
 }
@@ -197,15 +255,22 @@ const durationLabel = (c: ICourse) => {
 };
 export async function intakesOf(c: ICourse) {
   const today = istDate();
-  const its = await Intake.find({ _id: { $in: (c.intakes ?? []).map((i) => i.intake_id).filter(Boolean) } }).lean();
-  return (c.intakes ?? []).map((i) => {
+  const list = c.intakes ?? [];
+  const its = await Intake.find({ $or: [{ _id: { $in: list.map((i) => i.intake_id).filter(Boolean) } }, { month: { $in: list.map((i) => i.month).filter(Boolean) } }] }).lean();
+  const rows = list.map((i) => {
     const im = its.find((x) => String(x._id) === String(i.intake_id));
-    const month = im?.month ?? i.month, year = im?.year ?? i.year;
-    const days = i.deadline ? Math.round((+new Date(i.deadline) - +new Date(today)) / 864e5) : null;
-    return { id: String(i._id), intake_id: i.intake_id ? String(i.intake_id) : null, label: im ? im.name : `${MONTHS[(month || 1) - 1]} ${i.every_year ? '(every year)' : year || ''}`.trim(), month, year,
-      open_date: i.open_date, deadline: i.deadline, deadline_note: i.deadline_note, days_left: days, open: !i.deadline || i.deadline >= today };
-  }).sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
+    return { id: String(i._id), intake_id: i.intake_id ? String(i.intake_id) : null, name: im?.name, month: im?.month ?? i.month, year: im?.year ?? i.year, open_date: i.open_date, deadline: i.deadline,
+      deadline_note: i.deadline_note, status: i.status, closed_reason: i.closed_reason };
+  });
+  return Promise.all(upcoming(rows, today).map(async ({ status, closed_reason, name, moved, ...i }) => {
+    const im = its.find((x) => x.month === i.month && x.year === i.year);
+    return { ...i, id: moved ? `${i.id}-${i.year}` : i.id, intake_id: im ? String(im._id) : moved || (i.month && i.year && !i.intake_id) ? String(await intakeId(i.month!, i.year!)) : i.intake_id,
+      label: im?.name ?? (i.month ? `${MONTHS[i.month - 1]} ${i.year ?? ''}`.trim() : name ?? ''), expected: moved > 0 && !!i.deadline,
+      days_left: i.deadline ? Math.round((+new Date(i.deadline) - +new Date(today)) / 864e5) : null, open: !i.deadline || i.deadline >= today };
+  }));
 }
+/** What the course needs before it: its own setting, or the usual level before it. */
+const prevLevel = (c: ICourse) => c.academic?.required_level || LEVEL_PREV[c.level ?? ''] || null;
 
 // ---------- eligibility hint (5.7): a guide, the university decides ----------
 export async function studentFacts(c: Ctx) {
@@ -219,6 +284,7 @@ const workMonths = (rows: Any[]) => rows.reduce((n, w) => {
   const [fy, fm] = w.from_month.split('-').map(Number), [ty, tm] = to.split('-').map(Number);
   return n + Math.max(0, (ty - fy) * 12 + (tm - fm) + 1);
 }, 0);
+const acceptsMoi = (c: ICourse) => (c.english ?? []).some((e) => e.moi_accepted);
 export async function eligibility(c: Ctx, course: ICourse, facts?: Awaited<ReturnType<typeof studentFacts>>) {
   const f = facts ?? (await studentFacts(c));
   const ac = course.academic, en = course.english ?? [];
@@ -232,7 +298,7 @@ export async function eligibility(c: Ctx, course: ICourse, facts?: Awaited<Retur
   if (!ac && !en.length) return { overall: 'unknown', label: 'Requirements not available. Ask your counsellor.', checks: [], deadline_passed: passed };
   if (!recs.length && !f.tests.length) return { overall: 'incomplete', label: 'Complete your profile to see eligibility', checks: [], deadline_passed: passed };
   let missing = false;
-  const reqLevel = ac?.required_level || LEVEL_PREV[course.level ?? ''] || null;
+  const reqLevel = prevLevel(course);
   let base: Any | undefined;
   if (reqLevel) {
     const lv = reqLevel === '12th' ? ['12th', 'Diploma'] : [reqLevel];
@@ -260,6 +326,7 @@ export async function eligibility(c: Ctx, course: ICourse, facts?: Awaited<Retur
   if (en.length) {
     const tests = f.tests as Any[];
     const moi = tests.some((t) => t.test_type === 'MOI (waiver)');
+    const takesMoi = acceptsMoi(course);
     const planned = tests.find((t) => t.test_type === 'Not taken yet' && t.planned_date);
     const taken = tests.filter((t) => t.overall !== null && t.overall !== undefined && t.overall !== '');
     const t12 = recs.find((r) => r.level === '12th');
@@ -280,7 +347,9 @@ export async function eligibility(c: Ctx, course: ICourse, facts?: Awaited<Retur
         }
       }
     }
-    if (!res) { if (planned) res = ['maybe', `You plan to take your test on ${planned.planned_date}.`]; else if (!tests.length) { missing = true; res = ['maybe', 'Add your English test to check this.']; } else res = ['no', 'Your English test does not meet the requirement.']; }
+    if (!res) { if (planned) res = ['maybe', `You plan to take your test on ${planned.planned_date}.`]; else if (!tests.length) { missing = true; res = ['maybe', takesMoi ? 'Add your English test to check this. MOI (medium of instruction) is also accepted.' : 'Add your English test to check this.']; }
+      else res = ['no', moi && !taken.length ? 'This course does not accept MOI. An English test is needed.' : 'Your English test does not meet the requirement.']; }
+    if (res[0] === 'no' && takesMoi) res = ['maybe', `${res[1]} MOI (medium of instruction) is also accepted.`];
     if (res[0] === 'no' && planned) res = ['maybe', `Your test is below the requirement, but you plan to take a new test on ${planned.planned_date}.`];
     add('English', res[0], res[1]);
   }
@@ -308,10 +377,10 @@ export async function courseOut(row: ICourse, c: Ctx | null, opts: { detail?: bo
   const out: Any = {
     id: String(row._id), code: row.course_uid || row.course_code, name: row.name, level: row.level, field: row.field, city: row.city || uni?.city,
     university: { id: uni ? String(uni._id) : null, name: uni?.name, website: uni?.website, logo: logoOf(uni) }, country: { id: country ? String(country._id) : null, name: country?.name, code: country?.code },
-    duration: durationLabel(row), language: row.language, intakes, next_intake: nextOpen ?? null, deadline_passed: intakes.length > 0 && !nextOpen, tuition_fee: row.tuition_fee, currency: row.currency || 'EUR',
+    duration: durationLabel(row), language: row.language, intakes, intake_months: [...new Set(intakes.filter((i) => i.open && i.month).map((i) => i.month!))].sort((a, b) => a - b).map((m) => MONTHS[m - 1]), next_intake: nextOpen ?? null, deadline_passed: intakes.length > 0 && !nextOpen, tuition_fee: row.tuition_fee, currency: row.currency || 'EUR',
     tuition_fee_non_eu: row.tuition_fee_non_eu, fee_note: row.fee_note, application_fee: row.application_fee, application_fee_currency: row.application_fee_currency || row.currency || 'EUR',
-    aps_required: !!country?.aps_required, official_link: row.course_link, last_verified_on: row.last_verified_on,
-    req: { min_percent: row.academic?.min_percent || null, required_level: row.academic?.required_level ?? null,
+    aps_required: !!country?.aps_required, moi_accepted: acceptsMoi(row), three_year_bachelor: !!row.academic?.three_year_ok && prevLevel(row) === 'Bachelor', official_link: row.course_link,
+    req: { min_percent: row.academic?.min_percent || null, prev_level: prevLevel(row), required_level: row.academic?.required_level ?? null,
       english: e0 ? (e0.min_overall ? `${e0.test_type || 'IELTS'} ${e0.min_overall}${e0.min_band ? ` (no band below ${f1(e0.min_band)})` : ''}` : e0.moi_accepted ? 'MOI accepted' : null) : null },
   };
   if (row.scholarship) out.scholarship = row.scholarship_text || 'Scholarship available';
@@ -322,6 +391,7 @@ export async function courseOut(row: ICourse, c: Ctx | null, opts: { detail?: bo
       e.moi_accepted ? 'MOI accepted: Yes' : null, e.min_12th_english_percent ? `12th English waiver: minimum ${e.min_12th_english_percent}%` : null].filter(Boolean).join(' · '));
     out.academic = a ? [a.required_level ? `${a.required_level === '12th' ? '12th / Diploma' : a.required_level + ' degree'}${a.accepted_fields?.length ? ' in ' + a.accepted_fields.join(', ') : ''}` : null,
       a.min_percent ? `minimum ${a.min_percent}%` : null, a.max_backlogs !== null && a.max_backlogs !== undefined ? `maximum ${a.max_backlogs} backlogs` : null].filter(Boolean).join(', ') : null;
+    out.academic_notes = a ? [a.accepted_fields?.length ? `In ${a.accepted_fields.join(', ')}` : null, a.max_backlogs !== null && a.max_backlogs !== undefined ? `Maximum ${a.max_backlogs} backlogs` : null].filter(Boolean) : [];
     out.other = [a?.min_work_months ? `Work experience: ${a.min_work_months} months` : null, a?.entrance_test && a.entrance_test !== 'none' ? `Entrance test: ${a.entrance_test}` : null, a?.note || null].filter(Boolean);
   }
   if (c) {
@@ -363,13 +433,14 @@ export async function search(c: Ctx | null, q: Any) {
   const fields = multi(q.field); if (fields.length) rows = rows.filter((x) => fields.includes(String(x.field_of_study_id)));
   const cities = multi(q.city); if (cities.length) rows = rows.filter((x) => cities.includes(x.city || U(x).city || ''));
   const langs = multi(q.language); if (langs.length) rows = rows.filter((x) => langs.includes(x.language ?? ''));
-  if (q.free_app === '1') rows = rows.filter((x) => !x.application_fee);
+  if (q.free_app === '1') rows = rows.filter((x) => x.application_fee === 0);
   if (q.fee_min || q.fee_max) rows = rows.filter((x) => { const e = toEur(r, x.tuition_fee, x.currency); return e !== null && (!q.fee_min || e >= Number(q.fee_min)) && (!q.fee_max || e <= Number(q.fee_max)); });
   const durs = multi(q.duration);
   if (durs.length) rows = rows.filter((x) => { const m = x.duration_months || 0; return durs.some((d) => (d === '1' && m <= 12) || (d === '2' && m > 12 && m <= 24) || (d === '3' && m > 24 && m <= 36) || (d === '4' && m > 36)); });
-  if (q.english_test && q.english_score) {
-    const mine = ieltsOf(q.english_test === 'MOI' ? null : q.english_test, q.english_score);
-    rows = rows.filter((x) => !x.english?.length || x.english.some((e) => (q.english_test === 'MOI' && e.moi_accepted) || (e.min_overall && mine !== null && mine >= ieltsOf(e.test_type || 'IELTS', e.min_overall)!)));
+  if (q.moi === '1' || q.english_test === 'MOI') rows = rows.filter(acceptsMoi);
+  else if (q.english_test && q.english_score) {
+    const mine = ieltsOf(q.english_test, q.english_score);
+    rows = rows.filter((x) => !x.english?.length || x.english.some((e) => e.min_overall && mine !== null && mine >= ieltsOf(e.test_type || 'IELTS', e.min_overall)!));
   }
   let out = await Promise.all(rows.map((x) => courseOut(x, c, { facts })));
   const months = multi(q.intake_month).map(Number);

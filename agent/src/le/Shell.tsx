@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import '@/styles/le-fonts.css';
 import '@/styles/le-ui.css';
+import '@/styles/le-course.css';
 import '@/styles/le-app.css';
 import '@/styles/le-agent.css';
 import { TOKEN_KEY } from '@/lib/api';

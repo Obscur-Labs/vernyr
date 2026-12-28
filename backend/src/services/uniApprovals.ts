@@ -60,7 +60,7 @@ export async function applyCourse(x: Any, p: Any, by: unknown) {
   if (!english.length && p.moi_accepted) english.push({ test_type: null, moi_accepted: true, min_12th_english_percent: p.min_12th_english_percent });
   c.set('english', english);
   c.min_english = english.find((e: Any) => /IELTS/.test(e.test_type || ''))?.min_overall ?? null;
-  c.set('academic', { required_level: p.required_level, min_percent: p.min_percent, note: p.academic_note, entrance_test: p.entrance_test && p.entrance_test !== 'None' ? p.entrance_test : null, min_work_months: p.min_work_months });
+  c.set('academic', { required_level: p.required_level, min_percent: p.min_percent, note: p.academic_note, entrance_test: p.entrance_test && p.entrance_test !== 'None' ? p.entrance_test : null, min_work_months: p.min_work_months, three_year_ok: c.academic?.three_year_ok ?? null });
   // intakes keep their ids (applications point at them)
   const old = c.intakes ?? []; const changes: Any[] = []; const next: Any[] = [];
   for (const i of p.intakes ?? []) {

@@ -2,10 +2,11 @@ import mongoose, { Schema, Document, Types } from 'mongoose';
 
 /** A university (legacy `universities`): one country, a University ID (DE-001), a logo, and the course settings every course of it follows. */
 export interface UniDefaults {
-  intakes: { intake_id: string; open_date?: string | null; deadline?: string | null; deadline_note?: string | null }[];
+  /** Month and year of the next start. Older rows have only intake_id. */
+  intakes: { intake_id?: string | null; month?: number | null; year?: number | null; open_date?: string | null; deadline?: string | null; deadline_note?: string | null }[];
   english: { test_type: string; min_overall?: number | null; min_band?: number | null; moi_accepted?: boolean; min_12th_english_percent?: number | null }[];
   application_fee?: number | null; application_fee_currency?: string; currency?: string | null; language?: string | null;
-  academic: { required_level?: string | null; min_percent?: number | null; max_backlogs?: number | null; min_work_months?: number | null; entrance_test?: string | null };
+  academic: { required_level?: string | null; min_percent?: number | null; max_backlogs?: number | null; min_work_months?: number | null; entrance_test?: string | null; three_year_ok?: boolean | null };
 }
 /** partner portal settings on a university (legacy/server/university/schema.js) */
 export interface UniPartner {

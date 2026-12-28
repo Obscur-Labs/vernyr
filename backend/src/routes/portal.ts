@@ -393,7 +393,7 @@ router.get('/courses/filters', h(async (req, res) => {
   const p = await P.readAll(req.c);
   const tests = p.english.tests.filter((t: Any) => t.overall !== null && t.overall !== undefined);
   res.json({ ...(await CAT.filterOptions()), defaults: { country: p.preferences.country_ids?.[0] ? String(p.preferences.country_ids[0]) : '', level: ['Bachelor', 'Master'].includes(p.preferences.level) ? p.preferences.level : p.preferences.level ? 'Other' : '' },
-    my_test: tests[0] ? { test: tests[0].test_type.split(' ')[0], score: tests[0].overall } : null });
+    my_test: tests[0] ? { test: tests[0].test_type.split(' ')[0], score: tests[0].overall } : p.english.tests.some((t: Any) => t.test_type === 'MOI (waiver)') ? { test: 'MOI', score: '' } : null });
 }));
 // after the profile is submitted the student sees only the courses they are eligible for, unless Admin set "eligible first"
 router.get('/courses', h(async (req, res) => {
