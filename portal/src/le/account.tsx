@@ -8,7 +8,7 @@ import { ApiError, GET, POST, PUT } from './api';
 import { ago, fmtDate, fmtDT, vn } from './format';
 import { FormGrid, Options, formModal, type Field, type Vals } from './form';
 import { Modal, confirmBox, openOverlay, showError, toast } from './ui';
-import { local, refreshMe, t, usePMe, type Any } from './p';
+import { local, logout, refreshMe, t, usePMe, type Any } from './p';
 import { ComplBar } from './compl';
 import { downloadConsent } from './Gate';
 import { ShareConsents, saveFile, share, shareCard, showLegal } from './share';
@@ -48,6 +48,7 @@ export function Profile() {
             {c.status === 'Pending' ? <button className="btn xs" onClick={async () => { await POST(`/profile/change-requests/${c.id}/cancel`).catch(showError); load(); }}>{t('Cancel')}</button> : null}</div>
         )) : <div className="empty-p">{t('No change requests')}</div>}</div></div>
       </div></div>
+      <button className="btn danger block" style={{ marginTop: 16 }} onClick={logout}>{t('Logout')}</button>
     </>
   );
 }

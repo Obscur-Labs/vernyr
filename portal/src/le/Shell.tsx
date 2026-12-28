@@ -145,6 +145,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Link href="/settings" className={path === '/settings' ? 'on' : ''}><Icon name="gear" /><span>{t('Settings')}</span></Link>
             <Link href="/privacy" className={path === '/privacy' ? 'on' : ''}><Icon name="user" /><span>{t('Privacy & my data')}</span></Link>
             {me.settings.referral ? <Link href="/referral" className={path === '/referral' ? 'on' : ''}><Icon name="gift" /><span>{t('Refer a friend')}</span></Link> : null}
+            <a href="#" onClick={(e) => { e.preventDefault(); logout(); }}><Icon name="logout" /><span>{t('Logout')}</span></a>
           </nav>
           <main className={`p-main${sub ? ' sub-page' : ''}`}>{children}</main>
           <nav className="p-bottom" onContextMenu={(e) => e.preventDefault()}>{(phone ? TABS : BOTTOM).map(([k, h, l, ic]) => <Link key={k} href={h} className={on(k, h)}><Icon name={ic} /><span>{t(l)}</span>{k === 'chat' ? <span className={`dotn${badges.chat ? '' : ' hide'}`} /> : null}</Link>)}</nav>
